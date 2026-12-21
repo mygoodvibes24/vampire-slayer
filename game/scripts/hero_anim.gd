@@ -25,6 +25,7 @@ const CLIPS := [
 const BACK := 96 # samples of the planted boot's speed per clip
 const BLADE := [0.07, 0.875] # guard to tip along the grip, metres
 ## how much of the raised sword each bone takes while he still walks: trunk, arms and head, no legs
+const STEP_IN := 0.13 # seconds: a boot that has to change place as a swing starts
 const UPPER := [0.0, 0.45, 0.7, 0.9, 0.8, 0.8, 0.8, 0.8, 1, 1, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0]
 
 var model: Node3D
@@ -38,6 +39,8 @@ var speed := 0.0
 var raise := 0.0 # 0..1 the sword goes up while the button is held
 var moves := {} # swing -> {st, path}
 var upper := PackedFloat32Array(UPPER)
+var _boots := {} # foot -> where it stood when this swing began
+var _swing_t := 0.0
 var _pins := {} # foot -> its spot on the street, or none while he walks
 var _step := {} # foot -> [from, seconds into the step]
 
@@ -171,9 +174,10 @@ func swing(n: String, time: float, k: float, extra: float, gone: float, share_f:
 	var m: Dictionary = Swings.ALL[n]
 	mix(clips[n], time, 1.0, PackedFloat32Array(), true)
 	fade_in(delta)
-	var w := fade_share()
+	_swing_t += delta
 	var st: Dictionary = moves[n].st
 	var r := at(st.root, time)
+	var x := model.global_transform
 	for s in ["Left", "Right"]:
 		var p := at(st[s.to_lower()], time)
 		var is_front: bool = s == m.front
@@ -181,8 +185,27 @@ func swing(n: String, time: float, k: float, extra: float, gone: float, share_f:
 		var lift := 0.0
 		if not (is_front and m.clip_step):
 			lift = sin(PI * share) * minf(extra, 0.5) * 0.16
-		leg_to(s, Vector2(p.x - r.x, (p.y - r.y) * k + extra * share - gone), w, lift)
+		var to := x * Vector3(p.x - r.x, 0, (p.y - r.y) * k + extra * share - gone)
+		# from where the boot stood when the swing began: one stays there till the clip lifts it, the
+		# other takes a quick step to its place
+		if not _boots.has(s):
+			_boots[s] = x * _shown(s)
+		var there := smoothstep(m.stands[1], m.stands[2], time) if s == m.stands[0] else smoothstep(0.0, STEP_IN, _swing_t)
+		if there < 1.0:
+			var was: Vector3 = _boots[s]
+			var far := Vector2(to.x - was.x, to.z - was.z).length()
+			lift = maxf(lift, sin(PI * there) * clampf(far * 0.3, 0.0, 0.12))
+			to = was.lerp(to, there)
+		to = x.affine_inverse() * to
+		leg_to(s, Vector2(to.x, to.z), 1.0, lift)
 	_finish(delta)
+
+
+## A new swing starts from the pose on screen.
+func begin(secs: float) -> void:
+	ease_from_here(secs)
+	_boots.clear()
+	_swing_t = 0.0
 
 
 ## Standing: the boots stay where they are; when the body has moved on, one at a time steps after it.

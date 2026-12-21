@@ -38,7 +38,7 @@ Isolde speaks in his head. The way in, the last three guards, Tess again, the ch
 
 ## Building order
 Each step is one agent's task and ends in something the owner can play from the link.
-1. Sword (in progress)
+1. Sword (done)
    - then the moves from the owner's clips and the kick, then the pistol and sword-kick-gun mixes (`MOVES_FROM_VIDEO.md`)
 2. Fledglings that wake, chase, attack; player health, death, retry
 3. **Prologue part 1:** beats 1-3 as a real mission: Story on the main menu, objectives, radio lines with subtitles, checkpoints

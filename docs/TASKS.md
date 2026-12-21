@@ -5,14 +5,25 @@ One at a time, in order. **Play link:** https://mygoodvibes24.github.io/vampire-
 **Backup link:** https://claude.ai/artifact/Vc2oHFr9kgD5usCaLxAbSj (private to the owner) - artifact slug: `e7a405bf-15fd-4660-b813-ca1dad357514`
 
 - [x] **1. First playable: one street at RE9 scale.** Main menu with Phone Mode, one downtown street, the hero walking in it, touch and PC controls, three standing vampires for size. No fighting.
-- [ ] 2. Owner's size check: change whatever still looks wrong. **Nothing below starts until the owner says the size is right.**
-- [ ] 3. The hero's own look: Dominic replaces the stand-in
-- [ ] 4. Hatchet: quick swing, heavy swing, parry
-- [ ] 5. Fledgling: habit, wake, chase, attack
-- [ ] 6. Stagger and stake finisher
-- [ ] 7. Pistol and ammo
-- [ ] 8. Searching: drawers, cabinets, sealed doors
-- [ ] 9. The three powers and what they cost
-- [ ] 10. The Doorman
-- [ ] 11. Day and night on the same street
-- [ ] 12. Act 1 opening: St. Brannoc's
+- [x] **2. Owner's size check.** Approved Dec 21, exactly as built: no size, lens or normal camera distance changes without the owner. All three CAM distances stay.
+- [x] **3. Sword: quick swing and heavy swing, on vampires that react.** Details below.
+- [ ] 4. **Next:** sword moves posed by hand, and the KICK button, from [`MOVES_FROM_VIDEO.md`](MOVES_FROM_VIDEO.md) (test only, named `ref_*`)
+- [ ] 5. Pistol, and sword, kick and gun as one fighting style (same file)
+- [ ] 6. Fledglings that wake, chase and attack; the hero's health, death and retry
+- [ ] 7. **Prologue part 1** (beats 1-3): Story on the main menu, objectives, radio lines with subtitles, checkpoints
+- [ ] 8. Parry, dodge, stake finisher
+- [ ] 9. **Prologue part 2** (beats 4-5): the laundry, June, the Doorman
+- [ ] 10. **Prologue part 3** (beats 6-7): Isolde, the bite, the title
+- [ ] 11. Dominic's own look (and Tess, June, Isolde), then voices. Ask the owner before spending credits
+- [ ] 12. Act 1
+
+The order follows "Building order" in [`CAMPAIGN.md`](CAMPAIGN.md). Searching, the three powers and day and night come in with the missions that need them.
+
+## The sword (task 3), as built
+- **Worn on the back** in a scabbard. The first attack draws it straight into the cut; about 4 seconds after the last swing, with no vampire near, he puts it away over his shoulder. He can walk or run while he does, and an attack at any moment of it goes straight back to fighting.
+- **Tap** for a quick swing, up to three in a row; a tap during a swing is remembered. **Hold** about a third of a second for the heavy swing, which staggers. Three quick hits kill a fledgling. The Doorman takes far more and flinches only on a heavy.
+- A swing turns and steps him to the nearest vampire in front, or in a row to one beside or behind him. Moving cuts the late part of a swing short.
+- A hit counts when the blade itself passes through a body, once per swing for each vampire.
+- The vampires in Practice react, die to ash and come back after about 10 seconds. They do not chase or attack yet.
+- **Where it is:** `swings.gd` (every timing and damage number), `sheath.gd` (draw and put away), `hero_anim.gd`, `vampire.gd`, `effects.gd`. `practice.gd` is the open street as a mode; a mission is another such script, added to `MODES` in `main.gd`.
+- How it should feel: [`FIGHT_STYLE.md`](FIGHT_STYLE.md).

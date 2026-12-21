@@ -325,7 +325,7 @@ func _begin(n: String) -> void:
 	hits.clear()
 	target = find_target(flowing)
 	_gone = 0.0
-	anim.ease_from_here(0.09 if n != "heavy" else 0.12)
+	anim.begin(0.09 if n != "heavy" else 0.12)
 	anim.raise = 0.0
 	var scl := model.scale.x
 	var own := _root_z(n, 0.5 * (m.hit[0] + m.hit[1])) - _root_z(n, m.play[0][1])

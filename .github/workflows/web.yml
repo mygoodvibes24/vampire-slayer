@@ -50,6 +50,8 @@ jobs:
         run: godot --headless --path game --import
       - name: Scale checks
         run: timeout 600 godot --headless --fixed-fps 2000 --path game -s res://tests/scale_checks.gd
+      - name: Combat checks
+        run: timeout 600 godot --headless --fixed-fps 2000 --path game -s res://tests/combat_checks.gd
       - name: Build
         run: WEB_VERSION=${GITHUB_SHA::10} tools/build_web.sh
       - uses: actions/upload-pages-artifact@v3

@@ -18,6 +18,7 @@ var _fires: Array = [] # [pool, who, seconds]
 var streak := MeshInstance3D.new()
 var _im := ImmediateMesh.new()
 var _next := 0
+var _next_fire := 0
 
 
 func _init() -> void:
@@ -218,8 +219,8 @@ func hit(point: Vector3, along: Vector3, back: Vector3, heavy: bool) -> void:
 
 ## He goes up from the wound outwards: the fire's place grows from there over his whole body.
 func burn(who: Node3D) -> void:
-	var i := _next % ash.size()
-	_next += 1
+	var i := _next_fire
+	_next_fire = (_next_fire + 1) % ash.size()
 	_fires = _fires.filter(func(f): return f[0] != i)
 	_fires.append([i, who, 0.0])
 	_feed(_fires[-1])
