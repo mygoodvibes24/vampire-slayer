@@ -46,3 +46,7 @@ Each step is one agent's task and ends in something the owner can play from the 
 6. **Prologue part 3:** beats 6-7: Isolde, the bite, the title
 7. Dominic's own look (and Tess, June, Isolde), then voices: ask the owner before spending credits
 8. Act 1
+
+## Moves from a video (free test, slots in after the sword)
+The owner wants moves taken from a video reference and put on the rig, and accepts swapping them later. When the owner supplies a clip: track the body with MediaPipe Pose (free, runs here on the CPU), retarget to the hero's skeleton, clean up feet, hands and sword by hand. Track quality on a real clip is not yet tested.
+Moves traced from a film clip are **test only**: name them `ref_*`, list them here, never commit the footage, and replace them before Steam.
