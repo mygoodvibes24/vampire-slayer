@@ -124,32 +124,34 @@ func show_page(p: String) -> void:
 			note.add_theme_color_override("font_color", DIM)
 			note.add_theme_font_size_override("font_size", 20)
 			col.add_child(note)
-			var row := HBoxContainer.new()
-			row.add_theme_constant_override("separation", 12)
-			col.add_child(row)
-			_button(row, "-", func(): _look(-0.1), false, 84)
-			var l := Label.new()
-			l.name = "Look"
-			l.text = "Look speed  %d%%" % roundi(Settings.look_speed * 100)
-			l.custom_minimum_size = Vector2(258, 74)
-			l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-			l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-			row.add_child(l)
-			_button(row, "+", func(): _look(0.1), false, 84)
-			_flag(col, "Invert look up and down", "invert_y")
-			_flag(col, "Show frame rate", "show_fps")
+			var sides := HBoxContainer.new()
+			sides.add_theme_constant_override("separation", 34)
+			col.add_child(sides)
+			var a := VBoxContainer.new()
+			var b := VBoxContainer.new()
+			for c in [a, b]:
+				c.add_theme_constant_override("separation", 12)
+				sides.add_child(c)
+			_slider(a, "Look speed", "look_speed", 0.3, 2.5)
+			_slider(a, "Sounds", "sound_volume", 0.0, 1.0)
+			_slider(a, "Rain and city", "street_volume", 0.0, 1.0)
+			_flag(b, "Screen shake", "shake")
+			_flag(b, "Invert look up and down", "invert_y")
+			_flag(b, "Show frame rate", "show_fps")
 			_button(col, "Back", func(): show_page("main"))
 		"controls":
 			_heading(col, "Controls", 58)
 			var g := GridContainer.new()
 			g.columns = 3
 			g.add_theme_constant_override("h_separation", 46)
-			g.add_theme_constant_override("v_separation", 9)
+			g.add_theme_constant_override("v_separation", 5)
 			col.add_child(g)
 			for r in [["", "Phone", "PC  /  gamepad"],
 				["Walk", "Push the left stick a little", "W A S D  /  left stick"],
 				["Run", "Push it all the way", "W A S D  /  left stick, full"],
 				["Sprint", "RUN button while moving", "Shift  /  A or L3"],
+				["Quick swing", "Tap ATTACK, up to three in a row", "Left click  /  RT or X"],
+				["Heavy swing", "Hold ATTACK", "Hold left click  /  hold RT or X"],
 				["Look", "Drag the right half", "Mouse  /  right stick"],
 				["Camera distance", "CAM button", "C  /  Y"],
 				["Pause", "Button, top right", "Esc  /  Start"]]:
@@ -235,6 +237,69 @@ class Switch:
 		draw_circle(c + Vector2(18 if on else -18, 0), 14, BONE)
 
 
+## A name, how much, and a bar to drag: the whole row answers a finger; left and right move it on keys.
+func _slider(to: Node, s: String, key: String, lo: float, hi: float) -> void:
+	var b := Slide.new()
+	b.name = key
+	b.text_of = s
+	b.key = key
+	b.lo = lo
+	b.hi = hi
+	b.custom_minimum_size = Vector2(450, 74)
+	to.add_child(b)
+
+
+class Slide:
+	extends Control
+
+	var text_of := ""
+	var key := ""
+	var lo := 0.0
+	var hi := 1.0
+	var _drag := false
+
+	func _ready() -> void:
+		focus_mode = Control.FOCUS_ALL
+		mouse_filter = Control.MOUSE_FILTER_STOP
+		focus_entered.connect(queue_redraw)
+		focus_exited.connect(queue_redraw)
+
+	func _set_share(f: float, keep: bool) -> void:
+		var v := snappedf(lerpf(lo, hi, clampf(f, 0.0, 1.0)), 0.05)
+		if keep:
+			Settings.set_option(key, v)
+		else: # while dragging: heard at once, stored when let go
+			Settings.set(key, v)
+			Settings.changed.emit()
+		queue_redraw()
+
+	func _share() -> float:
+		return (float(Settings.get(key)) - lo) / (hi - lo)
+
+	func _gui_input(e: InputEvent) -> void:
+		if e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT:
+			_drag = e.pressed
+			_set_share((e.position.x - 24) / (size.x - 48), not e.pressed)
+			accept_event()
+		elif e is InputEventMouseMotion and _drag:
+			_set_share((e.position.x - 24) / (size.x - 48), false)
+			accept_event()
+		elif e.is_action_pressed("ui_left", true) or e.is_action_pressed("ui_right", true):
+			_set_share(_share() + (0.1 if e.is_action("ui_right") else -0.1), true)
+			accept_event()
+
+	func _draw() -> void:
+		var f := get_theme_default_font()
+		draw_rect(Rect2(Vector2.ZERO, size), Color(0.02, 0.02, 0.024, 0.55))
+		draw_rect(Rect2(Vector2.ZERO, size), Color(0.93, 0.90, 0.84, 0.85 if has_focus() else 0.16), false, 2.0)
+		draw_string(f, Vector2(24, 34), text_of, HORIZONTAL_ALIGNMENT_LEFT, -1, 25, BONE)
+		draw_string(f, Vector2(24, 34), "%d%%" % roundi(float(Settings.get(key)) * 100), HORIZONTAL_ALIGNMENT_RIGHT, size.x - 48, 25, DIM)
+		var w := size.x - 48
+		draw_rect(Rect2(24, 52, w, 6), Color(1, 1, 1, 0.18))
+		draw_rect(Rect2(24, 52, w * _share(), 6), RED.lightened(0.15))
+		draw_circle(Vector2(24 + w * _share(), 55), 11, BONE)
+
+
 func _flag(to: Node, s: String, key: String) -> void:
 	var b := _button(to, "", func(): pass)
 	b.alignment = HORIZONTAL_ALIGNMENT_LEFT
@@ -242,13 +307,6 @@ func _flag(to: Node, s: String, key: String) -> void:
 	b.pressed.connect(func():
 		Settings.set_option(key, not Settings.get(key))
 		b.text = "%s:  %s" % [s, "On" if Settings.get(key) else "Off"])
-
-
-func _look(d: float) -> void:
-	Settings.set_option("look_speed", clampf(snappedf(Settings.look_speed + d, 0.1), 0.3, 2.5))
-	var l := _pad.find_child("Look", true, false) as Label
-	if l != null:
-		l.text = "Look speed  %d%%" % roundi(Settings.look_speed * 100)
 
 
 func _input(e: InputEvent) -> void:

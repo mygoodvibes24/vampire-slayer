@@ -1,8 +1,9 @@
 extends Camera3D
 ## Third person only, over the right shoulder, like the fighting and shooting sections we study.
 ## A 43 degree lens (vertical) some 2.3 m back: he stays a man in a big street.
-## Three distances (CAM button); `aim` 0..1 is ready for the later fight/aim position (1.9 m, further
-## over the shoulder) and can be driven by any script without touching the rest.
+## Three distances (CAM button). `aim` 0..1 is the fight position (1.9 m, further over the shoulder):
+## `fight` asks for it while he swings or a vampire is very close, and it eases in and out. On Far it
+## only comes part of the way.
 
 const WS = preload("res://scripts/world_scale.gd")
 
@@ -14,10 +15,14 @@ const PITCH_MAX := 0.62
 const REST_PITCH := 0.0
 const FOLLOW_WAIT := 1.4 # seconds after the last look before the camera drifts back behind him
 const RADIUS := 0.2
+const FAR_FIGHT := 0.4 # share of the way in when the owner is on Far
 
 var hero: Node3D
 var view := 1
 var aim := 0.0
+var fight := false
+var _knock := Vector3.ZERO # pitch, yaw, roll from the last hit, and how fast it moves
+var _knock_v := Vector3.ZERO
 var yaw := 0.0
 var pitch := REST_PITCH
 var dist := WS.CAM_NORMAL
@@ -57,6 +62,13 @@ func look(rel: Vector2) -> void:
 		since_look = 0.0
 
 
+## The sword landed: a small nudge the way the blade went, settling in a quarter of a second.
+func knock(along: Vector3, much: float) -> void:
+	if Settings.shake:
+		var l := global_basis.inverse() * along
+		_knock_v += Vector3(l.y * 0.32, -l.x * 0.28, -l.x * 0.30) * much
+
+
 func next_view() -> String:
 	view = (view + 1) % VIEWS.size()
 	return VIEWS[view][0]
@@ -70,6 +82,10 @@ func snap_behind(heading: float) -> void:
 	side_now = SIDE * frame_height(dist)
 	pivot = hero.global_position
 	since_look = 99.0
+	aim = 0.0
+	fight = false
+	_knock = Vector3.ZERO
+	_knock_v = Vector3.ZERO
 	update_view(0.0)
 
 
@@ -83,6 +99,8 @@ func update_view(delta: float) -> void:
 			var ease_in := clampf((since_look - FOLLOW_WAIT) / 1.2, 0.0, 1.0)
 			yaw = wrapf(yaw + off * (1.0 - exp(-delta * 1.5 * ease_in * clampf(speed / 2.0, 0.5, 1.2))), -PI, PI)
 			pitch = lerpf(pitch, REST_PITCH, 1.0 - exp(-delta * 0.8 * ease_in))
+	var most := FAR_FIGHT if VIEWS[view][1] > WS.CAM_NORMAL + 0.01 else 1.0
+	aim = lerpf(aim, most if fight else 0.0, 1.0 - exp(-delta * (3.6 if fight else 1.7)))
 	var want: float = lerpf(VIEWS[view][1], WS.CAM_CLOSE, aim)
 	dist = lerpf(dist, want, 1.0 - exp(-delta * 7.0))
 	var h := frame_height(dist)
@@ -101,7 +119,13 @@ func update_view(delta: float) -> void:
 	var p := shoulder + b.z * arm
 	if p.y < 0.35: # looking up: slide along the street rather than under it
 		p.y = 0.35
-	global_transform = Transform3D(b, p)
+	var left := delta
+	while left > 0.0: # (small steps: the spring is stiff)
+		var h2 := minf(left, 0.012)
+		left -= h2
+		_knock_v += (-_knock * 420.0 - _knock_v * 26.0) * h2
+		_knock += _knock_v * h2
+	global_transform = Transform3D(b * Basis.from_euler(_knock), p)
 	hero.visible = arm > 0.6
 
 

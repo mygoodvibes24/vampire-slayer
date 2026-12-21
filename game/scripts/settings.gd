@@ -12,6 +12,9 @@ var phone_mode := false
 var look_speed := 1.0
 var invert_y := false
 var show_fps := false
+var shake := true # the camera is knocked when the sword lands
+var sound_volume := 0.8
+var street_volume := 0.7
 var touch_device := false
 
 
@@ -44,6 +47,9 @@ func _load() -> void:
 	look_speed = clampf(float(c.get_value("play", "look_speed", 1.0)), 0.3, 2.5)
 	invert_y = bool(c.get_value("play", "invert_y", false))
 	show_fps = bool(c.get_value("play", "show_fps", false))
+	shake = bool(c.get_value("play", "shake", true))
+	sound_volume = clampf(float(c.get_value("play", "sound_volume", sound_volume)), 0.0, 1.0)
+	street_volume = clampf(float(c.get_value("play", "street_volume", street_volume)), 0.0, 1.0)
 
 
 func save() -> void:
@@ -52,6 +58,9 @@ func save() -> void:
 	c.set_value("play", "look_speed", look_speed)
 	c.set_value("play", "invert_y", invert_y)
 	c.set_value("play", "show_fps", show_fps)
+	c.set_value("play", "shake", shake)
+	c.set_value("play", "sound_volume", sound_volume)
+	c.set_value("play", "street_volume", street_volume)
 	if OS.has_feature("web"):
 		JavaScriptBridge.eval("window.vsStore && window.vsStore.set(%s)" % JSON.stringify(c.encode_to_text()), true)
 	else:

@@ -1,10 +1,13 @@
 extends Control
 ## Phone controls, drawn here and read straight from the touches (each finger is followed by its index,
 ## so moving, looking and pressing work together): a floating stick on the left half (tilt a little to
-## walk, all the way to run), drag on the right half to look, and Run, CAM and Pause buttons.
+## walk, all the way to run), drag on the right half to look, and ATTACK, RUN, CAM and Pause buttons.
+## A finger that goes down on ATTACK can also slide to look while it is there.
 
 signal cam_pressed
 signal pause_pressed
+signal attack_down
+signal attack_up
 
 const STICK_R := 92.0
 const DEAD := 0.10
@@ -18,6 +21,8 @@ var _stick_at := Vector2.ZERO
 var _stick_now := Vector2.ZERO
 var _look_id := -1
 var _look_at := Vector2.ZERO
+var _attack_id := -1
+var _attack_at := Vector2.ZERO
 var _held := {} # touch index -> button name
 var _font: Font
 
@@ -37,6 +42,7 @@ func buttons() -> Dictionary:
 	var r := s.x - margins.z
 	var b := s.y - margins.w
 	return {
+		"attack": [Vector2(r - 300, b - 104), 80.0, "ATTACK"],
 		"run": [Vector2(r - 122, b - 118), 74.0, "RUN"],
 		"cam": [Vector2(r - 210, 74 + margins.y), 50.0, "CAM"],
 		"pause": [Vector2(r - 78, 74 + margins.y), 50.0, ""],
@@ -46,6 +52,7 @@ func buttons() -> Dictionary:
 func reset() -> void:
 	_stick_id = -1
 	_look_id = -1
+	_attack_id = -1
 	_held.clear()
 	stick = Vector2.ZERO
 	look_rel = Vector2.ZERO
@@ -78,7 +85,10 @@ func _input(e: InputEvent) -> void:
 				d = _stick_now - _stick_at
 			var v := d / STICK_R
 			stick = Vector2(v.x, -v.y).limit_length(1.0) if v.length() > DEAD else Vector2.ZERO
-		elif e.index == _look_id:
+		elif e.index == _look_id or (e.index == _attack_id and _look_id < 0 and e.position.distance_to(_attack_at) > 34.0):
+			if e.index != _look_id: # slid off the button: this finger looks from here on
+				_look_id = e.index
+				_look_at = e.position
 			look_rel += e.position - _look_at
 			_look_at = e.position
 		get_viewport().set_input_as_handled()
@@ -86,19 +96,31 @@ func _input(e: InputEvent) -> void:
 
 
 func _down(id: int, p: Vector2) -> void:
-	for n in buttons():
-		var b: Array = buttons()[n]
-		if p.distance_to(b[0]) < b[1] + 16.0:
+	var all := buttons()
+	var n := ""
+	var near := 16.0 # a little beyond the ring still counts; between two rings the nearer one wins
+	for k in all:
+		var d: float = p.distance_to(all[k][0]) - all[k][1]
+		if d < near:
+			near = d
+			n = k
+	if n != "":
+		if n != "attack" or _attack_id < 0:
 			_held[id] = n
-			match n:
-				"run":
-					run_on = not run_on
-				"cam":
-					cam_pressed.emit()
-				"pause":
-					pause_pressed.emit()
-			queue_redraw()
-			return
+		match n:
+			"attack":
+				if _attack_id < 0:
+					_attack_id = id
+					_attack_at = p
+					attack_down.emit()
+			"run":
+				run_on = not run_on
+			"cam":
+				cam_pressed.emit()
+			"pause":
+				pause_pressed.emit()
+		queue_redraw()
+		return
 	if p.x < size.x * 0.45:
 		if _stick_id < 0:
 			_stick_id = id
@@ -112,6 +134,9 @@ func _down(id: int, p: Vector2) -> void:
 
 func _up(id: int) -> void:
 	_held.erase(id)
+	if id == _attack_id:
+		_attack_id = -1
+		attack_up.emit()
 	if id == _stick_id:
 		_stick_id = -1
 		stick = Vector2.ZERO
@@ -136,12 +161,12 @@ func _draw() -> void:
 	for n in buttons():
 		var b: Array = buttons()[n]
 		var on: bool = n in _held.values() or (n == "run" and run_on)
-		draw_circle(b[0], b[1], Color(0.45, 0.04, 0.04, 0.75) if on else Color(0, 0, 0, 0.36))
+		draw_circle(b[0], b[1], Color(0.45, 0.04, 0.04, 0.75) if on else (Color(0.16, 0.02, 0.02, 0.45) if n == "attack" else Color(0, 0, 0, 0.36)))
 		draw_arc(b[0], b[1], 0, TAU, 48, Color(white, 0.75 if on else 0.45), 2.5, true)
 		if n == "pause":
 			for x in [-10.0, 10.0]:
 				draw_rect(Rect2(b[0] + Vector2(x - 4.5, -16), Vector2(9, 32)), Color(white, 0.9))
 		else:
-			var fs := 27 if n == "run" else 23
+			var fs := 23 if n == "cam" else 27
 			var w := _font.get_string_size(b[2], HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
 			draw_string(_font, b[0] + Vector2(-w * 0.5, fs * 0.36), b[2], HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(white, 0.95))

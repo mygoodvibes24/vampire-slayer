@@ -1,0 +1,335 @@
+extends RefCounted
+## What the hero and the vampires share to play their clips by hand: sampling a clip into a pose,
+## cross-fading from whatever pose was last shown, planting the feet, and reading a clip's steps and
+## the sword's path out of it once, when the street loads.
+##
+## The clips had their travel taken out, so a planted foot slides under him. `steps()` finds where each
+## foot is planted and from that the ground his hips really cover; the body then moves by exactly that
+## much, always under the hips, and the planted foot stays on its spot. A shorter step in (`k`) scales the
+## ground covered and the feet's places together; a longer one (`extra`) is added to the body and to the
+## foot that is in the air, never to the one that stands.
+
+const RATE := 60.0 # steps() samples a second
+const PATH_RATE := 120.0 # blade path samples a second
+
+var skel: Skeleton3D
+var clips := {} # name -> {a, rot, pos, len}
+var q: Array[Quaternion] = [] # the pose being built: every bone's local turn
+var hips := Vector3.ZERO
+var centre := Vector2.ZERO # where a step clip's hips are held (x, z)
+var rest: Array[Vector3] = [] # each bone's place in its parent
+var up_chain := {} # bone -> the bones from the hips to it
+var _from_q: Array[Quaternion] = []
+var _from_hips := Vector3.ZERO
+var _fade := 0.0
+var _fade_len := 0.0
+
+
+func setup_clips(model: Node3D, names: Array) -> void:
+	skel = model.get_node("Skeleton3D")
+	var ap: AnimationPlayer = model.get_node("AnimationPlayer")
+	ap.active = false
+	for i in skel.get_bone_count():
+		q.append(skel.get_bone_rest(i).basis.get_rotation_quaternion())
+		rest.append(skel.get_bone_rest(i).origin)
+	hips = rest[0]
+	centre = Vector2(rest[0].x, rest[0].z)
+	for n in names:
+		clips[n] = tracks(ap.get_animation(n))
+
+
+func tracks(a: Animation) -> Dictionary:
+	var rot := PackedInt32Array()
+	rot.resize(skel.get_bone_count())
+	rot.fill(-1)
+	var pos := -1
+	for i in a.get_track_count():
+		var b := skel.find_bone(String(a.track_get_path(i).get_concatenated_subnames()))
+		if b < 0:
+			continue
+		if a.track_get_type(i) == Animation.TYPE_ROTATION_3D:
+			rot[b] = i
+		elif a.track_get_type(i) == Animation.TYPE_POSITION_3D and b == 0:
+			pos = i
+	return {"a": a, "rot": rot, "pos": pos, "len": a.length}
+
+
+## Mixes a clip into the pose; `only` (bone -> share, or empty) limits it to some bones. A clip that
+## travels by its own steps is `centred`: its hips stay over the body, which does the moving.
+func mix(c: Dictionary, t: float, w := 1.0, only := PackedFloat32Array(), centred := false) -> void:
+	if w <= 0.001:
+		return
+	var a: Animation = c.a
+	var rot: PackedInt32Array = c.rot
+	for i in rot.size():
+		if rot[i] < 0:
+			continue
+		var ww := w if only.is_empty() else w * only[i]
+		if ww <= 0.001:
+			continue
+		var r := a.rotation_track_interpolate(rot[i], t)
+		q[i] = r if ww >= 0.999 else q[i].slerp(r, ww)
+	if c.pos >= 0:
+		var ww := w if only.is_empty() else w * only[0]
+		var p := a.position_track_interpolate(c.pos, t)
+		if centred:
+			p = Vector3(centre.x, p.y, centre.y)
+		hips = hips.lerp(p, ww)
+
+
+## The next poses ease in from the one on screen now over `secs`.
+func ease_from_here(secs: float) -> void:
+	_from_q = q.duplicate()
+	_from_hips = hips
+	_fade = secs
+	_fade_len = secs
+
+
+func fade_share() -> float:
+	return 1.0 if _fade <= 0.0 else smoothstep(0.0, 1.0, 1.0 - _fade / _fade_len)
+
+
+func fade_in(delta: float) -> void:
+	if _fade <= 0.0:
+		return
+	_fade -= delta
+	var w := fade_share()
+	if w >= 1.0:
+		return
+	for i in q.size():
+		q[i] = _from_q[i].slerp(q[i], w)
+	hips = _from_hips.lerp(hips, w)
+
+
+func show_pose() -> void:
+	for i in q.size():
+		skel.set_bone_pose_rotation(i, q[i])
+	skel.set_bone_pose_position(0, hips)
+
+
+# ---------------------------------------------------------------- working out where things are
+func chain(bone: String) -> PackedInt32Array:
+	if not up_chain.has(bone):
+		var l := PackedInt32Array()
+		var b := skel.find_bone(bone)
+		while b >= 0:
+			l.append(b)
+			b = skel.get_bone_parent(b)
+		l.reverse()
+		up_chain[bone] = l
+	return up_chain[bone]
+
+
+## A bone in skeleton space, from the pose being built.
+func bone_at(bone: String) -> Transform3D:
+	var p := hips
+	var r := q[0]
+	var l := chain(bone)
+	for i in range(1, l.size()):
+		p += r * rest[l[i]]
+		r = r * q[l[i]]
+	return Transform3D(Basis(r), p)
+
+
+## The same from a clip at time t, without touching the pose.
+func clip_bone(c: Dictionary, t: float, bone: String) -> Transform3D:
+	var a: Animation = c.a
+	var p: Vector3 = a.position_track_interpolate(c.pos, t) if c.pos >= 0 else rest[0]
+	var l := chain(bone)
+	var r := a.rotation_track_interpolate(c.rot[0], t)
+	for i in range(1, l.size()):
+		p += r * rest[l[i]]
+		r = r * (a.rotation_track_interpolate(c.rot[l[i]], t) if c.rot[l[i]] >= 0 else q[l[i]])
+	return Transform3D(Basis(r.normalized()), p)
+
+
+# ---------------------------------------------------------------- feet
+## Reads a clip's steps: `root` = ground the hips cover (skeleton space, x and z) at each sample, `left` /
+## `right` = where the ankle belongs on that ground, a planted boot on one spot.
+func steps(c: Dictionary) -> Dictionary:
+	var n := int(ceil(c.len * RATE)) + 1
+	var foot := {}
+	var down := {}
+	for s in ["Left", "Right"]:
+		var p := PackedVector2Array()
+		var h := PackedFloat32Array()
+		for i in n:
+			var t := minf(i / RATE, c.len - 0.0001)
+			var ankle := clip_bone(c, t, s + "Foot").origin
+			var ball := clip_bone(c, t, s + "ToeBase").origin
+			p.append(Vector2(ankle.x, ankle.z))
+			h.append(minf(ankle.y - skel.get_bone_global_rest(skel.find_bone(s + "Foot")).origin.y, ball.y - skel.get_bone_global_rest(skel.find_bone(s + "ToeBase")).origin.y))
+		foot[s] = p
+		down[s] = h
+	var low := 9.0
+	for i in n:
+		low = minf(low, minf(down.Left[i], down.Right[i]))
+	var weight := {"Left": PackedFloat32Array(), "Right": PackedFloat32Array()}
+	for s in weight:
+		for i in n:
+			weight[s].append(1.0 - smoothstep(0.02, 0.055, down[s][i] - low))
+	var root := PackedVector2Array([Vector2.ZERO])
+	var last := Vector2.ZERO
+	for i in range(1, n):
+		var wl: float = minf(weight.Left[i], weight.Left[i - 1])
+		var wr: float = minf(weight.Right[i], weight.Right[i - 1])
+		if wl + wr > 0.05:
+			last = -((foot.Left[i] - foot.Left[i - 1]) * wl + (foot.Right[i] - foot.Right[i - 1]) * wr) / (wl + wr)
+		root.append(root[i - 1] + last)
+	var out := {"n": n}
+	for s in ["Left", "Right"]:
+		var on: PackedFloat32Array = weight[s]
+		# each planted stretch stands on its own average spot; between two of them the correction eases over
+		var fix := PackedVector2Array()
+		fix.resize(n)
+		var marks := [] # [first, last, spot]
+		var i := 0
+		while i < n:
+			if on[i] > 0.5:
+				var j := i
+				var sum := Vector2.ZERO
+				while j < n and on[j] > 0.5:
+					sum += root[j] + foot[s][j]
+					j += 1
+				if j - i >= 4:
+					marks.append([i, j - 1, sum / (j - i)])
+				i = j
+			else:
+				i += 1
+		for k in marks.size():
+			for j in range(marks[k][0], marks[k][1] + 1):
+				fix[j] = marks[k][2] - (root[j] + foot[s][j])
+			var from: int = marks[k - 1][1] if k > 0 else -1
+			var a: Vector2 = fix[from] if from >= 0 else Vector2.ZERO
+			var b: Vector2 = fix[marks[k][0]]
+			for j in range(from + 1, marks[k][0]):
+				fix[j] = a.lerp(b, float(j - from) / (marks[k][0] - from))
+		if not marks.is_empty():
+			var e: int = marks[-1][1]
+			for j in range(e + 1, n):
+				fix[j] = fix[e]
+		var spot := PackedVector2Array()
+		for j in n:
+			spot.append(root[j] + foot[s][j] + fix[j])
+		out[s.to_lower()] = spot
+	for i in n: # from the clip's own origin to its hips
+		var h: Vector3 = (c.a as Animation).position_track_interpolate(c.pos, minf(i / RATE, c.len - 0.0001))
+		root[i] += Vector2(h.x, h.z) - centre
+	out.root = root
+	return out
+
+
+static func at(list: PackedVector2Array, t: float) -> Vector2:
+	var f := clampf(t * RATE, 0.0, list.size() - 1.001)
+	var i := int(f)
+	return list[i].lerp(list[i + 1], f - i)
+
+
+## How far through its step a foot is at `t`, between `from` and `to`: 0 for one that stands throughout.
+static func step_share(spots: PackedVector2Array, t: float, from: float, to: float) -> float:
+	var a := at(spots, from)
+	var d := at(spots, to) - a
+	if d.length() < 0.25:
+		return 0.0
+	return clampf((at(spots, t) - a).dot(d) / d.length_squared(), 0.0, 1.0)
+
+
+## Two-bone leg: moves the ankle to (x, z) in skeleton space, `lift` metres higher than the pose has it;
+## the boot keeps its angle.
+func leg_to(side: String, xz: Vector2, w: float, lift := 0.0) -> void:
+	if w <= 0.001:
+		return
+	var l := chain(side + "Foot")
+	var bu := l[l.size() - 3]
+	var bl := l[l.size() - 2]
+	var bf := l[l.size() - 1]
+	var hq := q[0]
+	var a := hips + hq * rest[bu]
+	var uq := hq * q[bu]
+	var knee := a + uq * rest[bl]
+	var lq := uq * q[bl]
+	var ankle := knee + lq * rest[bf]
+	var fq := lq * q[bf]
+	var to := ankle.lerp(Vector3(xz.x, ankle.y + lift, xz.y), w)
+	if to.distance_squared_to(ankle) < 1e-7:
+		return
+	var l1 := rest[bl].length()
+	var l2 := rest[bf].length()
+	var d := to - a
+	var len := clampf(d.length(), absf(l1 - l2) + 0.02, (l1 + l2) * 0.9995)
+	var dir := d.normalized()
+	var bend := knee - a
+	bend -= dir * bend.dot(dir)
+	bend = bend.normalized() if bend.length_squared() > 1e-6 else hq * Vector3.BACK
+	var c := clampf((l1 * l1 + len * len - l2 * l2) / (2.0 * l1 * len), -1.0, 1.0)
+	var k2 := a + (dir * c + bend * sqrt(1.0 - c * c)) * l1
+	var end := a + dir * len
+	uq = Quaternion((knee - a).normalized(), (k2 - a).normalized()) * uq
+	lq = uq * q[bl]
+	lq = Quaternion((lq * rest[bf]).normalized(), (end - k2).normalized()) * lq
+	q[bu] = (hq.inverse() * uq).normalized()
+	q[bl] = (uq.inverse() * lq).normalized()
+	q[bf] = (lq.inverse() * fq).normalized()
+
+
+## Two-bone arm: brings the hand bone to `to` (skeleton space), the elbow out along `elbow`; `w` is how
+## much of it, each joint turning over from the pose that is there. `shrug` lifts the collarbone (radians).
+func arm_to(side: String, to: Transform3D, w: float, elbow: Vector3, shrug := 0.0) -> void:
+	if w <= 0.001:
+		return
+	var l := chain(side + "Hand")
+	var bs := l[l.size() - 4]
+	var bu := l[l.size() - 3]
+	var bl := l[l.size() - 2]
+	var bh := l[l.size() - 1]
+	if shrug != 0.0:
+		var sg := bone_at(side + "Shoulder").basis.get_rotation_quaternion()
+		var parent := sg * q[bs].inverse()
+		q[bs] = (parent.inverse() * Quaternion(Vector3.BACK, -shrug if side == "Right" else shrug) * sg).normalized()
+	var up := bone_at(side + "Arm")
+	var pq := up.basis.get_rotation_quaternion() * q[bu].inverse()
+	var a := up.origin
+	var l1 := rest[bl].length()
+	var l2 := rest[bh].length()
+	var d := to.origin - a
+	var len := clampf(d.length(), absf(l1 - l2) + 0.02, (l1 + l2) * 0.998)
+	var dir := d.normalized()
+	var bend := elbow - dir * elbow.dot(dir)
+	bend = bend.normalized() if bend.length_squared() > 1e-6 else Vector3.DOWN
+	var c := clampf((l1 * l1 + len * len - l2 * l2) / (2.0 * l1 * len), -1.0, 1.0)
+	var mid := a + (dir * c + bend * sqrt(1.0 - c * c)) * l1
+	var uq := pq * q[bu]
+	uq = Quaternion((uq * rest[bl]).normalized(), (mid - a).normalized()) * uq
+	var lq := uq * q[bl]
+	lq = Quaternion((lq * rest[bh]).normalized(), (a + dir * len - mid).normalized()) * lq
+	var hq := to.basis.get_rotation_quaternion()
+	# the forearm takes most of the hand's roll, so the wrist does not wring
+	var rel := (lq * skel.get_bone_rest(bh).basis.get_rotation_quaternion()).inverse() * hq
+	var ax := rest[bh].normalized()
+	var local := skel.get_bone_rest(bh).basis.get_rotation_quaternion() * rel
+	var tw := Quaternion(ax.x * local.dot(Quaternion(ax.x, ax.y, ax.z, 0)), ax.y * local.dot(Quaternion(ax.x, ax.y, ax.z, 0)), ax.z * local.dot(Quaternion(ax.x, ax.y, ax.z, 0)), local.w)
+	if tw.length_squared() > 1e-4:
+		lq = (lq * Quaternion.IDENTITY.slerp(tw.normalized(), 0.65)).normalized()
+	var lu := (pq.inverse() * uq).normalized()
+	var ll := (uq.inverse() * lq).normalized()
+	var lh := (lq.inverse() * hq).normalized()
+	q[bu] = q[bu].slerp(lu, w) if w < 0.999 else lu
+	q[bl] = q[bl].slerp(ll, w) if w < 0.999 else ll
+	q[bh] = q[bh].slerp(lh, w) if w < 0.999 else lh
+
+
+# ---------------------------------------------------------------- the sword
+## The blade's own path through a clip between two times: from the guard and to the tip, in skeleton
+## space, PATH_RATE times a second. Hits are judged on this, so they are the same at any frame rate.
+func blade_path(c: Dictionary, on: float, off: float, grip: Transform3D, z0: float, z1: float) -> Dictionary:
+	var lo := PackedVector3Array()
+	var hi := PackedVector3Array()
+	var n := int(round((off - on) * PATH_RATE)) + 1
+	for i in n:
+		var t := on + i / PATH_RATE
+		var h := clip_bone(c, t, "RightHand") * grip
+		var p: Vector3 = (c.a as Animation).position_track_interpolate(c.pos, t)
+		h.origin += Vector3(centre.x - p.x, 0, centre.y - p.z)
+		lo.append(h * Vector3(0, 0, z0))
+		hi.append(h * Vector3(0, 0, z1))
+	return {"on": on, "lo": lo, "hi": hi}

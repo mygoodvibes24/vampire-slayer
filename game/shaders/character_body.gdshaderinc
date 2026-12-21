@@ -1,0 +1,103 @@
+// People, lit by the same street light as the walls behind them, plus a rim from the glowing haze.
+#include "street_light.gdshaderinc"
+uniform sampler2D albedo_tex : source_color, filter_linear_mipmap, repeat_disable;
+uniform sampler2D normal_tex : hint_normal, filter_linear_mipmap, repeat_disable;
+uniform sampler2D orm_tex : filter_linear_mipmap, repeat_disable, hint_default_white;
+uniform vec4 tint = vec4(1.0);
+uniform float gloss = 0.35; // rain-damp cloth or leather
+uniform float has_orm = 1.0;
+uniform float rim = 1.0;
+uniform float metal = 0.0; // a blade: its light is what it mirrors (below 0: the orm map says where)
+#ifdef WOUNDS
+uniform vec4 wound0 = vec4(0.0); // place in the world, w = how hot
+uniform vec4 wound1 = vec4(0.0);
+uniform vec3 wound_dir0 = vec3(0.0, 1.0, 0.0); // the way the cut runs
+uniform vec3 wound_dir1 = vec3(0.0, 1.0, 0.0);
+
+vec3 wound_light(vec3 p, vec4 w, vec3 dir) {
+	if (w.w <= 0.0) {
+		return vec3(0.0);
+	}
+	vec3 d = p - w.xyz;
+	d -= dir * clamp(dot(d, dir), -0.17, 0.17);
+	float r = length(d);
+	float line = exp(-r * r * 900.0);
+	float glow = exp(-r * r * 95.0);
+	float hot = w.w * w.w;
+	return (vec3(1.0, 0.96, 0.90) * line * 5.0 + vec3(1.0, 0.34, 0.07) * glow * 0.9) * hot + vec3(0.8, 0.10, 0.02) * line * w.w;
+}
+#endif
+#ifdef BURNING
+uniform vec3 burn_from = vec3(0.0);
+uniform float burn = 0.0; // 0 whole .. 1.15 gone
+
+float grain(vec2 p) {
+	vec2 i = floor(p);
+	vec2 f = p - i;
+	f = f * f * (3.0 - 2.0 * f);
+	vec4 h;
+	for (int k = 0; k < 4; k++) {
+		vec3 q = fract(vec3(i.x + float(k & 1), i.y + float(k >> 1), i.x + float(k & 1)) * vec3(0.1031, 0.1030, 0.0973));
+		q += dot(q, q.yzx + 33.33);
+		h[k] = fract((q.x + q.y) * q.z);
+	}
+	return mix(mix(h.x, h.y, f.x), mix(h.z, h.w, f.x), f.y);
+}
+#endif
+varying vec3 wp;
+
+void vertex() {
+	wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+}
+
+void fragment() {
+#ifdef BURNING
+	float n0 = grain(UV * 34.0) * 0.65 + grain(UV * 95.0) * 0.35;
+	float when = n0 * 0.35 + clamp(distance(wp, burn_from) * 0.85, 0.0, 1.0) * 0.65; // from the wound outwards
+	float left = when - burn;
+	if (burn > 0.001 && left < 0.0) {
+		discard;
+	}
+#endif
+	vec3 eye = INV_VIEW_MATRIX[3].xyz;
+	vec3 v = normalize(eye - wp);
+	vec2 nm = texture(normal_tex, UV).xy * 2.0 - 1.0;
+	vec3 vn = normalize(TANGENT * nm.x + BINORMAL * nm.y + NORMAL * sqrt(max(1.0 - dot(nm, nm), 0.05)));
+	if (!FRONT_FACING) {
+		vn = -vn;
+	}
+	vec3 n = normalize((INV_VIEW_MATRIX * vec4(vn, 0.0)).xyz);
+	vec3 alb = lin(texture(albedo_tex, UV).rgb) * tint.rgb;
+	vec3 orm = texture(orm_tex, UV).rgb;
+	float ao = mix(1.0, orm.r, has_orm);
+	float g = clamp(mix(gloss, 1.0 - orm.g, has_orm * 0.6) + 0.10, 0.05, 0.62);
+	vec3 diff;
+	vec3 spec;
+	lamp_light(wp, n, v, g, vec4(0.0), diff, spec);
+	vec4 sp = spill_at(wp);
+	float low = smoothstep(-0.1, 0.9, wp.y);
+	vec3 light = diff + ambient(n) * 1.25 + spill_light(wp, n, sp);
+	vec3 col = alb * light * ao * mix(0.55, 1.0, low);
+	float nv = dot(n, v);
+	float f = nv > 0.0 ? pow(1.0 - min(nv, 1.0), 4.0) : 0.0; // folds that face away get no rim
+	col += spec * (0.035 + 0.05 * g) * ao;
+	col += (haze_color(reflect(-v, n)) * 1.5 + sp.rgb * 0.10) * (0.05 + f * 0.7) * (0.35 + g) * ao * rim;
+	float mt = metal < 0.0 ? orm.b : metal;
+	if (mt > 0.0) {
+		vec3 r = reflect(-v, n);
+		float edge = 0.55 + 0.45 * f;
+		// silver shows what it faces: the glowing haze above, the dark wet street below
+		vec3 sheen = haze_color(r) * mix(0.9, 8.0, smoothstep(-0.35, 0.55, r.y)) + sp.rgb * 0.45 + ambient(r) * 1.2 + LAMP_COL * 0.35 * smoothstep(0.35, 0.95, r.y);
+		col = mix(col, (alb * 0.75 + 0.10) * (sheen + diff * 0.10 + spec * 0.55) * edge * mix(0.7, 1.0, ao), mt);
+	}
+#ifdef WOUNDS
+	col += wound_light(wp, wound0, wound_dir0) + wound_light(wp, wound1, wound_dir1);
+#endif
+#ifdef BURNING
+	float soon = burn > 0.001 ? 1.0 - smoothstep(0.0, 0.22, left) : 0.0;
+	col = mix(col, vec3(0.012, 0.010, 0.009), soon * 0.92); // charred just ahead of the fire
+	float ember = burn > 0.001 ? 1.0 - smoothstep(0.0, 0.05, left) : 0.0;
+	col += vec3(3.2, 0.85, 0.16) * ember * ember;
+#endif
+	ALBEDO = show(with_haze(col, wp, eye));
+}
