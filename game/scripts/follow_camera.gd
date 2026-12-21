@@ -1,0 +1,115 @@
+extends Camera3D
+## Third person only, over the right shoulder, like the fighting and shooting sections we study.
+## A 43 degree lens (vertical) some 2.3 m back: he stays a man in a big street.
+## Three distances (CAM button); `aim` 0..1 is ready for the later fight/aim position (1.9 m, further
+## over the shoulder) and can be driven by any script without touching the rest.
+
+const WS = preload("res://scripts/world_scale.gd")
+
+const VIEWS := [["Close", WS.CAM_CLOSE], ["Normal", WS.CAM_NORMAL], ["Far", WS.CAM_FAR]]
+const SIDE := 0.187 # how far he stands left of the middle, in frame heights
+const AIM_SIDE := 0.27
+const PITCH_MIN := -0.62
+const PITCH_MAX := 0.75
+const REST_PITCH := 0.0
+const FOLLOW_WAIT := 1.4 # seconds after the last look before the camera drifts back behind him
+const RADIUS := 0.2
+
+var hero: Node3D
+var view := 1
+var aim := 0.0
+var yaw := 0.0
+var pitch := REST_PITCH
+var dist := WS.CAM_NORMAL
+var arm := WS.CAM_NORMAL # after walls
+var side_now := 0.0
+var pivot := Vector3.ZERO
+var since_look := 99.0
+var active := false
+var _ball := SphereShape3D.new()
+var _q := PhysicsShapeQueryParameters3D.new()
+
+
+func _init() -> void:
+	name = "Camera"
+	fov = WS.LENS
+	keep_aspect = Camera3D.KEEP_HEIGHT
+	near = 0.08
+	far = 900.0
+	_ball.radius = RADIUS
+	_q.shape = _ball
+	_q.collision_mask = 1
+
+
+## The point the lens centres on, at his depth: puts his hair 30% down the frame at any distance.
+static func aim_height(d: float) -> float:
+	return WS.HERO_H - (0.5 - WS.HAIR_TOP) * frame_height(d)
+
+
+static func frame_height(d: float) -> float:
+	return 2.0 * d * tan(deg_to_rad(WS.LENS) * 0.5)
+
+
+func look(rel: Vector2) -> void:
+	yaw = wrapf(yaw - rel.x, -PI, PI)
+	pitch = clampf(pitch - rel.y, PITCH_MIN, PITCH_MAX)
+	if rel.length_squared() > 0.0:
+		since_look = 0.0
+
+
+func next_view() -> String:
+	view = (view + 1) % VIEWS.size()
+	return VIEWS[view][0]
+
+
+func snap_behind(heading: float) -> void:
+	yaw = wrapf(heading + PI, -PI, PI)
+	pitch = REST_PITCH
+	dist = VIEWS[view][1]
+	arm = dist
+	side_now = SIDE * frame_height(dist)
+	pivot = hero.global_position
+	since_look = 99.0
+	update_view(0.0)
+
+
+func update_view(delta: float) -> void:
+	since_look += delta
+	var speed: float = hero.ground_speed
+	if delta > 0.0 and since_look > FOLLOW_WAIT and speed > 0.4:
+		# drift round behind him; hold still when he walks at the camera
+		var off := wrapf(hero.heading + PI - yaw, -PI, PI)
+		if absf(off) < 2.4:
+			var ease_in := clampf((since_look - FOLLOW_WAIT) / 1.2, 0.0, 1.0)
+			yaw = wrapf(yaw + off * (1.0 - exp(-delta * 1.5 * ease_in * clampf(speed / 2.0, 0.5, 1.2))), -PI, PI)
+			pitch = lerpf(pitch, REST_PITCH, 1.0 - exp(-delta * 0.8 * ease_in))
+	var want: float = lerpf(VIEWS[view][1], WS.CAM_CLOSE, aim)
+	dist = lerpf(dist, want, 1.0 - exp(-delta * 7.0))
+	var h := frame_height(dist)
+	pivot = pivot.lerp(hero.global_position, 1.0 - exp(-delta * 16.0)) if delta > 0.0 else hero.global_position
+	var b := Basis.from_euler(Vector3(pitch, yaw, 0))
+	var centre := pivot + Vector3.UP * aim_height(dist)
+	var side := lerpf(SIDE, AIM_SIDE, aim) * h
+	# out to the shoulder, then back; a wall stops either part
+	side_now = minf(side, side * _free(centre, b.x * side))
+	var shoulder := centre + b.x * side_now
+	var free := _free(shoulder, b.z * dist) * dist
+	if free < arm:
+		arm = free
+	else:
+		arm = lerpf(arm, free, 1.0 - exp(-delta * 5.0))
+	var p := shoulder + b.z * arm
+	if p.y < 0.35: # looking up: slide along the street rather than under it
+		p.y = 0.35
+	global_transform = Transform3D(b, p)
+	hero.visible = arm > 0.6
+
+
+func _free(from: Vector3, motion: Vector3) -> float:
+	var space := get_world_3d().direct_space_state
+	if space == null or motion.length_squared() < 0.0001:
+		return 1.0
+	_q.transform = Transform3D(Basis(), from)
+	_q.motion = motion
+	var r := space.cast_motion(_q)
+	return r[0] if r.size() > 0 else 1.0

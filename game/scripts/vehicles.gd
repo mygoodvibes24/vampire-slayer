@@ -1,0 +1,207 @@
+extends RefCounted
+## The city bus and the box truck, drawn with the mesh kit, and the lit lenses of the parked cars.
+## Sizes: world_scale.gd (length, width, height).
+
+const WS = preload("res://scripts/world_scale.gd")
+const Kit = preload("res://scripts/mesh_kit.gd")
+const Facades = preload("res://scripts/facades.gd")
+
+const TYRE := Color(0.022, 0.022, 0.024)
+
+
+## The four sides of a box `size` (length, width, height) at `pos`, driving toward `dir`.
+## Right side: u runs to the front. Left: to the rear. Front: to the vehicle's left. Rear: to its right.
+class Sides:
+	var right: Kit.Frame
+	var left: Kit.Frame
+	var front: Kit.Frame
+	var rear: Kit.Frame
+	var fwd: Vector3
+	var rt: Vector3
+	var mid: Vector3
+
+	func _init(pos: Vector3, dir: Vector3, size: Vector3) -> void:
+		mid = pos
+		fwd = dir.normalized()
+		rt = fwd.cross(Vector3.UP).normalized()
+		var hl := size.x * 0.5
+		var hw := size.y * 0.5
+		right = Kit.Frame.new(pos + rt * hw - fwd * hl, rt)
+		left = Kit.Frame.new(pos - rt * hw + fwd * hl, -rt)
+		front = Kit.Frame.new(pos + fwd * hl + rt * hw, fwd)
+		rear = Kit.Frame.new(pos - fwd * hl - rt * hw, -fwd)
+
+
+static func wheel(k: Kit, s: Sides, along: float, side: float, half_w: float, r: float) -> void:
+	var c := s.mid + s.fwd * along + s.rt * side * half_w + Vector3.UP * r
+	k.tube(c - s.rt * side * 0.28, c + s.rt * side * 0.01, r, r, 14, TYRE, Kit.PAINT, 0.25, true)
+	k.tube(c, c + s.rt * side * 0.03, r * 0.56, r * 0.5, 10, Color(0.34, 0.34, 0.33), Kit.PAINT, 0.7, true)
+	k.tube(c + s.rt * side * 0.03, c + s.rt * side * 0.07, r * 0.2, r * 0.17, 8, Color(0.2, 0.2, 0.2), Kit.PAINT, 0.7, true)
+
+
+static func bus(k: Kit, fac: Facades, pos: Vector3, dir: Vector3) -> void:
+	var z := WS.CITY_BUS
+	var s := Sides.new(pos, dir, z)
+	var cream := Color(0.42, 0.40, 0.34)
+	var green := Color(0.03, 0.13, 0.095)
+	var dark := Color(0.03, 0.03, 0.032)
+	var hw := z.y * 0.5
+	var top := z.z
+	for f: Kit.Frame in [s.right, s.left]:
+		var is_right := f == s.right
+		k.rect(f, 0, z.x, 0.34, 0.95, 0, green, Kit.PAINT, 0.75)
+		k.rect(f, 0, z.x, 0.95, 1.12, 0, cream, Kit.PAINT, 0.75)
+		k.rect(f, 0, z.x, 2.36, 2.82, 0, cream, Kit.PAINT, 0.75)
+		k.rect(f, 0, z.x, 2.40, 2.45, 0.012, green, Kit.PAINT, 0.75)
+		k.rect(f, 0, z.x, 0.88, 0.92, 0.02, Color(0.5, 0.5, 0.5), Kit.PAINT, 0.9) # rub rail
+		# windows, lit from inside, 8 panes
+		k.rect(f, 0, 0.35, 1.12, 2.36, 0, cream, Kit.PAINT, 0.75)
+		k.rect(f, z.x - 0.35, z.x, 1.12, 2.36, 0, cream, Kit.PAINT, 0.75)
+		k.lit_rect(f, 0.35, z.x - 0.35, 1.12, 2.36, -0.03, Rect2(0, 1792, 1024, 128) if is_right else Rect2(0, 1792, 1024, 128), Color(0.92, 1.0, 0.86), 0.85)
+		for i in 9:
+			var u := lerpf(0.35, z.x - 0.35, i / 8.0)
+			k.rect(f, u - 0.05, u + 0.05, 1.12, 2.36, 0.005, dark, Kit.PAINT, 0.6)
+		k.rect(f, 0.35, z.x - 0.35, 1.90, 1.94, 0.005, dark, Kit.PAINT, 0.6)
+		# wheel arches
+		for a in [2.6, z.x - 2.7]:
+			k.rect(f, a - 0.68, a + 0.68, 0.34, 1.06, 0.006, dark, Kit.PAINT, 0.2)
+		# side marker lamps
+		for i in 4:
+			k.lit_rect(f, 0.4 + i * 3.6, 0.5 + i * 3.6, 0.78, 0.83, 0.02, Facades.flat_px(2), Color.WHITE, 1.4)
+		# rounded roof edge
+		k.quad(f.at(0, 2.82, 0), f.at(z.x, 2.82, 0), f.at(z.x, top - 0.05, -0.22), f.at(0, top - 0.05, -0.22), cream, Kit.PAINT, 0.75)
+		k.quad(f.at(0, top - 0.05, -0.22), f.at(z.x, top - 0.05, -0.22), f.at(z.x, top, -hw), f.at(0, top, -hw), cream * 0.8, Kit.PAINT, 0.75)
+		if is_right:
+			for a in [z.x - 1.62, 5.6]: # doors
+				k.rect(f, a, a + 1.1, 0.36, 2.4, 0.012, dark, Kit.PAINT, 0.5)
+				for h in 2:
+					k.lit_rect(f, a + 0.07 + h * 0.5, a + 0.5 + h * 0.5, 0.55, 2.28, 0.016, Rect2(60 + h * 60, 1800, 60, 118), Color(0.92, 1.0, 0.86), 0.6)
+	# front
+	var f := s.front
+	k.rect(f, 0, z.y, 0.34, 1.16, 0, green, Kit.PAINT, 0.75)
+	k.rect(f, 0.02, z.y - 0.02, 0.34, 0.60, 0.09, Color(0.25, 0.25, 0.25), Kit.PAINT, 0.8) # bumper
+	k.rect(f, 0, z.y, 1.16, 2.86, 0, cream, Kit.PAINT, 0.75)
+	k.quad(f.at(0, 2.86, 0), f.at(z.y, 2.86, 0), f.at(z.y - 0.1, top, -0.3), f.at(0.1, top, -0.3), cream, Kit.PAINT, 0.75)
+	k.rect(f, 0.12, z.y - 0.12, 1.20, 2.42, 0.006, dark, Kit.PAINT, 0.6)
+	for h in 2:
+		k.lit_rect(f, 0.18 + h * 1.12, 1.25 + h * 1.12, 1.26, 2.36, 0.012, Rect2(820 + h * 90, 1794, 90, 122), Color(0.75, 0.85, 0.7), 0.34)
+	k.rect(f, 0.3, z.y - 0.3, 2.47, 2.84, 0.006, dark, Kit.PAINT, 0.6)
+	k.lit_rect(f, 0.36, z.y - 0.36, 2.5, 2.81, 0.012, Rect2(0, 1920, 384, 64), Color.WHITE, 2.4)
+	for x in [0.32, z.y - 0.32]:
+		k.lit_rect(f, x - 0.13, x + 0.13, 0.70, 0.94, 0.02, Facades.flat_px(4), Color.WHITE, 7.0)
+		fac.halos.append([f.at(x, 0.82, 0.15), Color(1.0, 0.86, 0.62) * 0.55, 3.2])
+	for x in [0.5, 1.0, 1.55, 2.05]:
+		k.lit_rect(f, x - 0.05, x + 0.05, 2.90, 2.95, 0.02, Facades.flat_px(2), Color.WHITE, 2.0)
+	fac.lights.append([f.at(z.y * 0.5, 0.0, 3.0), Color(1.0, 0.86, 0.62) * 0.9, 5.5])
+	fac.lights.append([f.at(z.y * 0.5, 0.0, 6.5), Color(1.0, 0.86, 0.62) * 0.45, 6.5])
+	fac.lights.append([s.left.at(z.x * 0.5, 0, 1.0), Color(0.85, 1.0, 0.75) * 0.22, 6.5])
+	fac.lights.append([s.right.at(z.x * 0.5, 0, 1.0), Color(0.85, 1.0, 0.75) * 0.3, 6.5])
+	# rear
+	f = s.rear
+	k.rect(f, 0, z.y, 0.34, 1.3, 0, green, Kit.PAINT, 0.75)
+	k.rect(f, 0, z.y, 1.3, 2.86, 0, cream, Kit.PAINT, 0.75)
+	k.rect(f, 0.3, z.y - 0.3, 1.45, 2.3, 0.006, Color(0.02, 0.02, 0.024), Kit.GLASS, 0.9)
+	k.rect(f, 0.3, z.y - 0.3, 0.6, 1.1, 0.006, dark, Kit.PAINT, 0.3)
+	k.quad(f.at(0, 2.86, 0), f.at(z.y, 2.86, 0), f.at(z.y - 0.1, top, -0.3), f.at(0.1, top, -0.3), cream, Kit.PAINT, 0.75)
+	_tails(k, fac, f, [0.2, z.y - 0.2], 1.0, 0.09, 0.16, 0.012, 1.0)
+	for a in [z.x * 0.5 - 2.7, -z.x * 0.5 + 2.6]:
+		for sd in [-1.0, 1.0]:
+			wheel(k, s, a, sd, hw, 0.5)
+	k.quad(s.front.at(0, 0.36, 0), s.front.at(z.y, 0.36, 0), s.front.at(z.y, 0.36, -z.x), s.front.at(0, 0.36, -z.x), dark, Kit.PAINT, 0.1)
+
+
+static func _tails(k: Kit, fac: Facades, f: Kit.Frame, xs: Array, y: float, w: float, h: float, d: float, power: float) -> void:
+	for x in xs:
+		k.lit_rect(f, x - w, x + w, y - h, y + h, d, Facades.flat_px(1), Color.WHITE, 3.0 * power)
+		fac.halos.append([f.at(x, y, d + 0.1), Color(1.0, 0.07, 0.03) * 0.5 * power, 1.9])
+	fac.lights.append([f.at((xs[0] + xs[-1]) * 0.5, 0, 1.6), Color(1.0, 0.05, 0.02) * 0.6 * power, 4.2])
+
+
+static func box_truck(k: Kit, fac: Facades, pos: Vector3, dir: Vector3) -> void:
+	var z := WS.BOX_TRUCK
+	var s := Sides.new(pos, dir, z)
+	var white := Color(0.36, 0.36, 0.34)
+	var cab := Color(0.24, 0.035, 0.028)
+	var dark := Color(0.028, 0.028, 0.03)
+	var hw := z.y * 0.5
+	var cl := 2.0 # cab length
+	var bl := z.x - cl - 0.12
+	for f: Kit.Frame in [s.right, s.left]:
+		var rgt := f == s.right
+		var b0 := 0.0 if rgt else z.x - bl
+		var b1 := b0 + bl
+		k.rect(f, b0, b1, 0.98, z.z, 0, white, Kit.PAINT, 0.5)
+		k.rect(f, b0, b1, 0.98, 1.08, 0.015, Color(0.3, 0.3, 0.3), Kit.PAINT, 0.8)
+		k.rect(f, b0, b1, z.z - 0.09, z.z, 0.015, Color(0.3, 0.3, 0.3), Kit.PAINT, 0.8)
+		for i in 10:
+			var u := lerpf(b0, b1, i / 9.0)
+			k.rect(f, u - 0.018, u + 0.018, 1.08, z.z - 0.09, 0.008, white * 0.75, Kit.PAINT, 0.6)
+		k.lit_rect(f, (b0 + b1) * 0.5 - 1.6, (b0 + b1) * 0.5 + 1.6, 1.95, 2.45, 0.012, Facades.board_px(6), Color.WHITE, 0.16)
+		k.rect(f, 0.3, z.x - 0.5, 0.55, 0.95, -0.35, dark, Kit.PAINT, 0.2)
+		var c0 := z.x - cl if rgt else 0.0
+		var c1 := c0 + cl
+		# the cab: a door, a window, a sloped screen
+		var fr := c1 if rgt else c0 # u at the nose
+		var bk := c0 if rgt else c1
+		var sg := 1.0 if rgt else -1.0
+		k.rect(f, c0, c1, 0.42, 1.42, -0.06, cab, Kit.PAINT, 0.85)
+		var p0 := f.at(bk, 1.42, -0.06)
+		var p1 := f.at(fr - sg * 0.62, 1.42, -0.06)
+		var p2 := f.at(fr - sg * 0.95, 2.42, -0.14)
+		var p3 := f.at(bk, 2.42, -0.14)
+		var pn := f.at(fr, 1.42, -0.06)
+		if rgt:
+			k.quad(p0, p1, p2, p3, cab, Kit.PAINT, 0.85)
+		else:
+			k.quad(p1, p0, p3, p2, cab, Kit.PAINT, 0.85)
+		var w0 := f.at(bk + sg * 0.28, 1.52, -0.04)
+		var w1 := f.at(fr - sg * 0.76, 1.52, -0.04)
+		var w2 := f.at(fr - sg * 1.0, 2.25, -0.11)
+		var w3 := f.at(bk + sg * 0.28, 2.25, -0.11)
+		if rgt:
+			k.quad(w0, w1, w2, w3, Color(0.02, 0.02, 0.024), Kit.GLASS, 0.9)
+		else:
+			k.quad(w1, w0, w3, w2, Color(0.02, 0.02, 0.024), Kit.GLASS, 0.9)
+		var a := z.x - 1.05 if rgt else 1.05
+		k.rect(f, a - 0.55, a + 0.55, 0.42, 0.98, -0.05, dark, Kit.PAINT, 0.2)
+		k.rect(f, bk + minf(sg * 0.25, sg * 0.45), bk + maxf(sg * 0.25, sg * 0.45), 1.18, 1.23, -0.03, Color(0.4, 0.4, 0.4), Kit.PAINT, 0.9)
+		k.bar(f.at(fr - sg * 0.7, 1.55, 0.0), f.at(fr - sg * 0.66, 1.55, 0.2), 0.04, dark)
+		k.box(f, minf(fr - sg * 0.76, fr - sg * 0.58), maxf(fr - sg * 0.76, fr - sg * 0.58), 1.45, 1.9, 0.12, 0.2, dark, Kit.PAINT, 0.5, true, true)
+	var f := s.front
+	k.rect(f, 0.06, z.y - 0.06, 0.42, 1.42, 0, cab, Kit.PAINT, 0.85)
+	k.quad(f.at(0.06, 1.42, 0), f.at(z.y - 0.06, 1.42, 0), f.at(z.y - 0.06, 1.5, -0.62), f.at(0.06, 1.5, -0.62), cab, Kit.PAINT, 0.85)
+	k.quad(f.at(0.1, 1.5, -0.6), f.at(z.y - 0.1, 1.5, -0.6), f.at(z.y - 0.16, 2.42, -0.95), f.at(0.16, 2.42, -0.95), Color(0.02, 0.02, 0.024), Kit.GLASS, 0.9)
+	k.quad(f.at(0.14, 2.42, -0.95), f.at(z.y - 0.14, 2.42, -0.95), f.at(z.y - 0.14, 2.46, -cl), f.at(0.14, 2.46, -cl), cab, Kit.PAINT, 0.85)
+	k.rect(f, 0.5, z.y - 0.5, 0.72, 1.2, 0.012, dark, Kit.PAINT, 0.5)
+	k.box(f, 0, z.y, 0.38, 0.62, -0.1, 0.12, Color(0.3, 0.3, 0.3), Kit.PAINT, 0.85)
+	for x in [0.3, z.y - 0.3]:
+		k.rect(f, x - 0.13, x + 0.13, 0.82, 1.06, 0.015, Color(0.5, 0.5, 0.46), Kit.PAINT, 0.95)
+	k.rect(f, 0, z.y, 2.42, z.z, -cl - 0.12, white, Kit.PAINT, 0.5)
+	f = s.rear
+	k.rect(f, 0, z.y, 0.98, z.z, 0, white * 0.9, Kit.PAINT, 0.5)
+	for i in 7:
+		k.rect(f, 0.12, z.y - 0.12, 1.12 + i * 0.33, 1.14 + i * 0.33, 0.012, white * 0.5, Kit.PAINT, 0.4)
+	k.box(f, 0, z.y, 0.5, 0.64, -0.3, 0.08, dark, Kit.PAINT, 0.5)
+	k.rect(f, 0.2, z.y - 0.2, 0.64, 0.98, -0.02, dark, Kit.PAINT, 0.2)
+	_tails(k, fac, f, [0.2, z.y - 0.2], 0.81, 0.12, 0.07, 0.02, 0.9)
+	for i in 3:
+		k.lit_rect(f, 1.0 + i * 0.2, 1.06 + i * 0.2, z.z - 0.07, z.z - 0.03, 0.02, Facades.flat_px(1), Color.WHITE, 2.0)
+	k.quad(s.front.at(0, z.z, -cl - 0.12), s.front.at(z.y, z.z, -cl - 0.12), s.front.at(z.y, z.z, -z.x), s.front.at(0, z.z, -z.x), white * 0.7, Kit.PAINT, 0.6)
+	for a in [z.x * 0.5 - 1.05, -z.x * 0.5 + 1.5]:
+		for sd in [-1.0, 1.0]:
+			wheel(k, s, a, sd, hw - 0.02, 0.45)
+
+
+## Lit lenses on a parked or stopped car. `what`: "tail", "head" or "both".
+static func car_lights(k: Kit, fac: Facades, pos: Vector3, dir: Vector3, size: Vector3, pickup: bool, what: String) -> void:
+	var s := Sides.new(pos, dir, size)
+	if what != "head":
+		var xs := [0.17, size.y - 0.17] if pickup else [0.36, size.y - 0.36]
+		_tails(k, fac, s.rear, xs, 0.86 if pickup else 0.71, 0.05 if pickup else 0.19, 0.12 if pickup else 0.055, 0.012, 1.0)
+	if what != "tail":
+		var y := 0.88 if pickup else 0.68
+		for x in [0.27, size.y - 0.27]:
+			k.lit_rect(s.front, x - 0.085, x + 0.085, y - 0.085, y + 0.085, 0.015, Facades.flat_px(4), Color.WHITE, 7.0)
+			fac.halos.append([s.front.at(x, y, 0.12), Color(1.0, 0.86, 0.62) * 0.55, 3.0])
+		fac.lights.append([s.front.at(size.y * 0.5, 0, 2.6), Color(1.0, 0.86, 0.62) * 0.9, 4.5])
+		fac.lights.append([s.front.at(size.y * 0.5, 0, 6.0), Color(1.0, 0.86, 0.62) * 0.4, 6.0])
