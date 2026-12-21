@@ -22,3 +22,12 @@ Two screen recordings of a fan-made "Blade" short, about 18 s each. Clip A is `.
 **Death effect in the clips:** embers start at the wound, spread, and the body breaks into dark ash and smoke that hangs. Match this.
 
 Test only: moves posed from this footage are named `ref_*` and are to be reviewed or replaced before Steam. His face, coat and glasses in the clips are not used.
+
+## Sword, kick and gun together (owner, Dec 21)
+The owner wants the three to work as one fighting style. The sword stays in the right hand, the pistol (silver rounds) in the left.
+- **Buttons:** ATTACK, KICK and GUN on the phone; no memorised strings. Any of the three can follow any other, and he flows on without returning to his stance.
+- **Kick** pushes back and staggers; a staggered vampire is open to a heavy cut or a shot. Sprint + KICK is the spinning kick.
+- **Gun:** tap fires from the hip at the vampire he faces, even mid-chain; hold aims over the shoulder. Few rounds, so it opens or ends a fight and never replaces the sword.
+- **Showpieces:** cut, cut, point-blank shot; kick one away and shoot it before it lands; stab behind while shooting ahead.
+
+Order: (1) the hand-posed sword moves and the kick, (2) the pistol and the mixes, (3) vampires that fight back.
