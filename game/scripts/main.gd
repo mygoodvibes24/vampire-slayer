@@ -93,12 +93,6 @@ func _environment() -> void:
 	env = Environment.new()
 	env.background_mode = Environment.BG_COLOR
 	env.background_color = Color(0.02, 0.02, 0.022)
-	env.tonemap_mode = Environment.TONE_MAPPER_ACES
-	env.tonemap_exposure = 1.35
-	env.tonemap_white = 5.0
-	env.glow_intensity = 0.55
-	env.glow_bloom = 0.04
-	env.glow_hdr_threshold = 0.85
 	var w := WorldEnvironment.new()
 	w.environment = env
 	add_child(w)
@@ -184,7 +178,6 @@ func _ui() -> void:
 
 
 func _apply() -> void:
-	env.glow_enabled = not Settings.phone_mode
 	mirror.lines = 200 if Settings.phone_mode else 400
 	fps.visible = Settings.show_fps
 	_layout()

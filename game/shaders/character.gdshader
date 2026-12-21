@@ -5,7 +5,7 @@ render_mode unshaded, cull_back;
 uniform sampler2D albedo_tex : source_color, filter_linear_mipmap, repeat_disable;
 uniform sampler2D normal_tex : hint_normal, filter_linear_mipmap, repeat_disable;
 uniform sampler2D orm_tex : filter_linear_mipmap, repeat_disable, hint_default_white;
-uniform vec4 tint : source_color = vec4(1.0);
+uniform vec4 tint = vec4(1.0);
 uniform float gloss = 0.35; // rain-damp cloth or leather
 uniform float has_orm = 1.0;
 uniform float rim = 1.0;
@@ -25,10 +25,10 @@ void fragment() {
 		vn = -vn;
 	}
 	vec3 n = normalize((INV_VIEW_MATRIX * vec4(vn, 0.0)).xyz);
-	vec3 alb = texture(albedo_tex, UV).rgb * tint.rgb;
+	vec3 alb = lin(texture(albedo_tex, UV).rgb) * tint.rgb;
 	vec3 orm = texture(orm_tex, UV).rgb;
 	float ao = mix(1.0, orm.r, has_orm);
-	float g = clamp(mix(gloss, 1.0 - orm.g, has_orm * 0.6) + 0.12, 0.05, 0.9);
+	float g = clamp(mix(gloss, 1.0 - orm.g, has_orm * 0.6) + 0.10, 0.05, 0.62);
 	vec3 diff;
 	vec3 spec;
 	lamp_light(wp, n, v, g, vec4(0.0), diff, spec);
@@ -39,5 +39,5 @@ void fragment() {
 	float f = pow(1.0 - clamp(dot(n, v), 0.0, 1.0), 4.0);
 	col += spec * (0.035 + 0.05 * g) * ao;
 	col += (haze_color(reflect(-v, n)) * 1.5 + sp.rgb * 0.10) * (0.05 + f * 0.9) * (0.35 + g) * ao * rim;
-	ALBEDO = with_haze(col, wp, eye);
+	ALBEDO = show(with_haze(col, wp, eye));
 }

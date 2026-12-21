@@ -36,6 +36,6 @@ void fragment() {
 	vec4 sp = spill_at(wp);
 	float l = distance(eye, wp);
 	vec3 c = haze_color(normalize(wp - eye)) * 1.2 + diff * 0.17 + spill_light(wp, vec3(0.0), sp) * 0.22;
-	ALBEDO = c;
+	ALBEDO = show(c);
 	ALPHA = a * COLOR.a * smoothstep(1.0, 5.0, l) * exp(-l * 0.008);
 }

@@ -199,7 +199,7 @@ func _bay(k: Kit, f: Kit.Frame, p: Dictionary, what: String, a: float, b: float)
 			# bulkhead, glass, mullions
 			k.box(f, w0, w1, y, y + 0.55, -0.3, -0.04, frame, Kit.PAINT, 0.6, false)
 			if is_lit:
-				k.lit_rect(f, w0, w1, y + 0.55, band, -0.16, shop_px(idx), Color.WHITE, 1.15)
+				_room(k, f, w0, w1, y + 0.55, band, idx)
 				var c := f.at((w0 + w1) * 0.5, 1.5, 1.2)
 				lights.append([c, SHOP_LIGHT[idx] * 0.62, 5.2])
 			else:
@@ -240,6 +240,20 @@ func _bay(k: Kit, f: Kit.Frame, p: Dictionary, what: String, a: float, b: float)
 				var sy := y + (top - y) * s / 16.0
 				var se := y + (top - y) * (s + 1) / 16.0
 				k.quad(f.at(a, sy, -0.42), f.at(b, sy, -0.42), f.at(b, se, -0.48), f.at(a, se, -0.48), Color(0.14, 0.15, 0.14), Kit.PAINT, 0.45)
+
+
+## The shop behind the glass: the picture stands 1.3 m back with side walls, floor and ceiling, so it
+## shifts as you walk past.
+func _room(k: Kit, f: Kit.Frame, a: float, b: float, v0: float, v1: float, idx: int) -> void:
+	var d := -1.5
+	var px := shop_px(idx)
+	k.lit_rect(f, a, b, v0, v1, d, Rect2(px.position + Vector2(40, 20), px.size - Vector2(80, 50)), Color.WHITE, 0.95)
+	var wall := Rect2(px.position + Vector2(8, 60), Vector2(60, 330))
+	var ceil := Rect2(px.position + Vector2(100, 8), Vector2(300, 40))
+	k.lit(f.at(a, v0, -0.16), f.at(a, v0, d), f.at(a, v1, d), f.at(a, v1, -0.16), wall, Color.WHITE, 1.3)
+	k.lit(f.at(b, v0, d), f.at(b, v0, -0.16), f.at(b, v1, -0.16), f.at(b, v1, d), wall, Color.WHITE, 1.3)
+	k.lit(f.at(a, v1, d), f.at(b, v1, d), f.at(b, v1, -0.16), f.at(a, v1, -0.16), ceil, Color.WHITE, 0.8)
+	k.quad(f.at(a, v0, -0.16), f.at(b, v0, -0.16), f.at(b, v0, d), f.at(a, v0, d), Color(0.4, 0.36, 0.3), Kit.PLANKS, 0.6)
 
 
 func _note_door(f: Kit.Frame, u: float, v0: float, v1: float, w: float, kind: String) -> void:

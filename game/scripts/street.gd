@@ -154,11 +154,11 @@ func _ground() -> void:
 # ---------------------------------------------------------------- the buildings
 const STYLES := [
 	# surf, wall tint, trim tint, window bay, window, cornice
-	[Kit.BRICK, Color(0.78, 0.66, 0.60), Color(0.52, 0.48, 0.42), 2.7, Vector2(1.15, 1.95), 1],
+	[Kit.BRICK, Color(0.52, 0.50, 0.50), Color(0.52, 0.48, 0.42), 2.7, Vector2(1.15, 1.95), 1],
 	[Kit.STONE, Color(0.66, 0.62, 0.55), Color(0.70, 0.66, 0.58), 3.1, Vector2(1.35, 2.1), 2],
-	[Kit.BRICK, Color(0.52, 0.50, 0.50), Color(0.40, 0.38, 0.35), 2.5, Vector2(1.1, 1.85), 1],
+	[Kit.BRICK, Color(0.36, 0.38, 0.40), Color(0.40, 0.38, 0.35), 2.5, Vector2(1.1, 1.85), 1],
 	[Kit.CONCRETE, Color(0.62, 0.60, 0.56), Color(0.45, 0.44, 0.42), 2.3, Vector2(1.6, 1.9), 0],
-	[Kit.BRICK, Color(0.95, 0.80, 0.62), Color(0.60, 0.55, 0.46), 2.9, Vector2(1.25, 2.05), 2],
+	[Kit.BRICK, Color(0.66, 0.64, 0.60), Color(0.60, 0.55, 0.46), 2.9, Vector2(1.25, 2.05), 2],
 	[Kit.STUCCO, Color(0.34, 0.30, 0.26), Color(0.42, 0.38, 0.33), 2.8, Vector2(1.2, 2.0), 1],
 	[Kit.STONE, Color(0.50, 0.50, 0.50), Color(0.55, 0.54, 0.50), 2.6, Vector2(1.2, 2.05), 2],
 ]
@@ -634,9 +634,9 @@ func _tree(k: Kit, p: Vector3, h: float) -> void:
 	k.tube(fork, tips[-1], 0.08, 0.02, 6, bark, Kit.PLANKS, 0.4)
 	var c := p + Vector3.UP * h * 0.68
 	for t: Vector3 in tips:
-		for j in 2:
-			var at := t + Vector3(rng.randf_range(-0.3, 0.3), rng.randf_range(-0.2, 0.3), rng.randf_range(-0.3, 0.3))
-			var sz := h * rng.randf_range(0.075, 0.115)
+		for j in 3:
+			var at := t + Vector3(rng.randf_range(-0.55, 0.55), rng.randf_range(-0.5, 0.4), rng.randf_range(-0.55, 0.55))
+			var sz := h * rng.randf_range(0.07, 0.135)
 			at.y = minf(at.y, p.y + h - sz * 0.8)
 			var bs := Basis.from_euler(Vector3(rng.randf_range(-0.9, 0.9), rng.randf() * TAU, rng.randf_range(-0.6, 0.6)))
 			var x := bs.x * sz

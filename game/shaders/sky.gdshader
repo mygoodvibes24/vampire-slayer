@@ -16,5 +16,5 @@ void fragment() {
 	vec2 uv = d.xz / (max(d.y, 0.0) + 0.16);
 	float n = texture(albedo_arr, vec3(uv * 0.11 + TIME * 0.0009, 2.0), 1.0).g * 0.6 + texture(albedo_arr, vec3(uv * 0.27 - TIME * 0.0006, 3.0), 1.0).g;
 	c *= mix(1.0, 0.45 + 1.15 * n, smoothstep(0.03, 0.3, d.y));
-	ALBEDO = c;
+	ALBEDO = show(c);
 }

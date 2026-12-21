@@ -43,7 +43,7 @@ void fragment() {
 	} else {
 		if (lay < 7) {
 			vec3 tuv = vec3(uv / TILE[lay], float(lay));
-			alb *= texture(albedo_arr, tuv).rgb;
+			alb *= lin(texture(albedo_arr, tuv).rgb);
 			vec2 nm = texture(normal_arr, tuv).xy * 2.0 - 1.0;
 			n = normalize(n + (t * nm.x + b * -nm.y) * 0.75);
 			// big soft stains so a wall is never one flat tone
@@ -57,5 +57,5 @@ void fragment() {
 		float fr = 0.04 + 0.5 * gloss * pow(1.0 - max(dot(n, v), 0.0), 5.0);
 		col = alb * light * open + (spec * (0.03 + 0.10 * gloss) + haze_color(reflect(-v, n)) * fr * gloss) * open;
 	}
-	ALBEDO = with_haze(col, wp, eye);
+	ALBEDO = show(with_haze(col, wp, eye));
 }

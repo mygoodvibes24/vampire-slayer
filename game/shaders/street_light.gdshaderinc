@@ -9,18 +9,36 @@ const float LAMP_GAP = 28.0;
 const float LAMP_X = 8.0;
 const float LAMP_Y = 8.75;
 const float LAMP_REACH = 114.0; // the last lamp's |z|
-const vec3 LAMP_COL = vec3(1.0, 0.74, 0.44);
+const vec3 LAMP_COL = vec3(1.0, 0.80, 0.55);
 const vec4 SPILL_RECT = vec4(-48.0, -132.0, 96.0, 264.0); // x, z, width, length
 
 uniform sampler2D spill_map : filter_linear, repeat_disable, hint_default_black;
-uniform float lamp_power = 120.0;
+uniform float lamp_power = 95.0;
+
+uniform float exposure = 1.0;
+
+// The Compatibility renderer hands textures over as stored (sRGB) and turns ALBEDO from sRGB to linear
+// after this code, with a cubic that crushes the darks. The street's light is worked out in linear, so
+// pictures go through lin() on the way in and every result through show() on the way out: a soft
+// shoulder for the lamps, then the exact inverse of the engine's own step.
+vec3 lin(vec3 c) {
+	return c * (c * (c * 0.305306011 + 0.682171111) + 0.012522878);
+}
+
+vec3 show(vec3 c) {
+	c = max(c, vec3(0.0)) * exposure;
+	c = c * (1.0 + c / 12.0) / (1.0 + c);
+	c = min(c, vec3(1.0));
+	vec3 a = 0.682171111 + 0.305306011 * sqrt(c);
+	return (sqrt(vec3(0.000156822) + 4.0 * a * c) - 0.012522878) / (2.0 * a);
+}
 
 vec3 haze_color(vec3 dir) {
 	float up = clamp(dir.y, 0.0, 1.0);
-	vec3 c = mix(vec3(0.150, 0.138, 0.122), vec3(0.036, 0.038, 0.044), smoothstep(0.0, 0.62, up));
+	vec3 c = mix(vec3(0.074, 0.069, 0.062), vec3(0.017, 0.0185, 0.022), smoothstep(0.0, 0.62, up));
 	// the glow of the city at the ends of the street
 	float along = abs(dir.z);
-	c += vec3(0.100, 0.078, 0.052) * along * along * along * along * (1.0 - smoothstep(0.02, 0.42, up));
+	c += vec3(0.060, 0.049, 0.036) * along * along * along * along * (1.0 - smoothstep(0.02, 0.42, up));
 	return c;
 }
 
@@ -81,8 +99,8 @@ void lamp_light(vec3 p, vec3 n, vec3 v, float gloss, vec4 who, out vec3 diff, ou
 
 // The dim light from everywhere: sky above, wet street below, glowing haze from the street's ends.
 vec3 ambient(vec3 n) {
-	vec3 c = mix(vec3(0.075, 0.068, 0.060), vec3(0.120, 0.128, 0.145), n.y * 0.5 + 0.5);
-	return c + vec3(0.090, 0.075, 0.055) * n.z * n.z;
+	vec3 c = mix(vec3(0.045, 0.041, 0.037), vec3(0.070, 0.076, 0.088), n.y * 0.5 + 0.5);
+	return c + vec3(0.060, 0.050, 0.038) * n.z * n.z;
 }
 
 // Shop and sign light near the ground, fading up the walls.

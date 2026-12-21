@@ -28,6 +28,6 @@ void fragment() {
 	lamp_light(wp, -n, v, 0.5, vec4(0.0), back, back);
 	diff = mix(max(diff, back), diff + back * 0.8, UV2.x);
 	vec4 sp = spill_at(wp);
-	vec3 col = t.rgb * COLOR.rgb * (diff + ambient(n) + spill_light(wp, n, sp)) + spec * 0.02;
-	ALBEDO = with_haze(col, wp, eye);
+	vec3 col = lin(t.rgb) * COLOR.rgb * (diff + ambient(n) + spill_light(wp, n, sp)) + spec * 0.02;
+	ALBEDO = show(with_haze(col, wp, eye));
 }

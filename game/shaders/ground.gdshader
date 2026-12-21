@@ -31,7 +31,7 @@ void fragment() {
 	bool cross_st = abs(wp.x) > 9.0 && !side;
 	vec2 uv = wp.xz;
 	float lay = side ? 3.0 : 4.0;
-	vec3 alb = texture(albedo_arr, vec3(uv / (side ? 3.4 : 3.0), lay)).rgb;
+	vec3 alb = lin(texture(albedo_arr, vec3(uv / (side ? 3.4 : 3.0), lay)).rgb);
 	vec3 big = texture(albedo_arr, vec3(uv * 0.043 + 0.31, 3.0)).rgb;
 	vec3 mid = texture(albedo_arr, vec3(uv * 0.121, 2.0)).rgb;
 	vec2 nm = texture(normal_arr, vec3(uv / (side ? 3.4 : 3.0), lay)).xy * 2.0 - 1.0;
@@ -73,7 +73,7 @@ void fragment() {
 			m = stripe(abs(zc), 0.13, 0.055);
 			paint = vec3(0.50, 0.33, 0.05);
 		}
-		alb = mix(alb, paint * (0.6 + 0.6 * alb.g / 0.25), m * wear * 0.85);
+		alb = mix(alb, paint * (0.6 + 0.6 * alb.g / 0.05), m * wear * 0.85);
 	}
 	alb *= mix(1.0, 0.45, water); // wet is dark
 	vec3 n = normalize(vec3(nm.x * 0.35, 1.0, nm.y * 0.35) * vec3(1.0 - water * 0.93, 1.0, 1.0 - water * 0.93));
@@ -107,10 +107,10 @@ void fragment() {
 	vec3 refl = vec3(0.0);
 	for (int i = 0; i < 5; i++) {
 		float o = (float(i) - 2.0 + (fract(jit * 7.0) - 0.5) * 1.6) * 0.5;
-		refl += texture(reflection, suv + vec2(o * smear * 0.10, o * smear)).rgb;
+		refl += lin(texture(reflection, suv + vec2(o * smear * 0.10, o * smear)).rgb);
 	}
 	refl *= 0.2;
-	refl *= 1.0 + 1.6 * max(refl.r, max(refl.g, refl.b)); // lamps and neon are brighter than a picture can hold
+	refl *= 1.0 + 4.0 * max(refl.r, max(refl.g, refl.b)); // lamps and neon are brighter than a picture can hold
 	col += refl * fres * mix(0.55, 1.0, water) * (side ? 0.5 : 1.0) * reflect_gain * mix(1.0, open, 0.6);
-	ALBEDO = with_haze(col, wp, eye);
+	ALBEDO = show(with_haze(col, wp, eye));
 }

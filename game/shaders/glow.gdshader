@@ -11,9 +11,9 @@ void vertex() {
 
 void fragment() {
 	vec3 eye = INV_VIEW_MATRIX[3].xyz;
-	vec3 c = texture(atlas, UV).rgb * COLOR.rgb * COLOR.a * 8.0;
+	vec3 c = lin(texture(atlas, UV).rgb) * COLOR.rgb * COLOR.a * 8.0;
 	vec3 d = wp - eye;
 	float l = length(d);
 	// light carries through haze further than a dark wall does
-	ALBEDO = mix(c, haze_color(d / l), haze_amount(l, wp.y) * 0.8);
+	ALBEDO = show(mix(c, haze_color(d / l), haze_amount(l, wp.y) * 0.8));
 }

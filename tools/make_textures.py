@@ -128,10 +128,16 @@ def shop(kind, wall, light, name):
                 d.rectangle([x, y, x + 60, y + 100], fill=(190, 196, 196), outline=(110, 116, 116), width=2)
                 d.ellipse([x + 9, y + 34, x + 51, y + 76], fill=(40, 50, 56), outline=(230, 230, 230), width=3)
     if kind == "dress":
-        for x, c in ((150, (120, 20, 26)), (256, (32, 34, 46)), (360, (150, 130, 96))):
-            d.ellipse([x - 14, 120, x + 14, 156], fill=(186, 170, 150))
-            d.polygon([(x - 36, 172), (x + 36, 172), (x + 26, 262), (x + 52, 392), (x - 52, 392), (x - 26, 262)], fill=c)
-            d.rectangle([x - 4, 392, x + 4, 430], fill=(30, 26, 24))
+        for x, c in ((130, (96, 26, 28)), (256, (38, 40, 50)), (376, (120, 104, 78))):  # coats on stands
+            d.ellipse([x - 11, 128, x + 11, 158], fill=(150, 134, 116))
+            d.rectangle([x - 5, 154, x + 5, 176], fill=(110, 98, 86))
+            d.polygon([(x - 10, 170), (x + 10, 170), (x + 40, 186), (x + 50, 300), (x + 36, 302), (x + 30, 230), (x + 38, 372),
+                       (x - 38, 372), (x - 30, 230), (x - 36, 302), (x - 50, 300), (x - 40, 186)], fill=c)
+            d.line([(x, 176), (x - 2, 370)], fill=lerp(c, (0, 0, 0), .5), width=3)
+            d.polygon([(x - 12, 172), (x, 232), (x + 12, 172)], fill=lerp(c, (255, 255, 255), .25))
+            d.rectangle([x - 2, 372, x + 2, 420], fill=(30, 26, 24))
+        for k in range(3):
+            d.rectangle([110, 60 + k * 18, 402, 62 + k * 18], fill=(60, 48, 38))
     if kind == "books":
         for r in range(6):
             y = H * (.16 + .1 * r)
@@ -146,8 +152,6 @@ def shop(kind, wall, light, name):
     for x in (W * .28, W * .72) if kind != "bar" else (W * .2, W * .4, W * .6, W * .8):
         im = add_light(im, x, H * .13, 105, light)
         ImageDraw.Draw(im).ellipse([x - 15, H * .1, x + 15, H * .13], fill=(255, 246, 220))
-    d = ImageDraw.Draw(im)
-    text_fit(d, (W * .15, H * .3, W * .85, H * .48), name, SERIFI, (250, 236, 200), .1, 1, (60, 30, 20))
     # someone standing inside, only a shape
     if kind in ("bar", "books", "laundry"):
         sx = R.randint(90, 420)
@@ -315,18 +319,22 @@ A.save(f"{OUT}/glow_atlas.jpg", quality=90)
 C = Image.new("RGBA", (1024, 512), (30, 34, 24, 0))
 d = ImageDraw.Draw(C)
 import math
-for _ in range(560):  # leaves
-    a, r = R.uniform(0, 6.283), 220 * math.sqrt(R.random())
-    x, y = 256 + math.cos(a) * r, 256 + math.sin(a) * r * .92
-    b, l, w = R.uniform(0, 6.283), R.uniform(16, 30), R.uniform(6, 10)
-    dx, dy = math.cos(b), math.sin(b)
-    g = R.uniform(.55, 1.1)
-    c = R.choice([(74, 84, 40), (92, 88, 42), (60, 74, 38), (120, 88, 40)])
-    d.polygon([(x - dx * l, y - dy * l), (x - dy * w, y + dx * w), (x + dx * l, y + dy * l), (x + dy * w, y - dx * w)],
-              fill=tuple(min(255, int(v * g)) for v in c) + (255,))
-for _ in range(16):
-    a = R.uniform(0, 6.283)
-    d.line([(256, 256), (256 + math.cos(a) * 200, 256 + math.sin(a) * 190)], fill=(44, 34, 26, 255), width=5)
+twigs = []
+for i in range(22):  # leaves along twigs, so the edge is ragged
+    a, r = i * 6.283 / 22 + R.uniform(-.12, .12), R.uniform(120, 236)
+    bend = R.uniform(-.5, .5)
+    pts = [(256 + math.cos(a + bend * t) * r * t, 256 + math.sin(a + bend * t) * r * t) for t in (0, .25, .5, .75, 1)]
+    d.line(pts, fill=(44, 36, 28, 255), width=4)
+    for k in range(15):
+        t = R.uniform(.22, 1.0)
+        x = 256 + math.cos(a + bend * t) * r * t + R.uniform(-13, 13)
+        y = 256 + math.sin(a + bend * t) * r * t + R.uniform(-13, 13)
+        b, l, w = a + R.uniform(-1.2, 1.2), R.uniform(10, 17), R.uniform(4, 7)
+        dx, dy = math.cos(b), math.sin(b)
+        g = R.uniform(.5, 1.1)
+        c = R.choice([(74, 80, 44), (88, 84, 46), (58, 68, 40), (112, 82, 42)])
+        d.polygon([(x - dx * l, y - dy * l), (x - dy * w, y + dx * w), (x + dx * l, y + dy * l), (x + dy * w, y - dx * w)],
+                  fill=tuple(min(255, int(v * g)) for v in c) + (255,))
 # railing 512 x 256
 d.rectangle([512, 0, 1023, 16], fill=(120, 116, 110, 255))
 d.rectangle([512, 232, 1023, 246], fill=(110, 106, 100, 255))

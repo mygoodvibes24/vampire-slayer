@@ -23,5 +23,5 @@ void fragment() {
 	float r = length(q);
 	float g = max(1.0 - r, 0.0);
 	float a = g * g * g * 0.42 + exp(-r * r * 90.0) * 0.8;
-	ALBEDO = COLOR.rgb * COLOR.a * a * fade;
+	ALBEDO = COLOR.rgb * COLOR.a * a * fade; // added on top of the finished picture
 }

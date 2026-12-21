@@ -335,29 +335,55 @@ func free_right_arm(an: Animation, sk: Skeleton3D, shift: float) -> void:
 	var mir := Basis(Vector3(-1, 0, 0), Vector3(0, 1, 0), Vector3(0, 0, 1))
 	var steps := int(round(an.length * 30.0))
 	var keys := [[], [], [], []]
+	var left := [[], [], [], []]
 	var crest := sk.get_bone_global_rest(chest).basis.orthonormalized()
 	for f in steps + 1:
 		var t := an.length * f / steps
 		pose_from(an, sk, t + shift)
-		var fi := (sk.get_bone_global_pose(chest).basis.orthonormalized() * crest.inverse()).inverse()
+		tuck_arm(sk, chest, crest)
+		var fi := facing(sk, chest, crest).inverse()
 		var turns := []
 		for n in names:
 			var l := sk.find_bone("Left" + n)
 			turns.append(fi * sk.get_bone_global_pose(l).basis.orthonormalized() * sk.get_bone_global_rest(l).basis.orthonormalized().inverse())
 		pose_from(an, sk, t)
+		tuck_arm(sk, chest, crest)
+		for i in 4:
+			left[i].append(sk.get_bone_pose_rotation(sk.find_bone("Left" + names[i])))
 		var parent := sk.get_bone_global_pose(chest).basis.orthonormalized()
-		var turn := parent * crest.inverse()
+		var turn := facing(sk, chest, crest)
 		for i in 4:
 			var r := sk.find_bone("Right" + names[i])
 			var g: Basis = (turn * (mir * turns[i] * mir) * sk.get_bone_global_rest(r).basis.orthonormalized()).orthonormalized()
 			keys[i].append((parent.inverse() * g).get_rotation_quaternion())
 			parent = g
 	for i in 4:
-		var tr := an.find_track(NodePath("Skeleton3D:Right" + names[i]), Animation.TYPE_ROTATION_3D)
-		for k in range(an.track_get_key_count(tr) - 1, -1, -1):
-			an.track_remove_key(tr, k)
-		for f in steps + 1:
-			an.rotation_track_insert_key(tr, an.length * f / steps, keys[i][f])
+		for side in [["Right", keys], ["Left", left]]:
+			var tr := an.find_track(NodePath("Skeleton3D:" + side[0] + names[i]), Animation.TYPE_ROTATION_3D)
+			for k in range(an.track_get_key_count(tr) - 1, -1, -1):
+				an.track_remove_key(tr, k)
+			for f in steps + 1:
+				an.rotation_track_insert_key(tr, an.length * f / steps, side[1][i][f])
+
+
+## Which way the chest faces, upright (its turn from rest without the lean).
+func facing(sk: Skeleton3D, chest: int, crest: Basis) -> Basis:
+	var f := (sk.get_bone_global_pose(chest).basis.orthonormalized() * crest.inverse()) * Vector3.BACK
+	return Basis(Vector3.UP, atan2(f.x, f.z))
+
+
+## The clips carry the arms wide, as a swordsman does. Brings the left arm in to hang by his side,
+## keeping its swing forward and back: the outward part of each bone's direction is cut down.
+func tuck_arm(sk: Skeleton3D, chest: int, crest: Basis) -> void:
+	var turn := facing(sk, chest, crest)
+	for q in [["LeftArm", "LeftForeArm", 0.22, 0.05], ["LeftForeArm", "LeftHand", 0.15, 0.02]]:
+		var b := sk.find_bone(q[0])
+		var c := sk.find_bone(q[1])
+		var g := sk.get_bone_global_pose(b).basis.orthonormalized()
+		var pg := sk.get_bone_global_pose(sk.get_bone_parent(b)).basis.orthonormalized()
+		var dir := turn.inverse() * (g * sk.get_bone_rest(c).origin.normalized())
+		var to := turn * Vector3(dir.x * q[2] + q[3], dir.y, dir.z).normalized()
+		sk.set_bone_pose_rotation(b, Quaternion((pg.inverse() * Basis(Quaternion(turn * dir, to)) * g).orthonormalized()))
 
 
 # ------------------------------------------------------------------ the vampires

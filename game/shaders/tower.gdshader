@@ -13,11 +13,11 @@ void fragment() {
 	vec3 eye = INV_VIEW_MATRIX[3].xyz;
 	vec3 d = wp - eye;
 	float l = length(d);
-	vec3 w = texture(windows, UV / vec2(32.0, 64.0)).rgb;
+	vec3 w = lin(texture(windows, UV / vec2(32.0, 64.0)).rgb);
 	vec2 g = abs(fract(UV) - 0.5);
 	float pier = smoothstep(0.36, 0.44, max(g.x, g.y));
 	vec3 body = COLOR.rgb * mix(0.012, 0.030, pier);
 	float a = haze_amount(l, wp.y);
 	vec3 col = mix(body, haze_color(d / l), a);
-	ALBEDO = col + w * COLOR.a * (1.0 - a * 0.80) * 1.5;
+	ALBEDO = show(col + w * COLOR.a * (1.0 - a * 0.80) * 1.5);
 }
