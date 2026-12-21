@@ -5,7 +5,7 @@
 ## How Leon plays, and our version
 | RE9 | Ours |
 |---|---|
-| Third person over the shoulder; first person can be selected | Third person over the shoulder |
+| Third person over the shoulder; first person can be selected | Third person only, over the shoulder, like Leon's fighting and shooting sections. No first-person mode |
 | Hatchet: quick swings, a slower wound-up swing that staggers | **Silver hatchet**, same two swings |
 | Parry with the hatchet; a blunt hatchet cannot parry; sharpen it by hand | Same rhythm: parry dulls the silver, re-silver it with a whetstone |
 | Stagger, then a close finisher | Stagger, then **stake the heart** (the only sure kill) |
