@@ -28,6 +28,9 @@ void fragment() {
 	vec2 uv = vec2(dot(wp, t), -dot(wp, b));
 	float gloss = kind.y;
 	vec3 alb = COLOR.rgb;
+	if (lay >= 7) {
+		alb *= sqrt(alb) * 1.2; // paint: deeper, so it never looks chalky under the lamps
+	}
 	float open = COLOR.a;
 	vec3 col;
 	if (lay == 8) {

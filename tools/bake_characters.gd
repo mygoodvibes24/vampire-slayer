@@ -37,6 +37,7 @@ func thin(arr: Array, target: int) -> Array:
 		var ix := im.get_surface_lod_indices(0, i)
 		if best.size() / 3 > target and ix.size() / 3 > target * 0.45:
 			best = ix
+	arr = im.get_surface_arrays(0) # making the levels adds vertices
 	arr[Mesh.ARRAY_INDEX] = best
 	return compact(arr)
 
@@ -271,7 +272,7 @@ func bake_hero() -> void:
 	var sk: Skeleton3D = s.get_node("Skeleton3D")
 	var nsk := clean_skeleton(sk, BONES)
 	var mesh := ArrayMesh.new()
-	var parts := [["body", sk.get_node("Body"), 14000], ["jacket", sk.get_node("Coat"), 11000], ["head", sk.get_node("HeadMesh"), 12000]]
+	var parts := [["body", sk.get_node("Body"), 8000], ["jacket", sk.get_node("Coat"), 11000], ["head", sk.get_node("HeadMesh"), 12000]]
 	for p in parts:
 		var mi: MeshInstance3D = p[1]
 		var arr := mi.mesh.surface_get_arrays(0)
@@ -286,8 +287,8 @@ func bake_hero() -> void:
 	var hr: MeshInstance3D = sk.get_node("HandR/HandMeshOpen")
 	var hl: MeshInstance3D = sk.get_node("HandL/HandMesh")
 	save_tex(hr.mesh.surface_get_material(0), "hero_hand", 512)
-	var a := thin(rigid(hr, sk, sk.find_bone("RightHand")), 2500)
-	var b := thin(rigid(hl, sk, sk.find_bone("LeftHand")), 2500)
+	var a := thin(rigid(hr, sk, sk.find_bone("RightHand")), 1300)
+	var b := thin(rigid(hl, sk, sk.find_bone("LeftHand")), 1300)
 	var off := (a[Mesh.ARRAY_VERTEX] as PackedVector3Array).size()
 	var bix: PackedInt32Array = b[Mesh.ARRAY_INDEX]
 	for i in bix.size():
@@ -312,11 +313,22 @@ func bake_hero() -> void:
 	var src: AnimationPlayer = s.get_node("AnimationPlayer")
 	for c in HERO_CLIPS:
 		var an: Animation = src.get_animation(c).duplicate(true)
-		free_right_arm(an, nsk, {"idle": 0.0, "walk": an.length / 6.0, "run": an.length / 2.0, "sprint": an.length / 2.0}[c])
+		empty_arms(an, nsk, {"idle": [0.0, 0.2, 0.0, 0.0], "walk": [0.36, 0.16, 0.26, -0.02], "run": [0.62, 1.15, 0.35, -0.12], "sprint": [0.85, 1.35, 0.3, -0.1]}[c])
 		lib.add_animation(c, an)
 	ap.add_animation_library("", lib)
 	r.add_child(ap)
 	save_scene(r, "hero")
+
+
+## A bone's pose in skeleton space from the local poses. (Skeleton3D.get_bone_global_pose() keeps handing
+## back the first answer while the skeleton is outside the tree.)
+func fk(sk: Skeleton3D, b: int) -> Transform3D:
+	var t := sk.get_bone_pose(b)
+	b = sk.get_bone_parent(b)
+	while b >= 0:
+		t = sk.get_bone_pose(b) * t
+		b = sk.get_bone_parent(b)
+	return t
 
 
 func pose_from(an: Animation, sk: Skeleton3D, t: float) -> void:
@@ -327,63 +339,56 @@ func pose_from(an: Animation, sk: Skeleton3D, t: float) -> void:
 			sk.set_bone_pose_rotation(b, an.rotation_track_interpolate(i, t))
 
 
-## The old clips hold a sword in the right hand. Here the right arm becomes the left arm's mirror image,
-## `shift` seconds (half a step cycle) later: an empty arm that swings opposite the other one.
-func free_right_arm(an: Animation, sk: Skeleton3D, shift: float) -> void:
-	var names := ["Shoulder", "Arm", "ForeArm", "Hand"]
-	var chest := sk.find_bone("Spine")
-	var mir := Basis(Vector3(-1, 0, 0), Vector3(0, 1, 0), Vector3(0, 0, 1))
+## The old clips carry a sword and hold the arms wide. Here both arms are posed afresh: they hang by his
+## sides and each swings with the opposite thigh. `a` = [swing (radians each way), elbow bend, extra
+## bend at the front of the swing, middle of the swing].
+func empty_arms(an: Animation, sk: Skeleton3D, a: Array) -> void:
 	var steps := int(round(an.length * 30.0))
-	var keys := [[], [], [], []]
-	var left := [[], [], [], []]
-	var crest := sk.get_bone_global_rest(chest).basis.orthonormalized()
+	var thigh := {"Left": [], "Right": []}
 	for f in steps + 1:
-		var t := an.length * f / steps
-		pose_from(an, sk, t + shift)
-		tuck_arm(sk, chest, crest)
-		var fi := facing(sk, chest, crest).inverse()
-		var turns := []
-		for n in names:
-			var l := sk.find_bone("Left" + n)
-			turns.append(fi * sk.get_bone_global_pose(l).basis.orthonormalized() * sk.get_bone_global_rest(l).basis.orthonormalized().inverse())
-		pose_from(an, sk, t)
-		tuck_arm(sk, chest, crest)
-		for i in 4:
-			left[i].append(sk.get_bone_pose_rotation(sk.find_bone("Left" + names[i])))
-		var parent := sk.get_bone_global_pose(chest).basis.orthonormalized()
-		var turn := facing(sk, chest, crest)
-		for i in 4:
-			var r := sk.find_bone("Right" + names[i])
-			var g: Basis = (turn * (mir * turns[i] * mir) * sk.get_bone_global_rest(r).basis.orthonormalized()).orthonormalized()
-			keys[i].append((parent.inverse() * g).get_rotation_quaternion())
-			parent = g
-	for i in 4:
-		for side in [["Right", keys], ["Left", left]]:
-			var tr := an.find_track(NodePath("Skeleton3D:" + side[0] + names[i]), Animation.TYPE_ROTATION_3D)
-			for k in range(an.track_get_key_count(tr) - 1, -1, -1):
-				an.track_remove_key(tr, k)
-			for f in steps + 1:
-				an.rotation_track_insert_key(tr, an.length * f / steps, side[1][i][f])
-
-
-## Which way the chest faces, upright (its turn from rest without the lean).
-func facing(sk: Skeleton3D, chest: int, crest: Basis) -> Basis:
-	var f := (sk.get_bone_global_pose(chest).basis.orthonormalized() * crest.inverse()) * Vector3.BACK
-	return Basis(Vector3.UP, atan2(f.x, f.z))
-
-
-## The clips carry the arms wide, as a swordsman does. Brings the left arm in to hang by his side,
-## keeping its swing forward and back: the outward part of each bone's direction is cut down.
-func tuck_arm(sk: Skeleton3D, chest: int, crest: Basis) -> void:
-	var turn := facing(sk, chest, crest)
-	for q in [["LeftArm", "LeftForeArm", 0.22, 0.05], ["LeftForeArm", "LeftHand", 0.15, 0.02]]:
-		var b := sk.find_bone(q[0])
-		var c := sk.find_bone(q[1])
-		var g := sk.get_bone_global_pose(b).basis.orthonormalized()
-		var pg := sk.get_bone_global_pose(sk.get_bone_parent(b)).basis.orthonormalized()
-		var dir := turn.inverse() * (g * sk.get_bone_rest(c).origin.normalized())
-		var to := turn * Vector3(dir.x * q[2] + q[3], dir.y, dir.z).normalized()
-		sk.set_bone_pose_rotation(b, Quaternion((pg.inverse() * Basis(Quaternion(turn * dir, to)) * g).orthonormalized()))
+		pose_from(an, sk, minf(an.length * f / steps, an.length - 0.0001))
+		for side in thigh:
+			var d := fk(sk, sk.find_bone(side + "Leg")).origin - fk(sk, sk.find_bone(side + "UpLeg")).origin
+			thigh[side].append(atan2(d.z, -d.y))
+	var lo := {}
+	var hi := {}
+	for side in thigh:
+		lo[side] = thigh[side].min()
+		hi[side] = thigh[side].max()
+	var keys := {}
+	for f in steps + 1:
+		pose_from(an, sk, minf(an.length * f / steps, an.length - 0.0001))
+		for side in ["Left", "Right"]:
+			var sg := 1.0 if side == "Left" else -1.0
+			var o := "Right" if side == "Left" else "Left"
+			var k := 0.0 # -1 back .. 1 front, smoothed over a few frames
+			for j in range(-3, 4):
+				k += (thigh[o][posmod(f + j, steps)] - lo[o]) / maxf(hi[o] - lo[o], 0.01) * 2.0 - 1.0
+			k /= 7.0
+			var sw: float = a[3] + a[0] * k
+			var bend: float = sw + a[1] + a[2] * (k * 0.5 + 0.5)
+			var up := Vector3(0.27 * sg, -cos(sw), sin(sw)).normalized()
+			var fore := Vector3((0.07 - 0.16 * sin(maxf(bend, 0.0))) * sg, -cos(bend), sin(bend)).normalized()
+			var sh := sk.find_bone(side + "Shoulder")
+			sk.set_bone_pose_rotation(sh, sk.get_bone_rest(sh).basis.get_rotation_quaternion())
+			var parent := fk(sk, sh).basis.orthonormalized()
+			var turn := Basis()
+			for q in [["Arm", "ForeArm", up], ["ForeArm", "Hand", fore], ["Hand", "", fore]]:
+				var b := sk.find_bone(side + q[0])
+				var rest := sk.get_bone_global_rest(b).basis.orthonormalized()
+				if q[1] != "":
+					var dir: Vector3 = (sk.get_bone_global_rest(sk.find_bone(side + q[1])).origin - sk.get_bone_global_rest(b).origin).normalized()
+					turn = Basis(Quaternion(dir, q[2]))
+				var g := (turn * rest).orthonormalized()
+				keys.get_or_add(side + q[0], []).append((parent.inverse() * g).get_rotation_quaternion())
+				parent = g
+			keys.get_or_add(side + "Shoulder", []).append(sk.get_bone_pose_rotation(sh))
+	for n in keys:
+		var tr := an.find_track(NodePath("Skeleton3D:" + n), Animation.TYPE_ROTATION_3D)
+		for k in range(an.track_get_key_count(tr) - 1, -1, -1):
+			an.track_remove_key(tr, k)
+		for f in steps + 1:
+			an.rotation_track_insert_key(tr, an.length * f / steps, keys[n][f])
 
 
 # ------------------------------------------------------------------ the vampires
@@ -436,8 +441,8 @@ func bake_enemy(path: String, name: String, tris: int) -> void:
 			for p in [["Arm", "ForeArm", UP], ["ForeArm", "Hand", FORE], ["Hand", "", HAND]]:
 				var b := nsk.find_bone(side + p[0])
 				var axis: Vector3 = nsk.get_bone_rest(nsk.find_bone(side + p[1])).origin.normalized() if p[1] != "" else nsk.get_bone_rest(b).origin.normalized()
-				var g := nsk.get_bone_global_pose(b).basis.orthonormalized()
-				var pg := nsk.get_bone_global_pose(nsk.get_bone_parent(b)).basis.orthonormalized()
+				var g := fk(nsk, b).basis.orthonormalized()
+				var pg := fk(nsk, nsk.get_bone_parent(b)).basis.orthonormalized()
 				var to := (Vector3(p[2].x * sg, p[2].y, p[2].z + breath)).normalized()
 				nsk.set_bone_pose_rotation(b, Quaternion((pg.inverse() * Basis(Quaternion(g * axis, to)) * g).orthonormalized()))
 		for i in n:

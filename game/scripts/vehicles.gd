@@ -79,16 +79,27 @@ static func bus(k: Kit, fac: Facades, pos: Vector3, dir: Vector3) -> void:
 	# front
 	var f := s.front
 	k.rect(f, 0, z.y, 0.34, 1.16, 0, green, Kit.PAINT, 0.75)
-	k.rect(f, 0.02, z.y - 0.02, 0.34, 0.60, 0.09, Color(0.25, 0.25, 0.25), Kit.PAINT, 0.8) # bumper
+	k.box(f, 0.0, z.y, 0.32, 0.60, 0.0, 0.14, dark, Kit.PAINT, 0.55) # bumper
+	k.box(f, 0.0, z.y, 0.44, 0.49, 0.14, 0.16, Color(0.4, 0.4, 0.4), Kit.PAINT, 0.9)
+	k.rect(f, 0.8, z.y - 0.8, 0.70, 0.94, 0.012, dark, Kit.PAINT, 0.5) # grille
+	for g in 4:
+		k.rect(f, 0.84, z.y - 0.84, 0.73 + g * 0.055, 0.75 + g * 0.055, 0.016, Color(0.4, 0.4, 0.4), Kit.PAINT, 0.9)
+	for q in [[-0.16, 0.02], [z.y - 0.02, z.y + 0.16]]: # mirrors on their arms
+		k.box(f, q[0], q[1], 1.62, 2.02, 0.12, 0.22, dark, Kit.PAINT, 0.6, true, true)
+	for w in [0.55, 1.65]: # wipers
+		k.bar(f.at(w, 1.24, 0.03), f.at(w + 0.42, 1.78, 0.03), 0.018, dark)
 	k.rect(f, 0, z.y, 1.16, 2.86, 0, cream, Kit.PAINT, 0.75)
 	k.quad(f.at(0, 2.86, 0), f.at(z.y, 2.86, 0), f.at(z.y - 0.1, top, -0.3), f.at(0.1, top, -0.3), cream, Kit.PAINT, 0.75)
 	k.rect(f, 0.12, z.y - 0.12, 1.20, 2.42, 0.006, dark, Kit.PAINT, 0.6)
 	for h in 2:
-		k.lit_rect(f, 0.18 + h * 1.12, 1.25 + h * 1.12, 1.26, 2.36, 0.012, Rect2(820 + h * 90, 1794, 90, 122), Color(0.75, 0.85, 0.7), 0.34)
+		k.lit_rect(f, 0.18 + h * 1.12, 1.25 + h * 1.12, 1.26, 2.36, 0.012, Rect2(820 + h * 90, 1794, 90, 122), Color(0.75, 0.85, 0.7), 0.10)
 	k.rect(f, 0.3, z.y - 0.3, 2.47, 2.84, 0.006, dark, Kit.PAINT, 0.6)
 	k.lit_rect(f, 0.36, z.y - 0.36, 2.5, 2.81, 0.012, Rect2(0, 1920, 384, 64), Color.WHITE, 2.4)
 	for x in [0.32, z.y - 0.32]:
-		k.lit_rect(f, x - 0.13, x + 0.13, 0.70, 0.94, 0.02, Facades.flat_px(4), Color.WHITE, 7.0)
+		var o := 0.27 if x < 1.0 else -0.27
+		k.rect(f, minf(x - 0.13, x + o - 0.13), maxf(x + 0.13, x + o + 0.13), 0.68, 0.96, 0.012, dark, Kit.PAINT, 0.6)
+		_lens(k, f, x, 0.82, 0.095, 0.03, 7.0)
+		_lens(k, f, x + o, 0.82, 0.095, 0.03, 1.2)
 		fac.halos.append([f.at(x, 0.82, 0.15), Color(1.0, 0.86, 0.62) * 0.55, 3.2])
 	for x in [0.5, 1.0, 1.55, 2.05]:
 		k.lit_rect(f, x - 0.05, x + 0.05, 2.90, 2.95, 0.02, Facades.flat_px(2), Color.WHITE, 2.0)
@@ -110,9 +121,27 @@ static func bus(k: Kit, fac: Facades, pos: Vector3, dir: Vector3) -> void:
 	k.quad(s.front.at(0, 0.36, 0), s.front.at(z.y, 0.36, 0), s.front.at(z.y, 0.36, -z.x), s.front.at(0, 0.36, -z.x), dark, Kit.PAINT, 0.1)
 
 
+## A round lit lens in a dark ring.
+static func _lens(k: Kit, f: Kit.Frame, x: float, y: float, r: float, d: float, power: float) -> void:
+	k.tube(f.at(x, y, d - 0.05), f.at(x, y, d), r * 1.25, r * 1.18, 14, Color(0.2, 0.2, 0.2), Kit.PAINT, 0.9, true)
+	for i in 6:
+		var a := TAU * i / 12.0 - PI * 0.5
+		var b := TAU * (i + 1) / 12.0 - PI * 0.5
+		k.lit(f.at(x - cos(a) * r, y + sin(a) * r, d + 0.004), f.at(x + cos(a) * r, y + sin(a) * r, d + 0.004), f.at(x + cos(b) * r, y + sin(b) * r, d + 0.004), f.at(x - cos(b) * r, y + sin(b) * r, d + 0.004), Facades.flat_px(4), Color.WHITE, power)
+
+
 static func _tails(k: Kit, fac: Facades, f: Kit.Frame, xs: Array, y: float, w: float, h: float, d: float, power: float) -> void:
 	for x in xs:
-		k.lit_rect(f, x - w, x + w, y - h, y + h, d, Facades.flat_px(1), Color.WHITE, 3.0 * power)
+		var cells := 3 if w > h else 2 # a ribbed lens in a dark bezel, not one flat patch
+		k.rect(f, x - w - 0.012, x + w + 0.012, y - h - 0.012, y + h + 0.012, d - 0.004, Color(0.02, 0.02, 0.02), Kit.PAINT, 0.6)
+		for c in cells:
+			var t0 := float(c) / cells
+			var t1 := float(c + 1) / cells
+			var hot := (1.0 if c == cells / 2 else 0.3) * power
+			if w > h:
+				k.lit_rect(f, lerpf(x - w, x + w, t0) + 0.006, lerpf(x - w, x + w, t1) - 0.006, y - h, y + h, d, Facades.flat_px(1), Color.WHITE, hot)
+			else:
+				k.lit_rect(f, x - w, x + w, lerpf(y - h, y + h, t0) + 0.006, lerpf(y - h, y + h, t1) - 0.006, d, Facades.flat_px(1), Color.WHITE, hot)
 		fac.halos.append([f.at(x, y, d + 0.1), Color(1.0, 0.07, 0.03) * 0.5 * power, 1.9])
 	fac.lights.append([f.at((xs[0] + xs[-1]) * 0.5, 0, 1.6), Color(1.0, 0.05, 0.02) * 0.6 * power, 4.2])
 
@@ -201,7 +230,7 @@ static func car_lights(k: Kit, fac: Facades, pos: Vector3, dir: Vector3, size: V
 	if what != "tail":
 		var y := 0.88 if pickup else 0.68
 		for x in [0.27, size.y - 0.27]:
-			k.lit_rect(s.front, x - 0.085, x + 0.085, y - 0.085, y + 0.085, 0.015, Facades.flat_px(4), Color.WHITE, 7.0)
+			_lens(k, s.front, x, y, 0.08, 0.015, 7.0)
 			fac.halos.append([s.front.at(x, y, 0.12), Color(1.0, 0.86, 0.62) * 0.55, 3.0])
 		fac.lights.append([s.front.at(size.y * 0.5, 0, 2.6), Color(1.0, 0.86, 0.62) * 0.9, 4.5])
 		fac.lights.append([s.front.at(size.y * 0.5, 0, 6.0), Color(1.0, 0.86, 0.62) * 0.4, 6.0])

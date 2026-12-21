@@ -73,6 +73,7 @@ func apply_graphics() -> void:
 	vp.scaling_3d_mode = Viewport.SCALING_3D_MODE_BILINEAR
 	vp.scaling_3d_scale = clampf(want / maxf(lines, 1.0), 0.35, 1.0)
 	vp.msaa_3d = Viewport.MSAA_2X if phone_mode else Viewport.MSAA_4X
+	vp.mesh_lod_threshold = 4.0 if phone_mode else 1.0
 	Engine.max_fps = 0
 
 

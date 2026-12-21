@@ -135,10 +135,11 @@ func _vampire(n: String, h: float, at: Vector3, yaw: float, bulk: float, tint: C
 	mat.set_shader_parameter("tint", tint)
 	mi.material_override = mat
 	mi.extra_cull_margin = 1.0
+	mi.layers = 2 # they stand on the sidewalk: left out of the road's mirror
 	var tall := mi.mesh.get_aabb().size.y
 	var s := h / tall
 	m.scale = Vector3(s * bulk, s, s * bulk)
-	m.position = Vector3(at.x, Street.ground_y(at.x, at.z), at.z)
+	m.position = Vector3(at.x, Street.ground_y(at.x, at.z) + 0.026 * h, at.z) # his idle stands a little deep
 	m.rotation.y = yaw
 	var ap: AnimationPlayer = m.get_node("AnimationPlayer")
 	ap.play("idle", -1, 0.8)
@@ -319,4 +320,7 @@ func _process(delta: float) -> void:
 			hero.visible = true
 	mirror.sync()
 	var p := hero.global_position
+	# the side street's walls only join the road's mirror when he is near the corner that hides them
+	for n in ["CrossLSolid", "CrossRSolid"]:
+		street.get_node(n).layers = 1 if absf(p.z + 14.0) < 32.0 else 2
 	street.mats.ground.set_shader_parameter("hero", Vector4(p.x, p.y, p.z, WS.HERO_H))

@@ -27,7 +27,6 @@ var normal_arr: TextureLayered
 var body: StaticBody3D
 var props: StaticBody3D
 var cars: Array = [] # [model, pos, yaw, paint, lights]
-var car_nodes := {}
 var footprints: Array = [] # [pos, dir, length, width] darkened on the ground
 var measured := {"vehicles": {}, "lamps": [], "storeys": [], "towers": [], "trees": [], "signals": [], "props": {}, "walls": []}
 var club_door := {}
@@ -413,25 +412,28 @@ func _vehicles() -> void:
 		var bb := mesh.get_aabb()
 		var want: Vector3 = WS.PICKUP if pick else WS.SEDAN
 		var scl := Vector3(want.y / bb.size.x, want.z / bb.size.y, want.x / bb.size.z)
-		var mine := cars.filter(func(c): return c[0] == pick)
-		var mm := MultiMesh.new()
-		mm.transform_format = MultiMesh.TRANSFORM_3D
-		mm.use_colors = true
-		mm.mesh = mesh
-		mm.instance_count = mine.size()
-		for i in mine.size():
-			mm.set_instance_transform(i, Transform3D(Basis(Vector3.UP, mine[i][2]) * Basis.from_scale(scl), mine[i][1]))
-			mm.set_instance_color(i, mine[i][3])
 		var mat: ShaderMaterial = mats.car.duplicate()
 		for t in ["albedo", "normal", "orm"]:
 			mat.set_shader_parameter(t + "_tex", load("res://assets/vehicles/%s_%s.jpg" % [nm, t]))
 		mats[nm] = mat
-		var mi := MultiMeshInstance3D.new()
-		mi.name = nm
-		mi.multimesh = mm
-		mi.material_override = mat
-		add_child(mi)
-		car_nodes[nm] = mi
+		# one batch per stretch of street, so a stretch behind the camera or far off costs little
+		for zone in [[10.0, 999.0], [-45.0, 10.0], [-999.0, -45.0]]:
+			var mine := cars.filter(func(c): return c[0] == pick and c[1].z >= zone[0] and c[1].z < zone[1])
+			if mine.is_empty():
+				continue
+			var mm := MultiMesh.new()
+			mm.transform_format = MultiMesh.TRANSFORM_3D
+			mm.use_colors = true
+			mm.mesh = mesh
+			mm.instance_count = mine.size()
+			for i in mine.size():
+				mm.set_instance_transform(i, Transform3D(Basis(Vector3.UP, mine[i][2]) * Basis.from_scale(scl), mine[i][1]))
+				mm.set_instance_color(i, mine[i][3])
+			var mi := MultiMeshInstance3D.new()
+			mi.name = nm
+			mi.multimesh = mm
+			mi.material_override = mat
+			add_child(mi)
 
 
 func _solid_vehicle(kind: String, pos: Vector3, dir: Vector3, size: Vector3) -> void:
@@ -613,7 +615,7 @@ func _shelter(k: Kit, p: Vector3) -> void:
 
 func _tree(k: Kit, p: Vector3, h: float) -> void:
 	measured.trees.append(h)
-	var bark := Color(0.20, 0.17, 0.14)
+	var bark := Color(0.55, 0.47, 0.40)
 	var lean := Vector3(rng.randf_range(-0.25, 0.25), 0, rng.randf_range(-0.25, 0.25))
 	var fork := p + Vector3.UP * h * 0.36 + lean
 	k.tube(p, p + Vector3.UP * 0.25, 0.24, 0.17, 8, bark, Kit.PLANKS, 0.4)

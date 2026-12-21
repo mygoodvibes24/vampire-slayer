@@ -36,8 +36,9 @@ void fragment() {
 	float low = smoothstep(-0.1, 0.9, wp.y);
 	vec3 light = diff + ambient(n) * 1.25 + spill_light(wp, n, sp);
 	vec3 col = alb * light * ao * mix(0.55, 1.0, low);
-	float f = pow(1.0 - clamp(dot(n, v), 0.0, 1.0), 4.0);
+	float nv = dot(n, v);
+	float f = nv > 0.0 ? pow(1.0 - min(nv, 1.0), 4.0) : 0.0; // folds that face away get no rim
 	col += spec * (0.035 + 0.05 * g) * ao;
-	col += (haze_color(reflect(-v, n)) * 1.5 + sp.rgb * 0.10) * (0.05 + f * 0.9) * (0.35 + g) * ao * rim;
+	col += (haze_color(reflect(-v, n)) * 1.5 + sp.rgb * 0.10) * (0.05 + f * 0.7) * (0.35 + g) * ao * rim;
 	ALBEDO = show(with_haze(col, wp, eye));
 }

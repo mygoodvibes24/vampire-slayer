@@ -47,7 +47,7 @@ func _run() -> void:
 		"door": [Vector3(11.9, 0, f1.position.z + 2.2), -PI / 2 + 0.55, 0.0, 1],
 		"car": [Vector3(6.2, 0, 26.5), 0.12, 0.0, 1],
 		"bus": [Vector3(-5.3, 0, 20.5), 0.32, 0.0, 1],
-		"doorman": [dm.position + Vector3(-1.7, 0, 1.7), -PI / 2 + 0.75, 0.0, 1],
+		"doorman": [dm.position + Vector3(-1.9, 0, 0.35), -PI / 2 + 0.25, 0.0, 1],
 		"fledgling": [Vector3(-8.6, 0, m.folk[1].node.position.z + 2.3), 0.5, 0.0, 1],
 		"cross": [Vector3(0.5, 0, -4.0), 0.0, 0.1, 1],
 		"side": [Vector3(0.5, 0, -14.0), -PI / 2, 0.1, 1],

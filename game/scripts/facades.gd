@@ -332,12 +332,13 @@ func _club(k: Kit, f: Kit.Frame, a: float, b: float, y: float, top: float) -> vo
 	var dt := y + WS.DOOR_H
 	var back := -0.6
 	var tile := Color(0.05, 0.012, 0.012)
-	k.rect(f, a, c - hw - 0.1, y, top, 0, tile, Kit.PAINT, 0.85)
-	k.rect(f, c + hw + 0.1, b, y, top, 0, tile, Kit.PAINT, 0.85)
-	k.rect(f, c - hw - 0.1, c + hw + 0.1, dt + 0.1, top, 0, tile, Kit.PAINT, 0.85)
+	k.rect(f, a, c - hw - 0.1, y, top, 0, tile, Kit.PAINT, 0.45)
+	k.rect(f, c + hw + 0.1, b, y, top, 0, tile, Kit.PAINT, 0.45)
+	k.rect(f, c - hw - 0.1, c + hw + 0.1, dt + 0.1, top, 0, tile, Kit.PAINT, 0.45)
 	k.quad(f.at(c - hw - 0.1, y, 0), f.at(c - hw - 0.1, y, back), f.at(c - hw - 0.1, dt + 0.1, back), f.at(c - hw - 0.1, dt + 0.1, 0), tile * 2.0, Kit.PAINT, 0.7)
 	k.quad(f.at(c + hw + 0.1, y, back), f.at(c + hw + 0.1, y, 0), f.at(c + hw + 0.1, dt + 0.1, 0), f.at(c + hw + 0.1, dt + 0.1, back), tile * 2.0, Kit.PAINT, 0.7)
-	k.lit(f.at(c - hw, dt + 0.09, back), f.at(c + hw, dt + 0.09, back), f.at(c + hw, dt + 0.09, 0), f.at(c - hw, dt + 0.09, 0), flat_px(2), Color(1, 0.5, 0.3), 1.6)
+	k.rect(f, c - hw - 0.1, c + hw + 0.1, y, dt + 0.1, back - 0.01, Color(0.02, 0.012, 0.012), Kit.PAINT, 0.3) # the frame behind the leaves
+	k.lit(f.at(c - hw, dt + 0.09, back), f.at(c + hw, dt + 0.09, back), f.at(c + hw, dt + 0.09, 0), f.at(c - hw, dt + 0.09, 0), flat_px(2), Color(1, 0.6, 0.4), 0.7)
 	for s in [-1.0, 1.0]:
 		var x0 := minf(c, c + s * hw) + 0.015
 		var x1 := maxf(c, c + s * hw) - 0.015
