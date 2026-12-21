@@ -8,14 +8,16 @@ One at a time, in order. **Play link:** https://mygoodvibes24.github.io/vampire-
 - [x] **2. Owner's size check.** Approved Dec 21, exactly as built: no size, lens or normal camera distance changes without the owner. All three CAM distances stay.
 - [x] **3. Sword: quick swing and heavy swing, on vampires that react.** Details below.
 - [ ] 4. **Next:** sword moves posed by hand, and the KICK button, from [`MOVES_FROM_VIDEO.md`](MOVES_FROM_VIDEO.md) (test only, named `ref_*`)
-- [ ] 5. Pistol, and sword, kick and gun as one fighting style (same file)
-- [ ] 6. Fledglings that wake, chase and attack; the hero's health, death and retry
-- [ ] 7. **Prologue part 1** (beats 1-3): Story on the main menu, objectives, radio lines with subtitles, checkpoints
-- [ ] 8. Parry, dodge, stake finisher
-- [ ] 9. **Prologue part 2** (beats 4-5): the laundry, June, the Doorman
-- [ ] 10. **Prologue part 3** (beats 6-7): Isolde, the bite, the title
-- [ ] 11. Dominic's own look (and Tess, June, Isolde), then voices. Ask the owner before spending credits
-- [ ] 12. Act 1
+- [ ] 5. **Dominic's new body, made in Blender** ([`CHARACTERS.md`](CHARACTERS.md)), replacing Sol
+- [ ] 6. **The driver, the waitress and the Doorman**, made in Blender, replacing the shared vampire
+- [ ] 7. Pistol, and sword, kick and gun as one fighting style (same file)
+- [ ] 8. Fledglings that wake, chase and attack; the hero's health, death and retry
+- [ ] 9. **Prologue part 1** (beats 1-3): Story on the main menu, objectives, radio lines with subtitles, checkpoints
+- [ ] 10. Parry, dodge, stake finisher
+- [ ] 11. **Prologue part 2** (beats 4-5): the laundry, June, the Doorman
+- [ ] 12. **Prologue part 3** (beats 6-7): Isolde, the bite, the title
+- [ ] 13. Tess, June and Isolde in Blender, then voices. Ask the owner before spending credits
+- [ ] 14. Act 1
 
 The order follows "Building order" in [`CAMPAIGN.md`](CAMPAIGN.md). Searching, the three powers and day and night come in with the missions that need them.
 
