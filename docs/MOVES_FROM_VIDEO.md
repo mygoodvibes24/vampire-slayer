@@ -31,3 +31,24 @@ The owner wants the three to work as one fighting style. The sword stays in the 
 - **Showpieces:** cut, cut, point-blank shot; kick one away and shoot it before it lands; stab behind while shooting ahead.
 
 Order: (1) the hand-posed sword moves and the kick, (2) the pistol and the mixes, (3) vampires that fight back.
+
+## Clips C and D: hand to hand (Dec 21)
+Two recordings, about 30 s each, of one fist-and-kick fight from the first Blade film. No sword or gun in his hands. C is `..18-12-41`, D is `..18-13-17`. Tracking: at least 10 of 12 joints in 7% and 9% of frames, so these are posed by hand too.
+
+| Move | Where | What happens | Use |
+|---|---|---|---|
+| Crouch, rise, wide arms | C 3.0-3.9 | Comes up from a deep crouch into a wide, square stance as the first one burns | Ready pose after a landing or a kill |
+| **Catch and slam** | C 18.7-21.3 | Meets a leaping attacker in the air and drives him into the floor, dust everywhere | Counter to a leaping vampire |
+| Quick kicks either side | C 21.7-23.0 | Snap kick, chamber, kick to the other side, foot never rushes down | Kick, second and third press |
+| Two at once | C 25.0-26.2, D 0.0-2.3 | Ties up one, hits the other, uses the first as a shield | Being surrounded |
+| **High side kick, held** | D 4.1-5.3 | Straight side kick to the chest from standing, leg held out, then again without putting it down | **The basic KICK** |
+| **Backfist, not looking** | D 7.0-8.3 | Man on his knees; one straight-arm backfist, eyes already elsewhere, arm stays out | Finisher on a kneeling vampire |
+| Parry and strike | D 10.3-11.0 | Pushes the punch aside, answers with the same hand | Parry |
+| Short elbows and body blows | D 12.3-13.7, 18.7-19.3 | Tight, close, fast; shoulders do the work | Close quarters when the sword has no room |
+| Knee, then throw over | D 20.0-24.7 | Bends him over, knees, throws him off to the side | Throw |
+| **Wide low stance** | D 25.0, 26.7-27.0 | Feet far apart, hips low, hands open, waiting | Unarmed combat idle |
+| Jump kick | D 27.7-28.7 | Leaves the frame upward and comes down on the last one | Sprint + KICK variant |
+
+**What the film adds to the style:** he finishes one man while already looking at the next; the end pose is held longer than feels natural; bodies fly much further than the blow should send them; dust and debris sell the weight.
+
+Not used: the catching-the-sunglasses moment and his armour, tattoos and hair. Those belong to the character, not the fighting style.
