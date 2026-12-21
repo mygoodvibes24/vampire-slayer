@@ -6,3 +6,11 @@ Third-person action-horror, in the vein of Resident Evil Requiem's Leon sections
 - [`docs/RE9_STUDY.md`](docs/RE9_STUDY.md): how RE9 plays and is scaled, and the numbers we build to
 - [`docs/TASKS.md`](docs/TASKS.md): the task list, one at a time
 - [`CLAUDE.md`](CLAUDE.md): how the agents work on this repo
+
+## Run and build
+
+- Play it here: `godot --path game` (Godot 4.3). Phone Mode is a switch on the main menu.
+- Web version: `tools/build_web.sh` writes `build/web`; publish those files as they are, to the slug in `docs/TASKS.md`.
+- Sizes: `godot --headless --path game -s res://tests/scale_checks.gd` measures the built world against `game/scripts/world_scale.gd` and must say ALL GOOD.
+- Pictures: `xvfb-run godot --path game --rendering-driver opengl3 -s res://tests/shots.gd -- --out=/some/folder [--phone] [--only=street,door]`.
+- `tools/bake_characters.gd` and `tools/make_textures.py` made the stand-in characters and the textures from the earlier game; they only need running again if those change.

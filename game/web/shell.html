@@ -70,6 +70,12 @@ window.vsSafe = () => { // the notch and home bar, as shares of the picture: lef
 };
 window.vsReady = () => { ready = true; $('load').style.display = 'none'; $('canvas').focus(); };
 
+// ---- in a locked-down frame merely asking about service workers throws, and the engine does ask
+try { void navigator.serviceWorker; } catch (e) {
+	const none = { controller: null, ready: new Promise(() => {}), register: () => Promise.reject(new Error('off')), getRegistration: () => Promise.resolve(undefined), addEventListener() {} };
+	Object.defineProperty(navigator, 'serviceWorker', { configurable: true, get: () => none });
+}
+
 // ---- sound: browsers hold it back until a touch, and iPhones again after a call or an app switch
 (() => {
 	const Base = window.AudioContext || window.webkitAudioContext;
@@ -99,8 +105,21 @@ window.vsReady = () => { ready = true; $('load').style.display = 'none'; $('canv
 		}
 		throw last;
 	};
+	// The host serves no .pck files, so the game's data travels as text: rows of base64 in a JSON file.
+	const unpack = async () => {
+		const { size, rows } = await (await get('game-data.json')).json();
+		const bytes = new Uint8Array(size);
+		let at = 0;
+		for (const row of rows) {
+			const t = atob(row);
+			for (let i = 0; i < t.length; i++) bytes[at++] = t.charCodeAt(i);
+		}
+		if (at !== size) throw new Error('The game data arrived incomplete.');
+		return new Response(bytes, { status: 200, headers: { 'Content-Type': 'application/octet-stream' } });
+	};
 	window.fetch = (what, how) => {
 		const url = String(what && what.url ? what.url : what);
+		if (/\.pck(\?|$)/.test(url)) return unpack();
 		if (!/\.wasm(\?|$)/.test(url)) return real(what, how);
 		const parts = PARTS.map((p) => get(p));
 		parts.forEach((p) => p.catch(() => {}));
@@ -127,7 +146,7 @@ window.vsReady = () => { ready = true; $('load').style.display = 'none'; $('canv
 function turnCheck() {
 	const ask = coarse && upright() && !sideways;
 	$('turn').style.display = ask ? 'flex' : 'none';
-	if (!ask && !sideways) start();
+	if (!ask && !sideways && window.start) start();
 }
 addEventListener('resize', turnCheck);
 

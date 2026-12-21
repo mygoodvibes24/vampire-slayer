@@ -31,6 +31,7 @@ var env: Environment
 var folk: Array = [] # {node, height, kind}
 var _toast_t := 0.0
 var _locked := false
+var _quiet := 0.0 # seconds left of ignoring the mouse: taking hold of it makes it jump
 var _title_t := 0.0
 
 
@@ -145,7 +146,7 @@ func _vampire(n: String, h: float, at: Vector3, yaw: float, bulk: float, tint: C
 	ap.play("idle", -1, 0.8)
 	ap.seek(randf() * 3.0, true)
 	folk.append({"node": m, "height": h, "kind": n})
-	street._wall_box(m.position + Vector3.UP * h * 0.5, Vector3(0.6 * bulk, h, 0.5 * bulk), true)
+	street._wall_box(m.position + Vector3.UP * h * 0.5, Vector3(0.6 * bulk, h, 0.5 * bulk)) # solid to the camera too
 
 
 # ---------------------------------------------------------------- screens
@@ -240,6 +241,7 @@ func _resume() -> void:
 
 func _grab_mouse() -> void:
 	_locked = false
+	_quiet = 0.35
 	if not Settings.phone_mode:
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
@@ -272,7 +274,8 @@ func _unhandled_input(e: InputEvent) -> void:
 		if e is InputEventMouseButton and e.pressed and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
 			_grab_mouse()
 		elif e is InputEventMouseMotion and (Input.mouse_mode == Input.MOUSE_MODE_CAPTURED or e.button_mask != 0):
-			_look(e.relative * MOUSE_LOOK) # (a page that refuses the pointer lock still turns by dragging)
+			if _quiet <= 0.0:
+				_look((e.relative as Vector2).limit_length(160.0) * MOUSE_LOOK) # (a page that refuses the pointer lock still turns by dragging)
 
 
 func _look(d: Vector2) -> void:
@@ -285,6 +288,7 @@ func _look(d: Vector2) -> void:
 func _process(delta: float) -> void:
 	delta = minf(delta, 0.05)
 	_toast_t -= delta
+	_quiet -= delta
 	toast.modulate.a = move_toward(toast.modulate.a, 1.0 if _toast_t > 0.0 and state == PLAY else 0.0, delta * 3.0)
 	if Settings.show_fps:
 		fps.text = "%d fps" % Engine.get_frames_per_second()
@@ -308,6 +312,8 @@ func _process(delta: float) -> void:
 			# the browser's own Esc frees the mouse without a key event: treat it as pause
 			if not Settings.phone_mode:
 				if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+					if not _locked:
+						_quiet = maxf(_quiet, 0.2)
 					_locked = true
 				elif _locked:
 					_pause()
