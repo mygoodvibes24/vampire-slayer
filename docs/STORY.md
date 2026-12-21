@@ -1,6 +1,6 @@
 # Story
 
-First version, for the owner to change. Names are working names.
+First version, for the owner to change. Names are working names. How it plays, mission by mission: [`CAMPAIGN.md`](CAMPAIGN.md).
 
 ## In one line
 A slayer who survived a vampire's bite hunts whoever is killing the bite's other survivors, and learns he never beat it: a piece of the vampire queen has been alive in him ever since.
@@ -26,7 +26,7 @@ Isolde was killed **in the middle of pouring herself into him**. What she was po
 ## Now
 Survivors of the Long Night are being found drained. Someone is collecting the pieces to put Isolde back together.
 
-**Act 1. The hospital.** The ninth of the eleven dies at **St. Brannoc's**, across the river. Dominic arrives as the dead there start getting up. He gets out with **June Okafor**, 19, a night-shift blood-bank worker who was seven on the Long Night and was bitten too. Nobody ever told her. She is the tenth of the eleven.
+**Act 1. The hospital.** The ninth of the eleven dies at **St. Brannoc's**, across the river. Dominic arrives as the dead there start getting up. He gets out with **June Okafor**, 19, a night-shift blood-bank worker who was seven on the Long Night and was bitten too. Dominic found her that night, saw the marks, and reported her clean so the Lamplighters would let her live. He never told her. She is the tenth of the eleven.
 The eleventh is found dead before they can reach him.
 *Learn: walking, hatchet, stake, first fledglings. June's section: no powers, no weapon, hide from the Matron.*
 
