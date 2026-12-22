@@ -7,8 +7,8 @@ One at a time, in order. **Play link:** https://mygoodvibes24.github.io/vampire-
 - [x] **1. First playable: one street at RE9 scale.** Main menu with Phone Mode, one downtown street, the hero walking in it, touch and PC controls, three standing vampires for size. No fighting.
 - [x] **2. Owner's size check.** Approved Dec 21, exactly as built: no size, lens or normal camera distance changes without the owner. All three CAM distances stay.
 - [x] **3. Sword: quick swing and heavy swing, on vampires that react.** Details below.
-- [ ] 4. **Next:** sword moves posed by hand, and the KICK button, from [`MOVES_FROM_VIDEO.md`](MOVES_FROM_VIDEO.md) (test only, named `ref_*`)
-- [ ] 5. **Jump and dash** (owner, Dec 21). Details below.
+- [x] **4. Sword moves posed by hand, and the KICK button**, from [`MOVES_FROM_VIDEO.md`](MOVES_FROM_VIDEO.md) (test only, named `ref_*`). Details below.
+- [ ] 5. **Next: jump and dash** (owner, Dec 21). Details below.
 - [ ] 6. **Dominic's new body, made in Blender** ([`CHARACTERS.md`](CHARACTERS.md)), replacing Sol
 - [ ] 7. **The driver, the waitress and the Doorman**, made in Blender, replacing the shared vampire
 - [ ] 8. Pistol, and sword, kick and gun as one fighting style (same file)
@@ -30,6 +30,16 @@ The order follows "Building order" in [`CAMPAIGN.md`](CAMPAIGN.md). Searching, t
 - The vampires in Practice react, die to ash and come back after about 10 seconds. They do not chase or attack yet.
 - **Where it is:** `swings.gd` (every timing and damage number), `sheath.gd` (draw and put away), `hero_anim.gd`, `vampire.gd`, `effects.gd`. `practice.gd` is the open street as a mode; a mission is another such script, added to `MODES` in `main.gd`.
 - How it should feel: [`FIGHT_STYLE.md`](FIGHT_STYLE.md).
+
+## Kicks and hand-posed moves (task 4), as built
+- **KICK** (right mouse or F, gamepad B or RB): a high side kick to the chest, the leg held out a moment. Pressed again it goes out again from the knee, to the same vampire or one on either side. While sprinting: a low run, a turn and a leaping spin kick.
+- A kick throws a fledgling on his back, with dust, and he gets up again. With a wall or a car right behind him he only reels. The Doorman rocks back and stays put.
+- **ATTACK** taps: down from overhead, low across, rising cut held upright. If the nearest vampire is behind him he stabs back without turning round. Held with two or more close by: a full spin that cuts each once.
+- Cut and kick follow each other in any order; two presses can wait.
+- Sword in hand he stands dead still, and his eyes go to the next vampire. Vampires watch him when he is near. One who stands between the camera and him is drawn see-through.
+- Practice has three more fledglings on the road ahead of the start.
+- **Where it is:** `tools/ref_moves.gd` (the poses), `tools/bake_moves.gd` (how a pose is written; run it after a change), `swings.gd` (timing, damage, reach). A pistol shot would be another word in `hero.gd` `_choose()`.
+- **Buttons:** `touch_controls.gd` `THUMB` already has places for JUMP and GUN; add them to `SHOWN`. Free for them: Space, gamepad A, LB, LT.
 
 ## Jump and dash (task 5), what to build
 - **JUMP** button on the phone (Space, gamepad A). A real, weighty jump: about 1 m standing, further with a run. No double jump for now. He can land on car bonnets and roofs, the bus and low walls, and drop off them; he still cannot leave the street.

@@ -91,7 +91,8 @@ func _run() -> void:
 	var hero := skinned(mesh)
 	near("hero, soles to hair, standing", box(hero).size.y, WS.HERO_H, 0.03)
 	near("hero's soles on the ground", box(hero).position.y - m.hero.global_position.y, 0.0, 0.04)
-	var want := {"Fledgling1": WS.FLEDGLING_H[0], "Fledgling2": WS.FLEDGLING_H[1], "Doorman": WS.DOORMAN_H}
+	var want := {"Fledgling1": WS.FLEDGLING_H[0], "Fledgling2": WS.FLEDGLING_H[1], "Doorman": WS.DOORMAN_H,
+		"Fledgling3": WS.FLEDGLING_H[1], "Fledgling4": WS.FLEDGLING_H[0], "Fledgling5": WS.FLEDGLING_H[1]}
 	for f in m.folk:
 		var vb := box(skinned(f.node.get_node("Skeleton3D/Mesh")))
 		check(f.kind + ", standing", vb.size.y, want[f.kind] - 0.09, want[f.kind] + 0.03)

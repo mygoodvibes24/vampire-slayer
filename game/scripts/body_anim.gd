@@ -12,7 +12,14 @@ extends RefCounted
 const RATE := 60.0 # steps() samples a second
 const PATH_RATE := 120.0 # blade path samples a second
 
+## The joints every clip and pose speaks of. A body whose bones are called something else says so in
+## characters.gd ("bones": joint -> bone); bones it has besides these (fingers, more spine) stay at rest.
+const JOINTS := ["Hips", "Spine02", "Spine01", "Spine", "neck", "Head",
+	"LeftShoulder", "LeftArm", "LeftForeArm", "LeftHand", "RightShoulder", "RightArm", "RightForeArm", "RightHand",
+	"LeftUpLeg", "LeftLeg", "LeftFoot", "LeftToeBase", "RightUpLeg", "RightLeg", "RightFoot", "RightToeBase"]
+
 var skel: Skeleton3D
+var names := {} # joint -> bone, where they differ
 var clips := {} # name -> {a, rot, pos, len}
 var q: Array[Quaternion] = [] # the pose being built: every bone's local turn
 var hips := Vector3.ZERO
@@ -25,8 +32,9 @@ var _fade := 0.0
 var _fade_len := 0.0
 
 
-func setup_clips(model: Node3D, names: Array) -> void:
+func setup_clips(model: Node3D, list: Array) -> void:
 	skel = model.get_node("Skeleton3D")
+	names = model.get_meta("bones", {})
 	var ap: AnimationPlayer = model.get_node("AnimationPlayer")
 	ap.active = false
 	for i in skel.get_bone_count():
@@ -34,8 +42,13 @@ func setup_clips(model: Node3D, names: Array) -> void:
 		rest.append(skel.get_bone_rest(i).origin)
 	hips = rest[0]
 	centre = Vector2(rest[0].x, rest[0].z)
-	for n in names:
-		clips[n] = tracks(ap.get_animation(n))
+	for n in list:
+		clips[n] = tracks(ap.get_animation(n if ap.has_animation(n) else "ref/" + n))
+
+
+## The bone that is this joint in this body.
+func joint(n: String) -> int:
+	return skel.find_bone(names.get(n, n))
 
 
 func tracks(a: Animation) -> Dictionary:
@@ -44,7 +57,7 @@ func tracks(a: Animation) -> Dictionary:
 	rot.fill(-1)
 	var pos := -1
 	for i in a.get_track_count():
-		var b := skel.find_bone(String(a.track_get_path(i).get_concatenated_subnames()))
+		var b := joint(String(a.track_get_path(i).get_concatenated_subnames()))
 		if b < 0:
 			continue
 		if a.track_get_type(i) == Animation.TYPE_ROTATION_3D:
@@ -111,7 +124,7 @@ func show_pose() -> void:
 func chain(bone: String) -> PackedInt32Array:
 	if not up_chain.has(bone):
 		var l := PackedInt32Array()
-		var b := skel.find_bone(bone)
+		var b := joint(bone)
 		while b >= 0:
 			l.append(b)
 			b = skel.get_bone_parent(b)
@@ -146,7 +159,13 @@ func clip_bone(c: Dictionary, t: float, bone: String) -> Transform3D:
 # ---------------------------------------------------------------- feet
 ## Reads a clip's steps: `root` = ground the hips cover (skeleton space, x and z) at each sample, `left` /
 ## `right` = where the ankle belongs on that ground, a planted boot on one spot.
-func steps(c: Dictionary) -> Dictionary:
+## `by`: the joint whose places are kept (the ankle, or the ball of the foot).
+func steps(c: Dictionary, by := "Foot") -> Dictionary:
+	if (c.a as Animation).has_meta("root"): # a hand-posed clip was written with its steps
+		var o := {}
+		for m in (c.a as Animation).get_meta_list():
+			o[String(m)] = c.a.get_meta(m)
+		return o
 	var n := int(ceil(c.len * RATE)) + 1
 	var foot := {}
 	var down := {}
@@ -157,8 +176,8 @@ func steps(c: Dictionary) -> Dictionary:
 			var t := minf(i / RATE, c.len - 0.0001)
 			var ankle := clip_bone(c, t, s + "Foot").origin
 			var ball := clip_bone(c, t, s + "ToeBase").origin
-			p.append(Vector2(ankle.x, ankle.z))
-			h.append(minf(ankle.y - skel.get_bone_global_rest(skel.find_bone(s + "Foot")).origin.y, ball.y - skel.get_bone_global_rest(skel.find_bone(s + "ToeBase")).origin.y))
+			p.append(Vector2(ankle.x, ankle.z) if by == "Foot" else Vector2(ball.x, ball.z))
+			h.append(minf(ankle.y - skel.get_bone_global_rest(joint(s + "Foot")).origin.y, ball.y - skel.get_bone_global_rest(joint(s + "ToeBase")).origin.y))
 		foot[s] = p
 		down[s] = h
 	var low := 9.0
@@ -212,6 +231,7 @@ func steps(c: Dictionary) -> Dictionary:
 		for j in n:
 			spot.append(root[j] + foot[s][j] + fix[j])
 		out[s.to_lower()] = spot
+		out[s.to_lower() + "_on"] = marks.map(func(m): return Vector2(m[0] / RATE if m[0] > 0 else -1.0, m[1] / RATE))
 	for i in n: # from the clip's own origin to its hips
 		var h: Vector3 = (c.a as Animation).position_track_interpolate(c.pos, minf(i / RATE, c.len - 0.0001))
 		root[i] += Vector2(h.x, h.z) - centre
@@ -225,20 +245,18 @@ static func at(list: PackedVector2Array, t: float) -> Vector2:
 	return list[i].lerp(list[i + 1], f - i)
 
 
-## How far through its step a foot is at `t`, between `from` and `to`: 0 for one that stands throughout.
-static func step_share(spots: PackedVector2Array, t: float, from: float, to: float) -> float:
-	var a := at(spots, from)
-	var d := at(spots, to) - a
-	if d.length() < 0.25:
-		return 0.0
-	return clampf((at(spots, t) - a).dot(d) / d.length_squared(), 0.0, 1.0)
-
-
-## Two-bone leg: moves the ankle to (x, z) in skeleton space, `lift` metres higher than the pose has it;
-## the boot keeps its angle.
+## Moves the ankle to (x, z) in skeleton space, `lift` metres higher than the pose has it; the boot keeps
+## its angle.
 func leg_to(side: String, xz: Vector2, w: float, lift := 0.0) -> void:
 	if w <= 0.001:
 		return
+	var ankle := bone_at(side + "Foot").origin
+	ankle_to(side, ankle.lerp(Vector3(xz.x, ankle.y + lift, xz.y), w))
+
+
+## Two-bone leg to an ankle's place in skeleton space, the knee bending the way it does; the foot keeps its
+## turn or takes `foot`.
+func ankle_to(side: String, to: Vector3, foot = null) -> void:
 	var l := chain(side + "Foot")
 	var bu := l[l.size() - 3]
 	var bl := l[l.size() - 2]
@@ -249,9 +267,8 @@ func leg_to(side: String, xz: Vector2, w: float, lift := 0.0) -> void:
 	var knee := a + uq * rest[bl]
 	var lq := uq * q[bl]
 	var ankle := knee + lq * rest[bf]
-	var fq := lq * q[bf]
-	var to := ankle.lerp(Vector3(xz.x, ankle.y + lift, xz.y), w)
-	if to.distance_squared_to(ankle) < 1e-7:
+	var fq: Quaternion = lq * q[bf] if foot == null else foot
+	if to.distance_squared_to(ankle) < 1e-7 and foot == null:
 		return
 	var l1 := rest[bl].length()
 	var l2 := rest[bf].length()
@@ -270,6 +287,46 @@ func leg_to(side: String, xz: Vector2, w: float, lift := 0.0) -> void:
 	q[bu] = (hq.inverse() * uq).normalized()
 	q[bl] = (uq.inverse() * lq).normalized()
 	q[bf] = (lq.inverse() * fq).normalized()
+
+
+## Puts the balls of the feet where they belong (skeleton space; side -> place). A heel comes up when its
+## leg is too short for that, and past that the hips sink.
+func balls_to(places: Dictionary) -> void:
+	const HEEL := 0.85 # radians at most
+	var how := {}
+	var sink := 0.0
+	for s in places:
+		var foot := bone_at(s + "Foot")
+		var toe := bone_at(s + "ToeBase")
+		var sole := toe.origin - foot.origin
+		var l := chain(s + "Foot")
+		var hip := hips + q[0] * rest[l[l.size() - 3]]
+		var most := (rest[l[l.size() - 2]].length() + rest[l[l.size() - 1]].length()) * 0.997
+		var flat := Vector3(sole.x, 0, sole.z)
+		var heel := 0.0
+		var ankle: Vector3 = places[s] - sole
+		if ankle.distance_to(hip) > most and flat.length() > 0.02:
+			var ax := Vector3.UP.cross(flat.normalized())
+			var lo := 0.0
+			heel = HEEL
+			for i in 7:
+				var mid := (lo + heel) * 0.5
+				if (places[s] - Basis(ax, mid) * sole).distance_to(hip) > most:
+					lo = mid
+				else:
+					heel = mid
+			ankle = places[s] - Basis(ax, heel) * sole
+			how[s] = [ankle, Quaternion(ax, heel) * foot.basis.get_rotation_quaternion(), toe.basis.get_rotation_quaternion()]
+			var d := ankle - hip
+			if d.length() > most:
+				sink = maxf(sink, -d.y - sqrt(maxf(most * most - d.x * d.x - d.z * d.z, 0.0)))
+		else:
+			how[s] = [ankle, foot.basis.get_rotation_quaternion(), toe.basis.get_rotation_quaternion()]
+	hips.y -= minf(sink, 0.25)
+	for s in how:
+		ankle_to(s, how[s][0], how[s][1])
+		var t := joint(s + "ToeBase")
+		q[t] = (bone_at(s + "Foot").basis.get_rotation_quaternion().inverse() * how[s][2]).normalized()
 
 
 ## Two-bone arm: brings the hand bone to `to` (skeleton space), the elbow out along `elbow`; `w` is how
@@ -321,15 +378,23 @@ func arm_to(side: String, to: Transform3D, w: float, elbow: Vector3, shrug := 0.
 # ---------------------------------------------------------------- the sword
 ## The blade's own path through a clip between two times: from the guard and to the tip, in skeleton
 ## space, PATH_RATE times a second. Hits are judged on this, so they are the same at any frame rate.
-func blade_path(c: Dictionary, on: float, off: float, grip: Transform3D, z0: float, z1: float) -> Dictionary:
+## With `limb` it is the way of that shin and boot instead.
+func blade_path(c: Dictionary, on: float, off: float, grip: Transform3D, z0: float, z1: float, limb := []) -> Dictionary:
 	var lo := PackedVector3Array()
 	var hi := PackedVector3Array()
 	var n := int(round((off - on) * PATH_RATE)) + 1
 	for i in n:
 		var t := on + i / PATH_RATE
-		var h := clip_bone(c, t, "RightHand") * grip
 		var p: Vector3 = (c.a as Animation).position_track_interpolate(c.pos, t)
-		h.origin += Vector3(centre.x - p.x, 0, centre.y - p.z)
+		var over := Vector3(centre.x - p.x, 0, centre.y - p.z)
+		if not limb.is_empty():
+			var a := clip_bone(c, t, limb[0]).origin
+			var b := clip_bone(c, t, limb[1]).origin
+			lo.append(a + over)
+			hi.append(b + over + (b - a).normalized() * 0.06)
+			continue
+		var h := clip_bone(c, t, "RightHand") * grip
+		h.origin += over
 		lo.append(h * Vector3(0, 0, z0))
 		hi.append(h * Vector3(0, 0, z1))
 	return {"on": on, "lo": lo, "hi": hi}

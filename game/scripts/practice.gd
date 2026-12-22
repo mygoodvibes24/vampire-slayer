@@ -1,5 +1,6 @@
 extends Node
-## Practice: the open street. Three vampires stand at their posts and come back some seconds after each
+## Practice: the open street. Two fledglings and the Doorman stand at their posts, and
+## three more together on the road just ahead of the start; they come back some seconds after each
 ## death; there is nothing to win. main.gd owns the street, the hero, the screens and the fighting; a
 ## mode owns who is out there and what happens to them. A story mission is another script with these
 ## same few parts (setup, begin, tick, end, START, START_YAW, TITLE), added to main.gd's MODES.
@@ -25,6 +26,9 @@ func setup(m: Node) -> void:
 	main.vampire("Fledgling2", WS.FLEDGLING_H[1], Vector3(-9.85, 0, b.pos.z + 0.6), 0.55, 1.0, Color(0.72, 0.66, 0.6), FLEDGLING_HEALTH)
 	var c: Dictionary = main.street.club_door
 	main.vampire("Doorman", WS.DOORMAN_H, c.pos + c.normal * 0.75 - c.right * 1.55, atan2(c.normal.x, c.normal.z) + 0.25, 1.2, Color(0.5, 0.46, 0.46), DOORMAN_HEALTH, true)
+	# a few together, to try the moves for a crowd
+	for g in [["Fledgling3", 1, Vector3(-1.9, 0, 32.6), 0.25, Color(0.62, 0.60, 0.68)], ["Fledgling4", 0, Vector3(-0.3, 0, 31.4), -0.1, Color(0.95, 0.88, 0.84)], ["Fledgling5", 1, Vector3(1.2, 0, 32.8), -0.4, Color(0.70, 0.72, 0.64)]]:
+		main.vampire(g[0], WS.FLEDGLING_H[g[1]], g[2], g[3], 1.0, g[4], FLEDGLING_HEALTH)
 
 
 ## The nearest house door to a place.

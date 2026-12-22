@@ -1,16 +1,29 @@
 extends Control
 ## Phone controls, drawn here and read straight from the touches (each finger is followed by its index,
 ## so moving, looking and pressing work together): a floating stick on the left half (tilt a little to
-## walk, all the way to run), drag on the right half to look, and ATTACK, RUN, CAM and Pause buttons.
-## A finger that goes down on ATTACK can also slide to look while it is there.
+## walk, all the way to run), drag on the right half to look, and ATTACK, KICK, RUN, CAM and Pause buttons.
+## A finger that goes down on ATTACK or KICK can also slide to look while it is there.
+##
+## THUMB holds a place for every button there will be, ATTACK in the middle and the rest round it, so none
+## has to move when it arrives; SHOWN says which ones there are now.
 
 signal cam_pressed
 signal pause_pressed
 signal attack_down
 signal attack_up
+signal kick_down
 
 const STICK_R := 92.0
 const DEAD := 0.10
+## name -> [from the right edge, from the bottom edge, radius, word on it]
+const THUMB := {
+	"attack": [196.0, 196.0, 84.0, "ATTACK"],
+	"kick": [362.0, 104.0, 68.0, "KICK"],
+	"run": [84.0, 76.0, 66.0, "RUN"],
+	"jump": [74.0, 322.0, 62.0, "JUMP"],
+	"gun": [334.0, 304.0, 62.0, "GUN"],
+}
+const SHOWN := ["attack", "kick", "run"]
 
 var stick := Vector2.ZERO # x right, y forward
 var look_rel := Vector2.ZERO # collected since the last take_look()
@@ -22,7 +35,7 @@ var _stick_now := Vector2.ZERO
 var _look_id := -1
 var _look_at := Vector2.ZERO
 var _attack_id := -1
-var _attack_at := Vector2.ZERO
+var _on := {} # finger on ATTACK or KICK -> where it went down
 var _held := {} # touch index -> button name
 var _font: Font
 
@@ -41,18 +54,17 @@ func buttons() -> Dictionary:
 	var s := size
 	var r := s.x - margins.z
 	var b := s.y - margins.w
-	return {
-		"attack": [Vector2(r - 300, b - 104), 80.0, "ATTACK"],
-		"run": [Vector2(r - 122, b - 118), 74.0, "RUN"],
-		"cam": [Vector2(r - 210, 74 + margins.y), 50.0, "CAM"],
-		"pause": [Vector2(r - 78, 74 + margins.y), 50.0, ""],
-	}
+	var all := {"cam": [Vector2(r - 210, 74 + margins.y), 50.0, "CAM"], "pause": [Vector2(r - 78, 74 + margins.y), 50.0, ""]}
+	for n in SHOWN:
+		all[n] = [Vector2(r - THUMB[n][0], b - THUMB[n][1]), THUMB[n][2], THUMB[n][3]]
+	return all
 
 
 func reset() -> void:
 	_stick_id = -1
 	_look_id = -1
 	_attack_id = -1
+	_on.clear()
 	_held.clear()
 	stick = Vector2.ZERO
 	look_rel = Vector2.ZERO
@@ -85,7 +97,7 @@ func _input(e: InputEvent) -> void:
 				d = _stick_now - _stick_at
 			var v := d / STICK_R
 			stick = Vector2(v.x, -v.y).limit_length(1.0) if v.length() > DEAD else Vector2.ZERO
-		elif e.index == _look_id or (e.index == _attack_id and _look_id < 0 and e.position.distance_to(_attack_at) > 34.0):
+		elif e.index == _look_id or (_on.has(e.index) and _look_id < 0 and e.position.distance_to(_on[e.index]) > 34.0):
 			if e.index != _look_id: # slid off the button: this finger looks from here on
 				_look_id = e.index
 				_look_at = e.position
@@ -111,8 +123,11 @@ func _down(id: int, p: Vector2) -> void:
 			"attack":
 				if _attack_id < 0:
 					_attack_id = id
-					_attack_at = p
+					_on[id] = p
 					attack_down.emit()
+			"kick":
+				_on[id] = p
+				kick_down.emit()
 			"run":
 				run_on = not run_on
 			"cam":
@@ -134,6 +149,7 @@ func _down(id: int, p: Vector2) -> void:
 
 func _up(id: int) -> void:
 	_held.erase(id)
+	_on.erase(id)
 	if id == _attack_id:
 		_attack_id = -1
 		attack_up.emit()
@@ -167,6 +183,6 @@ func _draw() -> void:
 			for x in [-10.0, 10.0]:
 				draw_rect(Rect2(b[0] + Vector2(x - 4.5, -16), Vector2(9, 32)), Color(white, 0.9))
 		else:
-			var fs := 23 if n == "cam" else 27
+			var fs := 23 if n == "cam" else 26
 			var w := _font.get_string_size(b[2], HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
 			draw_string(_font, b[0] + Vector2(-w * 0.5, fs * 0.36), b[2], HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(white, 0.95))

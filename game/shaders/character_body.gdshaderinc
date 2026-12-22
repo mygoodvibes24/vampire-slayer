@@ -30,6 +30,7 @@ vec3 wound_light(vec3 p, vec4 w, vec3 dir) {
 #ifdef BURNING
 uniform vec3 burn_from = vec3(0.0);
 uniform float burn = 0.0; // 0 whole .. 1.15 gone
+uniform float veil = 0.0; // share of him left out, because he stands between the camera and the hero
 
 float grain(vec2 p) {
 	vec2 i = floor(p);
@@ -52,6 +53,12 @@ void vertex() {
 
 void fragment() {
 #ifdef BURNING
+	ivec2 cell = ivec2(FRAGCOORD.xy) & ivec2(3);
+	int c2 = cell.x ^ cell.y;
+	float sieve = (float(((c2 & 1) << 3) | ((cell.y & 1) << 2) | (c2 & 2) | ((cell.y & 2) >> 1)) + 0.5) / 16.0;
+	if (sieve < veil) {
+		discard;
+	}
 	float n0 = grain(UV * 34.0) * 0.65 + grain(UV * 95.0) * 0.35;
 	float when = n0 * 0.35 + clamp(distance(wp, burn_from) * 0.85, 0.0, 1.0) * 0.65; // from the wound outwards
 	float left = when - burn;

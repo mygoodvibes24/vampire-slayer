@@ -1,12 +1,14 @@
 extends CharacterBody3D
 ## The hero (stand-in body): turns toward where he is told to go and walks, runs or sprints there, and
-## fights with the silver sword. Input comes from main.gd: a stick in camera space, and the attack
-## button going down and up (a tap swings quick, up to three in a row; held, a heavy swing).
+## fights with the silver sword and his boots. Input comes from main.gd: a stick in camera space, the
+## attack button going down and up (a tap swings quick, up to three in a row; held, a heavy swing) and the
+## kick button going down. What comes of a button is up to `_choose()`: who is near, where, and how fast
+## he goes. Any move may follow any other: a press during one waits in `_queue` for its moment.
 ##
-## A swing moves him by the clip's own steps (body_anim.gd), so his boots stay planted; when someone is
-## within reach he turns to them and the step in is made shorter or longer to end at sword's length.
+## A move takes him along by the clip's own steps (body_anim.gd), so his boots stay planted; when someone
+## is within reach he turns to them and the step in is made shorter or longer to end at the right length.
 
-signal swung(heavy: bool) # the blade starts to move
+signal swung(move: Dictionary) # blade or boot starts to move
 signal struck(who: Node, point: Vector3, along: Vector3, swing: Dictionary) # it cut someone
 signal footstep(loud: float)
 signal drew # the sword leaves its scabbard
@@ -15,6 +17,8 @@ signal sheathed # and goes home
 const WS = preload("res://scripts/world_scale.gd")
 const HeroAnim = preload("res://scripts/hero_anim.gd")
 const Swings = preload("res://scripts/swings.gd")
+const Sheath = preload("res://scripts/sheath.gd")
+const Characters = preload("res://scripts/characters.gd")
 const Street = preload("res://scripts/street.gd")
 
 const ACCEL := 7.0
@@ -25,7 +29,7 @@ const BUFFER := 0.45 # a tap this early still counts for the next swing
 const CHAIN_KEEP := 0.4 # the row of quick swings goes on if the next comes this soon after the last
 const CALM := 4.0 # seconds without a swing, and nobody near, before he puts the sword away
 const NEAR := 3.6 # metres: a vampire this close keeps it in his hand
-const Sheath = preload("res://scripts/sheath.gd")
+const SEES := 9.0 # metres: his eyes go to a vampire this near while he is armed
 
 enum { MOVE, SWING }
 
@@ -50,13 +54,15 @@ var target: Node3D
 var freeze := 0.0 # hit-stop: seconds both blade and wound stand still
 var hits := {} # who this swing has already cut
 var _press := -1.0 # seconds the button has been down, -1 when up
-var _want := "" # "quick" or "heavy", waiting for its moment
-var _want_t := 0.0
+var _queue: Array = [] # [what, seconds it has waited]: "quick", "heavy" or "kick"; two at most
 var _row := 0 # quick swings so far in this row
+var _kicks := 0 # and kicks
 var _since := 9.0 # seconds since the last swing ended
 var _k := 1.0
 var _extra := 0.0 # metres
 var _gone := 0.0 # of `extra`, metres
+var _real := 0.0 # seconds since it began, by the clock on the wall
+var _dir := 1.0 # -1: this one goes out behind him
 var _aim_yaw := 0.0
 var _foot_low := {}
 
@@ -77,7 +83,7 @@ func _init() -> void:
 
 
 func setup(spill: Texture2D) -> void:
-	model = load("res://assets/characters/hero.scn").instantiate()
+	model = Characters.make("hero")
 	add_child(model)
 	anim.setup(model)
 	var mi: MeshInstance3D = model.get_node("Skeleton3D/Mesh")
@@ -88,7 +94,7 @@ func setup(spill: Texture2D) -> void:
 		var m := ShaderMaterial.new()
 		m.shader = load("res://shaders/character.gdshader")
 		for t in ["albedo", "normal", "orm"]:
-			var p := "res://assets/characters/hero_%s_%s.jpg" % [part, t]
+			var p := Characters.ALL.hero.textures % [part, t]
 			if ResourceLoader.exists(p):
 				m.set_shader_parameter(t + "_tex", load(p))
 		m.set_shader_parameter("spill_map", spill)
@@ -142,15 +148,15 @@ func _spots(a: Color, b: Color) -> ImageTexture:
 ## Feet to hair top in the current pose at model scale 1 (hair top from the rest mesh over the head bone).
 func posed_height() -> float:
 	var sk := anim.skel
-	var head := sk.find_bone("Head")
+	var head := anim.joint("Head")
 	var mi: MeshInstance3D = sk.get_node("Mesh")
 	var over := mi.mesh.get_aabb().end.y - sk.get_bone_global_rest(head).origin.y
-	var foot := minf(sk.get_bone_global_pose(sk.find_bone("LeftToeBase")).origin.y, sk.get_bone_global_pose(sk.find_bone("RightToeBase")).origin.y)
-	var rest_foot := sk.get_bone_global_rest(sk.find_bone("LeftToeBase")).origin.y
+	var foot := minf(sk.get_bone_global_pose(anim.joint("LeftToeBase")).origin.y, sk.get_bone_global_pose(anim.joint("RightToeBase")).origin.y)
+	var rest_foot := sk.get_bone_global_rest(anim.joint("LeftToeBase")).origin.y
 	return sk.get_bone_global_pose(head).origin.y + over - (foot - rest_foot)
 
 
-# ---------------------------------------------------------------- the attack button
+# ---------------------------------------------------------------- the buttons
 func attack_down() -> void:
 	_press = 0.0
 
@@ -161,19 +167,28 @@ func attack_up() -> void:
 	_press = -1.0
 
 
-## Forgets the button and anything waiting (pause, menu, focus lost).
+func kick_down() -> void:
+	_ask("kick")
+
+
+## Forgets the buttons and anything waiting (pause, menu, focus lost).
 func attack_clear() -> void:
 	_press = -1.0
-	_want = ""
+	_queue.clear()
 
 
+## The same button twice is asked for once; two different ones follow each other.
 func _ask(what: String) -> void:
-	_want = what
-	_want_t = 0.0
+	if not _queue.is_empty() and _queue[-1][0] == what:
+		_queue[-1][1] = 0.0
+		return
+	if _queue.size() > 1:
+		_queue.pop_back()
+	_queue.append([what, 0.0])
 
 
 func attacking() -> bool:
-	return state == SWING or _press >= 0.0 or _want != ""
+	return state == SWING or _press >= 0.0 or not _queue.is_empty()
 
 
 func _button(delta: float) -> void:
@@ -182,10 +197,10 @@ func _button(delta: float) -> void:
 		if _press >= Swings.HOLD:
 			_press = -1.0
 			_ask("heavy")
-	if _want != "":
-		_want_t += delta
-		if _want_t > BUFFER:
-			_want = ""
+	if not _queue.is_empty():
+		_queue[0][1] += delta
+		if _queue[0][1] > BUFFER:
+			_queue.pop_front()
 
 
 # ---------------------------------------------------------------- every frame
@@ -199,8 +214,9 @@ func _process(delta: float) -> void:
 		if delta < 0.0005:
 			return
 	_since += delta
-	if state == MOVE and _want != "":
-		_begin(_next())
+	if state == MOVE and not _queue.is_empty():
+		_begin(_choose())
+	_watch()
 	if state == SWING:
 		_swing(delta)
 	else:
@@ -208,17 +224,85 @@ func _process(delta: float) -> void:
 	_steps()
 
 
-func _next() -> String:
-	var heavy := _want == "heavy"
-	_want = ""
-	if heavy:
+## Which move the next button in the queue means, here and now; `target` is who it is for.
+func _choose() -> String:
+	var what: String = _queue.pop_front()[0]
+	var flowing := state == SWING
+	if _since > CHAIN_KEEP and not flowing:
 		_row = 0
+		_kicks = 0
+	target = null
+	if what == "kick":
+		_row = 0
+		if state == MOVE and sprint and pace > Swings.SPRINT_KICK:
+			_kicks = 0
+			target = find_target(false, Swings.ALL.ref_kick_fly.reach, 0.6)
+			return "ref_kick_fly"
+		if not (flowing and swing in Swings.KICKS):
+			_kicks = 0
+		var n: String = Swings.KICKS[_kicks % Swings.KICKS.size()]
+		_kicks += 1
+		target = find_target(true, Swings.ALL[n].reach)
+		return n
+	_kicks = 0
+	if what == "heavy":
+		_row = 0
+		if _crowd(Swings.CROWD) >= 2:
+			return "ref_spin"
+		target = find_target(flowing)
 		return "heavy"
-	if _since > CHAIN_KEEP and state == MOVE:
-		_row = 0
 	var n: String = Swings.QUICK[_row % Swings.QUICK.size()]
 	_row += 1
+	var back := _behind()
+	if back != null:
+		target = back
+		return "ref_stab_back"
+	target = find_target(flowing)
 	return n
+
+
+func _crowd(near: float) -> int:
+	var n := 0
+	for v in folk:
+		if v.standing() and v.global_position.distance_to(global_position) < near:
+			n += 1
+	return n
+
+
+## The nearest vampire, if he is within reach behind him (and he is not being turned to him).
+func _behind() -> Node3D:
+	var best: Node3D = null
+	var best_d: float = Swings.REACH
+	for v in folk:
+		var d := _flat(v.global_position - global_position)
+		if v.standing() and d < best_d:
+			best = v
+			best_d = d
+	if best == null:
+		return null
+	var way := atan2(best.global_position.x - global_position.x, best.global_position.z - global_position.z)
+	if absf(wrapf(way - heading, -PI, PI)) < Swings.BEHIND or (stick.length() > 0.3 and absf(wrapf(way - _stick_yaw(), -PI, PI)) < Swings.CONE):
+		return null
+	return best
+
+
+func _flat(v: Vector3) -> float:
+	return Vector2(v.x, v.z).length()
+
+
+## Sword in hand, his eyes go to the next one: whoever is nearest that he can see. Not while he strikes,
+## and never to the one he stabs behind him.
+func _watch() -> void:
+	anim.watch = null
+	if not anim.sheath.armed() or (state == SWING and (swing == "ref_stab_back" or swing_t < Swings.ALL[swing].hit[1] + 0.06)):
+		return
+	var best_d := SEES
+	for v in folk:
+		var to: Vector3 = v.global_position - global_position
+		var d := _flat(to) * (1.0 if v.standing() else 2.0) + absf(wrapf(atan2(to.x, to.z) - heading, -PI, PI)) * 0.5
+		if v.alive() and d < best_d and absf(wrapf(atan2(to.x, to.z) - heading, -PI, PI)) < 1.8:
+			best_d = d
+			anim.watch = v.global_position + Vector3.UP * v.height * 0.9
 
 
 func _stick_yaw() -> float:
@@ -283,34 +367,33 @@ func _slide(m: Vector3) -> void:
 
 
 # ---------------------------------------------------------------- the sword
-## Who a swing goes for: the nearest in front of where he is told to go (or faces), else in front of
-## the camera. Once a row of swings is under way (`flowing`), also someone beside or behind him.
-func find_target(flowing := false) -> Node3D:
+## Who a move goes for: the nearest in front of where he is told to go (or faces), else in front of the
+## camera; `any`: then also someone beside or behind him.
+func find_target(any := false, reach := Swings.REACH, cone := Swings.CONE) -> Node3D:
 	var face := _stick_yaw() if stick.length() > 0.3 else heading
-	var looks := [[face, Swings.CONE], [cam_yaw + PI, Swings.CAM_CONE]]
-	if flowing:
+	var looks := [[face, cone]]
+	if stick.length() <= 0.3:
+		looks.append([cam_yaw + PI, minf(Swings.CAM_CONE, cone)])
+	if any:
 		looks.append([heading, PI + 0.1])
 	for look in looks:
 		var best: Node3D = null
-		var best_d: float = Swings.REACH
+		var best_d := reach
 		for v in folk:
-			if not v.alive():
+			if not v.standing():
 				continue
 			var to: Vector3 = v.global_position - global_position
-			var d := Vector2(to.x, to.z).length()
+			var d := _flat(to)
 			if d < best_d and absf(wrapf(atan2(to.x, to.z) - look[0], -PI, PI)) < look[1]:
 				best = v
 				best_d = d
 		if best != null:
 			return best
-		if stick.length() > 0.3:
-			break
 	return null
 
 
 func _begin(n: String) -> void:
 	var m: Dictionary = Swings.ALL[n]
-	var flowing := state == SWING and n != "quick1"
 	state = SWING
 	swing = n
 	swing_r = 0.0
@@ -319,30 +402,45 @@ func _begin(n: String) -> void:
 	swing_t = Swings.clip_at(m, swing_r)
 	# a sword still on his back: he is already stepping in while his hand goes for it
 	var at := Swings.strike(m)
-	_lead = maxf(anim.sheath.lead() - (at - swing_r), 0.0)
-	anim.sheath.draw()
+	_lead = 0.0
+	if not m.has("limb"): # (a kick leaves it where it is)
+		_lead = maxf(anim.sheath.lead() - (at - swing_r), 0.0)
+		anim.sheath.draw()
 	calm = 0.0
 	hits.clear()
-	target = find_target(flowing)
 	_gone = 0.0
-	anim.begin(0.09 if n != "heavy" else 0.12)
+	anim.begin(0.12 if m.heavy else 0.09)
 	anim.raise = 0.0
 	var scl := model.scale.x
+	_dir = m.get("dir", 1.0)
 	var own := _root_z(n, 0.5 * (m.hit[0] + m.hit[1])) - _root_z(n, m.play[0][1])
-	own *= scl
+	own *= scl * _dir
 	_k = 1.0
 	if target != null:
-		var to := target.global_position - global_position
-		_aim_yaw = atan2(to.x, to.z)
-		var need: float = Vector2(to.x, to.z).length() - Swings.IDEAL
-		_extra = clampf(need - own, 0.0, m.extra)
-		if need < own:
+		var need: float = _flat(target.global_position - global_position) - m.ideal
+		_aim()
+		_extra = clampf(need - own, m.get("less", 0.0), m.extra)
+		if need < own and _extra == 0.0:
 			_k = clampf(need / maxf(own, 0.05), 0.1, 1.0)
+	elif m.extra <= 0.0 or _dir < 0.0:
+		_aim_yaw = heading
+		_extra = 0.0
 	else:
 		_aim_yaw = _stick_yaw() if stick.length() > 0.3 else heading
 		_extra = 0.12 + clampf(pace / HeroAnim.RUN, 0.0, 1.0) * 0.3
 		_extra = minf(_extra, m.extra)
+	# a big turn, or a hop to get there, takes its moment too
+	var turn := (absf(wrapf(_aim_yaw - heading, -PI, PI)) - 0.7) * 0.09
+	var hop := HeroAnim.hop_time(_extra) + 0.03 - (at - swing_r) if m.has("over") else 0.0
+	_lead = maxf(_lead, maxf(turn, hop))
+	_real = 0.0
 	pace = 0.0
+
+
+## Faces the one it is for, or has him square behind.
+func _aim() -> void:
+	var to := target.global_position - global_position
+	_aim_yaw = atan2(to.x, to.z) + (PI if _dir < 0.0 else 0.0) - anim.moves[swing].aim
 
 
 func _root_z(n: String, time: float) -> float:
@@ -357,50 +455,49 @@ func _swing(delta: float) -> void:
 	var from_t: float = m.play[0][1]
 	var end_t: float = m.play[-1][1]
 	swing_t = Swings.clip_at(m, swing_r)
+	_real += delta
 	calm = 0.0
 	if was < m.hit[0] - 0.02 and swing_t >= m.hit[0] - 0.02:
-		swung.emit(m.heavy)
+		swung.emit(m)
 	# turn to them until the blade comes round
 	if target != null and target.alive() and swing_t < m.hit[0]:
-		var to := target.global_position - global_position
-		_aim_yaw = atan2(to.x, to.z)
+		_aim()
 	if swing_t < m.hit[1]:
-		heading = lerp_angle(heading, _aim_yaw, 1.0 - exp(-20.0 * delta))
+		heading = lerp_angle(heading, _aim_yaw, 1.0 - exp(-24.0 * delta))
 	model.rotation.y = heading
 	# the ground this moment of the swing covers
 	var scl := model.scale.x
 	var land: float = lerpf(m.hit[0], m.hit[1], 0.4)
-	var share_f := smoothstep(from_t, land, swing_t)
-	if m.clip_step:
-		share_f = HeroAnim.step_share(anim.moves[swing].st[String(m.front).to_lower()], swing_t, from_t, m.hit[1])
-	var share_b := smoothstep(m.hit[1], end_t - 0.03, swing_t)
-	var gone := _extra * smoothstep(from_t, land + 0.03, swing_t)
+	var gone := _extra * (smoothstep(0.0, HeroAnim.hop_time(_extra), _real) if m.has("over") else smoothstep(from_t, land + 0.03, swing_t))
 	var a := HeroAnim.at(anim.moves[swing].st.root, was)
 	var b := HeroAnim.at(anim.moves[swing].st.root, swing_t)
-	var local := Vector3((b.x - a.x) * scl, 0, (b.y - a.y) * scl * _k + gone - _gone)
+	var local := Vector3((b.x - a.x) * scl, 0, (b.y - a.y) * scl * _k + (gone - _gone) * _dir)
 	_gone = gone
 	var from := global_position
 	var before := _spacing()
 	var move := local.rotated(Vector3.UP, heading)
+	if m.has("over"): # his body comes over the foot he stands on
+		move += anim.stray * (1.0 - exp(-22.0 * delta))
 	_slide(move)
 	# never shoulder past the one he is cutting
 	if target != null and target.alive() and before >= 0.0:
 		var now := _spacing()
 		if now < 0.72 and now < before:
 			global_position = from
-	anim.swing(swing, swing_t, _k, _extra / scl, _gone / scl, share_f, share_b, delta)
+	anim.swing(swing, swing_t, _k, _extra / scl, _gone / scl, _dir, delta)
 	_cut(m, was, swing_t)
 	ground_speed = 0.0
-	var next_ready: bool = swing_r >= m.chain and _want != ""
-	if next_ready and _press < 0.0:
-		_begin(_next())
+	if swing_r >= m.chain and not _queue.is_empty() and (_press < 0.0 or _queue[0][0] == "kick"):
+		_begin(_choose())
 		return
-	if (swing_r >= m.cancel and stick.length() > 0.3 and _want == "" and _press < 0.0) or swing_r >= m.play[-1][0]:
+	var walk := stick.length() > 0.3
+	if (swing_r >= m.cancel and walk and _queue.is_empty() and _press < 0.0) or swing_r >= m.play[-1][0]:
+		var ran := swing == "ref_kick_fly" and sprint
 		state = MOVE
 		_since = 0.0
 		swing = ""
-		anim.ease_from_here(0.16 if stick.length() > 0.3 else 0.5) # (standing: he rises out of it, unhurried)
-		pace = HeroAnim.WALK if stick.length() > 0.3 else 0.0
+		anim.ease_from_here(0.16 if walk else 0.3)
+		pace = (HeroAnim.RUN if ran else HeroAnim.WALK) if walk else 0.0
 
 
 func _spacing() -> float:
@@ -437,7 +534,7 @@ func _cut(m: Dictionary, was: float, now: float) -> void:
 				continue
 			hits[v] = true
 			var along: Vector3 = (e[1] - last[1]).normalized()
-			v.hurt(m.damage, m.heavy, c[0], along, global_position)
+			v.hurt(m.damage, m.heavy, c[0], along, global_position, m.get("shove", 0.0))
 			freeze = m.stop
 			v.freeze = m.stop
 			struck.emit(v, c[0], along, m)
@@ -471,6 +568,7 @@ func place(p: Vector3, yaw: float) -> void:
 	anim._fade = 0.0
 	anim.raise = 0.0
 	anim.sheath.reset()
+	anim.ready = 0.0
 	calm = 0.0
 	if model != null:
 		model.rotation.y = yaw

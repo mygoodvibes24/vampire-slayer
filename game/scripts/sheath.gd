@@ -6,6 +6,8 @@ extends RefCounted
 ## The sword is always in one of two places: on the scabbard's line (`out` metres pulled) or in his
 ## fist. It changes from one to the other only while the hand is on the hilt, so nothing jumps.
 
+const Characters = preload("res://scripts/characters.gd")
+
 signal drew
 signal sheathed
 
@@ -46,9 +48,9 @@ var _way: Array = []
 
 func setup(model: Node3D, a: RefCounted) -> void:
 	anim = a
-	grip = model.get_meta("grip")
-	mount = model.get_meta("mount")
-	bone = model.get_meta("mount_bone")
+	var body: Dictionary = Characters.ALL.hero
+	grip = body.grip
+	bone = body.mount_bone
 	var g := model.get_node("Skeleton3D/Gear")
 	sword = g.get_node("Sword")
 	fist = g.get_node("Fist")
@@ -56,7 +58,8 @@ func setup(model: Node3D, a: RefCounted) -> void:
 	scabbard = g.get_node("Scabbard")
 	_loose = fist.transform
 	var sk: Skeleton3D = anim.skel
-	_rest_inv = sk.get_bone_global_rest(sk.find_bone(bone)).affine_inverse()
+	_rest_inv = sk.get_bone_global_rest(anim.joint(bone)).affine_inverse()
+	mount = _rest_inv * (body.mount as Transform3D)
 	# the turns between the marks are the shortest ones, worked back from the scabbard
 	var end := mount.translated_local(Vector3(0, 0, -OUT))
 	_way = [[end.origin, end.basis.get_rotation_quaternion(), ELBOW, 1.0]]
@@ -163,6 +166,10 @@ func update(delta: float) -> void:
 		anim.arm_to("Right", hand, share, x.basis * _rest_inv.basis * elbow, 0.30 * share)
 		if share > 0.999:
 			off = anim.bone_at("RightHand").origin.distance_to(hand.origin)
+			if mode == PULL and off > 0.012: # as far as his arm goes in this pose: it is out
+				mode = HAND
+			if mode == HAND: # (it goes with his hand now)
+				off = 0.0
 
 
 func _along(f: float) -> Array:

@@ -68,7 +68,7 @@ func _ready() -> void:
 	add_child(effects)
 	sound = Sound.new()
 	add_child(sound)
-	hero.swung.connect(func(heavy): sound.play("swing_heavy" if heavy else "swing"))
+	hero.swung.connect(func(move): sound.play("swing_heavy" if move.heavy or move.has("limb") else "swing", null, -4.0 if move.has("limb") else 0.0))
 	hero.struck.connect(_struck)
 	hero.drew.connect(func(): sound.play("draw"))
 	hero.sheathed.connect(func(): sound.play("sheathe"))
@@ -104,11 +104,12 @@ func _ready() -> void:
 
 
 func _actions() -> void:
-	var keys := {"left": [KEY_A, KEY_LEFT], "right": [KEY_D, KEY_RIGHT], "forward": [KEY_W, KEY_UP], "back": [KEY_S, KEY_DOWN], "sprint": [KEY_SHIFT], "cam": [KEY_C], "pause": [KEY_ESCAPE, KEY_P], "attack": []}
+	var keys := {"left": [KEY_A, KEY_LEFT], "right": [KEY_D, KEY_RIGHT], "forward": [KEY_W, KEY_UP], "back": [KEY_S, KEY_DOWN], "sprint": [KEY_SHIFT], "cam": [KEY_C], "pause": [KEY_ESCAPE, KEY_P], "attack": [], "kick": [KEY_F]}
 	var axes := {"left": [JOY_AXIS_LEFT_X, -1.0], "right": [JOY_AXIS_LEFT_X, 1.0], "forward": [JOY_AXIS_LEFT_Y, -1.0], "back": [JOY_AXIS_LEFT_Y, 1.0],
 		"attack": [JOY_AXIS_TRIGGER_RIGHT, 1.0], "look_left": [JOY_AXIS_RIGHT_X, -1.0], "look_right": [JOY_AXIS_RIGHT_X, 1.0], "look_up": [JOY_AXIS_RIGHT_Y, -1.0], "look_down": [JOY_AXIS_RIGHT_Y, 1.0]}
-	var pads := {"sprint": [JOY_BUTTON_A, JOY_BUTTON_LEFT_STICK], "cam": [JOY_BUTTON_Y], "pause": [JOY_BUTTON_START], "attack": [JOY_BUTTON_X]}
-	for n in ["left", "right", "forward", "back", "sprint", "cam", "pause", "attack", "look_left", "look_right", "look_up", "look_down"]:
+	# (Space and gamepad A are kept for jump, LB for the dash, LT for the pistol)
+	var pads := {"sprint": [JOY_BUTTON_LEFT_STICK], "kick": [JOY_BUTTON_B, JOY_BUTTON_RIGHT_SHOULDER], "cam": [JOY_BUTTON_Y], "pause": [JOY_BUTTON_START], "attack": [JOY_BUTTON_X]}
+	for n in ["left", "right", "forward", "back", "sprint", "cam", "pause", "attack", "kick", "look_left", "look_right", "look_up", "look_down"]:
 		InputMap.add_action(n, 0.18 if n != "attack" else 0.4)
 		for k in keys.get(n, []):
 			var e := InputEventKey.new()
@@ -144,8 +145,10 @@ func vampire(n: String, h: float, at: Vector3, yaw: float, bulk: float, tint: Co
 	v.tough = tough
 	v.hero = hero
 	v.fell.connect(func(w):
-		sound.play("hiss", w.global_position + Vector3.UP, 4.0, 0.8)
-		get_tree().create_timer(0.62, false).timeout.connect(func(): sound.play("fall", w.global_position)))
+		sound.play("hiss", w.global_position + Vector3.UP, 4.0, 0.8)) # (he is ash before he could be heard falling)
+	v.landed.connect(func(w):
+		sound.play("fall", w.global_position)
+		effects.puff(w.global_position + Vector3.UP * 0.1, 1.0))
 	v.ashes.connect(func(w):
 		effects.burn(w)
 		sound.play("burn", w.global_position))
@@ -154,9 +157,16 @@ func vampire(n: String, h: float, at: Vector3, yaw: float, bulk: float, tint: Co
 	return v
 
 
-## The sword landed.
+## The sword landed, or a boot.
 func _struck(who: Vampire, point: Vector3, along: Vector3, swing: Dictionary) -> void:
 	var back := (hero.global_position - who.global_position) * Vector3(1, 0, 1)
+	if swing.has("limb"):
+		effects.puff(point, 0.35)
+		cam.knock(-back.normalized(), swing.kick)
+		sound.play("flesh", point, 4.0, 0.72)
+		sound.play("fall", point, 0.0, 1.3)
+		sound.play("hiss", point, -2.0, 0.85 if who.tough else 1.05)
+		return
 	effects.hit(point, along, back.normalized(), swing.heavy)
 	cam.knock(along, swing.kick)
 	sound.play("flesh", point, 2.0 if swing.heavy else 0.0)
@@ -173,6 +183,8 @@ func _shadows() -> void:
 		var h: float = v.height
 		if v.state == Vampire.DYING:
 			h *= clampf(1.0 - (v._t - 0.2) / 0.6, 0.0, 1.0)
+		elif v.state == Vampire.KNOCKED: # flat on the street he throws hardly any
+			h *= clampf(maxf(1.0 - v._t / 0.45, (v._t - 1.3) / 0.8), 0.12, 1.0)
 		elif v.state == Vampire.RETURNING:
 			h *= clampf(v._t / 1.1, 0.0, 1.0)
 		elif not v.alive():
@@ -194,6 +206,7 @@ func _ui() -> void:
 	touch.pause_pressed.connect(_pause)
 	touch.attack_down.connect(hero.attack_down)
 	touch.attack_up.connect(hero.attack_up)
+	touch.kick_down.connect(hero.kick_down)
 	toast = Label.new()
 	toast.set_anchors_preset(Control.PRESET_CENTER_TOP)
 	toast.grow_horizontal = Control.GROW_DIRECTION_BOTH
@@ -254,7 +267,7 @@ func _play() -> void:
 	touch.reset()
 	_layout()
 	_grab_mouse()
-	_say(mode.TITLE if Settings.phone_mode else mode.TITLE + "\nW A S D to walk,  Shift to sprint,  C for camera distance\nClick to swing the sword,  hold to swing heavy", 4.0)
+	_say(mode.TITLE if Settings.phone_mode else mode.TITLE + "\nW A S D to walk,  Shift to sprint,  C for camera distance\nClick to swing the sword,  hold to swing heavy,  right click or F to kick", 4.0)
 
 
 func _pause() -> void:
@@ -317,6 +330,8 @@ func _unhandled_input(e: InputEvent) -> void:
 		hero.attack_down()
 	elif e.is_action_released("attack"):
 		hero.attack_up()
+	elif e.is_action_pressed("kick") and not e.is_echo():
+		hero.kick_down()
 	elif not Settings.phone_mode:
 		if e is InputEventMouseButton:
 			if e.button_index == MOUSE_BUTTON_LEFT:
@@ -332,6 +347,10 @@ func _unhandled_input(e: InputEvent) -> void:
 					hero.attack_down()
 				else:
 					hero.attack_up()
+			elif e.button_index == MOUSE_BUTTON_RIGHT and e.pressed:
+				if Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
+					_grab_mouse()
+				hero.kick_down()
 		elif e is InputEventMouseMotion and (Input.mouse_mode == Input.MOUSE_MODE_CAPTURED or e.button_mask != 0):
 			if _quiet <= 0.0:
 				_look((e.relative as Vector2).limit_length(160.0) * MOUSE_LOOK) # (a page that refuses the pointer lock still turns by dragging)
@@ -372,6 +391,7 @@ func _process(delta: float) -> void:
 			for v in vampires:
 				near = near or (v.alive() and v.global_position.distance_to(hero.global_position) < CLOSE_BY)
 			cam.fight = near or hero.attacking()
+			cam.kick = hero.swing.begins_with("ref_kick") and hero.swing_r < 0.75
 			cam.update_view(delta)
 			# the browser's own Esc frees the mouse without a key event: treat it as pause
 			if not Settings.phone_mode:

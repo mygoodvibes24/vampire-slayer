@@ -149,9 +149,10 @@ func show_page(p: String) -> void:
 			for r in [["", "Phone", "PC  /  gamepad"],
 				["Walk", "Push the left stick a little", "W A S D  /  left stick"],
 				["Run", "Push it all the way", "W A S D  /  left stick, full"],
-				["Sprint", "RUN button while moving", "Shift  /  A or L3"],
+				["Sprint", "RUN button while moving", "Shift  /  L3"],
 				["Quick swing", "Tap ATTACK, up to three in a row", "Left click  /  RT or X"],
-				["Heavy swing", "Hold ATTACK", "Hold left click  /  hold RT or X"],
+				["Heavy swing", "Hold ATTACK; a full spin when surrounded", "Hold left click  /  hold RT or X"],
+				["Kick", "KICK button; while sprinting, a flying kick", "Right click or F  /  B or RB"],
 				["Look", "Drag the right half", "Mouse  /  right stick"],
 				["Camera distance", "CAM button", "C  /  Y"],
 				["Pause", "Button, top right", "Esc  /  Start"]]:

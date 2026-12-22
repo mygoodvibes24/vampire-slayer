@@ -1,6 +1,6 @@
 extends Node3D
 ## What a hit throws off, from a few small pools made once: dark blood, the silver's sparks, the
-## embers, ash and hanging smoke a vampire goes up in, and the faint streak the blade leaves in the wet air. All cheap: at most a few
+## embers, ash and hanging smoke a vampire goes up in, the dust of a fall, and the faint streak the blade leaves in the wet air. All cheap: at most a few
 ## draw calls, and only while they last.
 
 const HeroAnim = preload("res://scripts/hero_anim.gd")
@@ -14,6 +14,8 @@ var sparks: Array[CPUParticles3D] = []
 var ash: Array[CPUParticles3D] = []
 var embers: Array[CPUParticles3D] = []
 var smoke: Array[CPUParticles3D] = []
+var dust: Array[CPUParticles3D] = []
+var _next_dust := 0
 var _fires: Array = [] # [pool, who, seconds]
 var streak := MeshInstance3D.new()
 var _im := ImmediateMesh.new()
@@ -61,7 +63,22 @@ func _ready() -> void:
 		s.scale_amount_min = 0.6
 		s.scale_amount_max = 1.5
 		s.scale_amount_curve = _curve([[0, 1], [1, 0]])
-	for i in 2:
+	for i in 3: # a body meets the street, or a boot a body: dust and wet
+		var u := _pool(dust, 14, 0.95)
+		u.mesh = _card(0.34)
+		u.material_override = _mat(Color(0.30, 0.28, 0.26, 0.30), soft, false)
+		u.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
+		u.gravity = Vector3(0, 0.25, 0)
+		u.spread = 180.0
+		u.flatness = 0.75
+		u.direction = Vector3.RIGHT
+		u.damping_min = 1.6
+		u.damping_max = 3.0
+		u.scale_amount_min = 0.6
+		u.scale_amount_max = 1.5
+		u.scale_amount_curve = _curve([[0, 0.35], [0.4, 1.0], [1, 1.4]])
+		u.color_ramp = _smoke_ramp()
+	for i in 3:
 		var a := _pool(ash, 42, 1.9)
 		a.explosiveness = 0.0
 		a.mesh = _card(0.035)
@@ -217,6 +234,18 @@ func hit(point: Vector3, along: Vector3, back: Vector3, heavy: bool) -> void:
 	blood[i].initial_velocity_max = 5.6 if heavy else 4.4
 
 
+## A puff where a boot lands (small) or a body falls (`wide` metres across).
+func puff(at: Vector3, wide: float) -> void:
+	var p := dust[_next_dust]
+	_next_dust = (_next_dust + 1) % dust.size()
+	p.global_position = at
+	p.emission_box_extents = Vector3(wide * 0.5, 0.04, wide * 0.5)
+	p.initial_velocity_min = 0.3 * wide
+	p.initial_velocity_max = 1.8 * wide
+	p.restart()
+	p.emitting = true
+
+
 ## He goes up from the wound outwards: the fire's place grows from there over his whole body.
 func burn(who: Node3D) -> void:
 	var i := _next_fire
@@ -243,6 +272,7 @@ func _feed(f: Array) -> void:
 ## is still up).
 func warm(at: Vector3) -> void:
 	hit(at, Vector3.UP, Vector3.UP, false)
+	puff(at, 0.1)
 	for p in [ash[0], embers[0], smoke[0]]:
 		p.global_position = at
 		p.restart()
@@ -251,7 +281,7 @@ func warm(at: Vector3) -> void:
 
 
 func clear() -> void:
-	for l in [blood, mist, sparks, ash, embers, smoke]:
+	for l in [blood, mist, sparks, ash, embers, smoke, dust]:
 		for p in l:
 			p.restart()
 			p.emitting = false
@@ -268,7 +298,7 @@ func _process(d: float) -> void:
 		return
 	var m: Dictionary = hero.Swings.ALL[hero.swing]
 	var t: float = hero.swing_t
-	if t < m.hit[0] or t > m.hit[1] + TRAIL_TIME:
+	if m.has("limb") or t < m.hit[0] or t > m.hit[1] + TRAIL_TIME:
 		return
 	var rows := []
 	for i in TRAIL + 1:

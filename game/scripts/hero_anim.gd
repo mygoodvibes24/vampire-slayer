@@ -25,7 +25,6 @@ const CLIPS := [
 const BACK := 96 # samples of the planted boot's speed per clip
 const BLADE := [0.07, 0.875] # guard to tip along the grip, metres
 ## how much of the raised sword each bone takes while he still walks: trunk, arms and head, no legs
-const STEP_IN := 0.13 # seconds: a boot that has to change place as a swing starts
 const UPPER := [0.0, 0.45, 0.7, 0.9, 0.8, 0.8, 0.8, 0.8, 1, 1, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0]
 
 var model: Node3D
@@ -39,7 +38,11 @@ var speed := 0.0
 var raise := 0.0 # 0..1 the sword goes up while the button is held
 var moves := {} # swing -> {st, path}
 var upper := PackedFloat32Array(UPPER)
-var _boots := {} # foot -> where it stood when this swing began
+var ready := 0.0 # 0..1: standing sword in hand, he stands his own way
+var watch = null # where he looks (a place in the world), or null
+var stray := Vector3.ZERO # how far his body is off the foot it stands on (Swings "over"), in the world
+var _look := Vector2.ZERO # turn and tilt of the head toward it now
+var _boots := {} # foot -> {lock: the spot it stands on or left, down, off, t} through a move
 var _swing_t := 0.0
 var _pins := {} # foot -> its spot on the street, or none while he walks
 var _step := {} # foot -> [from, seconds into the step]
@@ -48,7 +51,7 @@ var _step := {} # foot -> [from, seconds into the step]
 func setup(m: Node3D) -> void:
 	model = m
 	stretch(m.get_node("AnimationPlayer").get_animation("walk"), LONGER_WALK)
-	setup_clips(m, ["idle", "walk", "run", "sprint", "idle_sword", "walk_sword", "run_sword", "sprint_sword", "quick1", "quick2", "quick3", "heavy"])
+	setup_clips(m, ["idle", "walk", "run", "sprint", "idle_sword", "walk_sword", "run_sword", "sprint_sword", "heavy", "ref_stance"] + Swings.ALL.keys().filter(func(n): return n != "heavy"))
 	idle = clips.idle
 	var h: Vector3 = (idle.a as Animation).position_track_interpolate(idle.pos, 0.0)
 	centre = Vector2(h.x, h.z)
@@ -58,7 +61,8 @@ func setup(m: Node3D) -> void:
 	var grip := sheath.grip
 	for n in Swings.ALL:
 		var on: Array = Swings.ALL[n].hit
-		moves[n] = {"st": steps(clips[n]), "path": blade_path(clips[n], on[0], on[1], grip, BLADE[0], BLADE[1])}
+		moves[n] = {"st": steps(clips[n], "ToeBase"), "path": blade_path(clips[n], on[0], on[1], grip, BLADE[0], BLADE[1], Swings.ALL[n].get("limb", []))}
+		moves[n].aim = _line(moves[n].path, Swings.ALL[n], m.scale.x)
 
 
 ## Call once the model has its real size: how fast each gait's planted boot goes back.
@@ -138,9 +142,13 @@ func update(delta: float, v: float) -> void:
 		ta = _when(i)
 		tb = _when(i + 1)
 	mix(a, ta)
+	ready = move_toward(ready, 1.0 if sheath.armed() else 0.0, delta * 3.0)
+	if a == idle:
+		mix(clips.ref_stance, fposmod(t, clips.ref_stance.len), smoothstep(0.0, 1.0, ready))
 	mix(b, tb, w)
-	if sheath.armed():
+	if sheath.armed() and a != idle:
 		mix(clips[_name(a) + "_sword"], ta)
+	if sheath.armed():
 		mix(clips[_name(b) + "_sword"], tb, w)
 	if raise > 0.0: # coiling for the heavy cut: all of him when he stands, trunk and arms on the move
 		var at := lerpf(Swings.WIND[0], Swings.WIND[1], raise)
@@ -161,16 +169,45 @@ func _name(c: Dictionary) -> String:
 
 
 func _finish(delta: float) -> void:
+	_eyes(delta)
 	sheath.update(delta)
 	show_pose()
 	sheath.place()
 
 
-## A moment of a swing. k, extra, gone: see body_anim.gd plant(); share_f / share_b: how far the front
-## and back foot are through the added step.
-func swing(n: String, time: float, k: float, extra: float, gone: float, share_f: float, share_b: float, delta: float) -> void:
+## Radians to the side he must stand turned for a move's blade to come through the middle of someone at
+## the distance it is meant for: the least that will do. Worked out from the clip, so any body has its own.
+func _line(path: Dictionary, m: Dictionary, scl: float) -> float:
+	if m.ideal <= 0.0:
+		return 0.0
+	var best := 0.0
+	var best_gap := 9.0
+	for i in 31:
+		var b := (i + 1) / 2 * 0.02 * (1.0 if i % 2 else -1.0)
+		var least := 9.0
+		var at_him: Vector3 = Vector3(sin(b), 0, cos(b)) * m.ideal * m.get("dir", 1.0) / scl
+		for j in path.lo.size():
+			var p := Geometry3D.get_closest_points_between_segments(path.lo[j], path.hi[j], at_him + Vector3.UP * 0.4, at_him + Vector3.UP * 1.6 / scl)
+			least = minf(least, p[0].distance_to(p[1]))
+		if least < 0.08:
+			return b
+		if least < best_gap - 0.01:
+			best_gap = least
+			best = b
+	return best
+
+
+## Seconds the foot he stands on needs to come along when a kick is `extra` metres farther than its own step.
+static func hop_time(extra: float) -> float:
+	return 0.12 + 0.07 * absf(extra)
+
+
+## A moment of a move. `k` shortens its own step; `extra` metres (body space) are added to it, of which
+## `gone` are behind him now, along `way` (1 ahead, -1 behind).
+func swing(n: String, time: float, k: float, extra: float, gone: float, way: float, delta: float) -> void:
 	t += delta
 	_pins.clear()
+	ready = 1.0 if sheath.armed() else 0.0
 	var m: Dictionary = Swings.ALL[n]
 	mix(clips[n], time, 1.0, PackedFloat32Array(), true)
 	fade_in(delta)
@@ -178,27 +215,70 @@ func swing(n: String, time: float, k: float, extra: float, gone: float, share_f:
 	var st: Dictionary = moves[n].st
 	var r := at(st.root, time)
 	var x := model.global_transform
+	var inv := x.affine_inverse()
+	var to_come := Vector3(0, 0, (extra - gone) * way) # the added step still ahead: a landing boot goes there
+	var floor_y := skel.get_bone_global_rest(joint("LeftToeBase")).origin.y
+	var places := {}
+	stray = Vector3.ZERO
 	for s in ["Left", "Right"]:
 		var p := at(st[s.to_lower()], time)
-		var is_front: bool = s == m.front
-		var share := share_f if is_front else share_b
-		var lift := 0.0
-		if not (is_front and m.clip_step):
-			lift = sin(PI * share) * minf(extra, 0.5) * 0.16
-		var to := x * Vector3(p.x - r.x, 0, (p.y - r.y) * k + extra * share - gone)
-		# from where the boot stood when the swing began: one stays there till the clip lifts it, the
-		# other takes a quick step to its place
+		var here := Vector3(p.x - r.x, 0, (p.y - r.y) * k) # where the clip has the ball of this foot
+		var pose := bone_at(s + "ToeBase").origin
 		if not _boots.has(s):
-			_boots[s] = x * _shown(s)
-		var there := smoothstep(m.stands[1], m.stands[2], time) if s == m.stands[0] else smoothstep(0.0, STEP_IN, _swing_t)
-		if there < 1.0:
-			var was: Vector3 = _boots[s]
-			var far := Vector2(to.x - was.x, to.z - was.z).length()
-			lift = maxf(lift, sin(PI * there) * clampf(far * 0.3, 0.0, 0.12))
-			to = was.lerp(to, there)
-		to = x.affine_inverse() * to
-		leg_to(s, Vector2(to.x, to.z), 1.0, lift)
+			var now := _ball_shown(s)
+			_boots[s] = {"lock": x * Vector3(now.x, 0, now.z), "down": true, "off": Vector3.ZERO, "t": time, "high": now.y - floor_y}
+		var b: Dictionary = _boots[s]
+		var down := false
+		var land := -1.0 # when it next comes down
+		for q in st[s.to_lower() + "_on"]:
+			if time >= q.x and time <= q.y:
+				down = true
+			elif q.x > time and land < 0.0:
+				land = q.x
+		var push: bool = m.has("over") and absf(extra) > 0.05 and _swing_t < hop_time(extra)
+		var hop: bool = push and m.over == s
+		if push and not hop and b.down and b.high < 0.05: # and the other pushes him off till that one is down
+			down = true
+		if hop: # the foot he stands on has to come along
+			down = false
+		var y := maxf(pose.y, floor_y)
+		if down:
+			if not b.down:
+				b.down = true
+				b.lock = x * (here + to_come)
+			b.high = move_toward(b.high, 0.0, delta * 4.0)
+			y = floor_y + maxf(b.high, 0.0)
+			places[s] = inv * Vector3(b.lock.x, x.origin.y, b.lock.z)
+			if m.get("over", "") == s:
+				stray = b.lock - x * (here + to_come)
+				stray.y = 0.0
+		else:
+			if b.down:
+				b.down = false
+				b.off = inv.basis * (b.lock - x * here)
+				b.t = time - delta
+			var u := clampf((time - b.t) / clampf((land - b.t) * 0.85, 0.05, 0.08 if m.has("over") else 0.3), 0.0, 1.0) if land > 0.0 else clampf((time - b.t) / 0.12, 0.0, 1.0)
+			if hop:
+				u = _swing_t / hop_time(extra)
+			u = smoothstep(0.0, 1.0, u)
+			places[s] = here + (to_come * u if land > 0.0 or hop else Vector3.ZERO) + (b.off as Vector3) * (1.0 - u)
+			if hop:
+				y = floor_y + sin(PI * _swing_t / hop_time(extra)) * (0.03 + 0.06 * absf(extra))
+			b.high = y - floor_y
+		places[s].y = y
+	balls_to(places)
 	_finish(delta)
+
+
+## Where the ball of a foot is in the pose now on screen.
+func _ball_shown(side: String) -> Vector3:
+	var p := skel.get_bone_pose_position(chain(side + "ToeBase")[0])
+	var r := skel.get_bone_pose_rotation(chain(side + "ToeBase")[0])
+	var l := chain(side + "ToeBase")
+	for i in range(1, l.size()):
+		p += r * rest[l[i]]
+		r = r * skel.get_bone_pose_rotation(l[i])
+	return p
 
 
 ## A new swing starts from the pose on screen.
@@ -206,6 +286,33 @@ func begin(secs: float) -> void:
 	ease_from_here(secs)
 	_boots.clear()
 	_swing_t = 0.0
+
+
+## Neck, then head, turn to whoever is next; no further than a neck goes.
+func _eyes(delta: float) -> void:
+	var want := Vector2.ZERO
+	var head := bone_at("Head")
+	if watch != null:
+		var inv := model.global_transform.affine_inverse()
+		var to: Vector3 = inv * (watch as Vector3) - head.origin
+		var face := head.basis * skel.get_bone_global_rest(joint("Head")).basis.inverse() * Vector3.BACK
+		var chest := bone_at("Spine").basis * skel.get_bone_global_rest(joint("Spine")).basis.inverse() * Vector3.BACK
+		var c := atan2(chest.x, chest.z)
+		var off := wrapf(atan2(to.x, to.z) - c, -PI, PI)
+		if absf(off) < 1.9:
+			want.x = wrapf(c + clampf(off, -1.25, 1.25) - atan2(face.x, face.z), -PI, PI)
+			want.y = clampf(atan2(to.y, Vector2(to.x, to.z).length()), -0.35, 0.35) * 0.8
+	_look = _look.lerp(want, 1.0 - exp(-7.0 * delta))
+	if _look.length() < 0.004:
+		return
+	for b in [["neck", 0.4], ["Head", 0.6]]: # (the neck carries the head along: it ends on the whole turn)
+		var i := joint(b[0])
+		var g := bone_at(b[0]).basis.get_rotation_quaternion()
+		var share: float = b[1]
+		var parent := g * q[i].inverse()
+		var f := (g * skel.get_bone_global_rest(i).basis.get_rotation_quaternion().inverse()) * Vector3.BACK
+		var side := Vector3.UP.cross(f * Vector3(1, 0, 1)).normalized()
+		q[i] = (parent.inverse() * Quaternion(Vector3.UP, _look.x * share) * Quaternion(side, -_look.y * share) * g).normalized()
 
 
 ## Standing: the boots stay where they are; when the body has moved on, one at a time steps after it.

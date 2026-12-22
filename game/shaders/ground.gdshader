@@ -8,7 +8,7 @@ uniform sampler2DArray normal_arr : filter_linear_mipmap, repeat_enable;
 uniform sampler2D reflection : source_color, filter_linear, repeat_disable, hint_default_black;
 uniform float reflect_gain = 1.0;
 uniform vec4 hero = vec4(0.0);
-uniform vec4 folk[3];
+uniform vec4 folk[6];
 varying vec3 wp;
 varying float walk;
 
@@ -81,7 +81,7 @@ void fragment() {
 	vec4 who = hero;
 	float best = distance(hero.xz, wp.xz);
 	float foot = 1.0 - 0.75 * exp(-best * best * 9.0);
-	for (int i = 0; i < 3; i++) {
+	for (int i = 0; i < 6; i++) {
 		float d = distance(folk[i].xz, wp.xz);
 		if (d < best) {
 			best = d;

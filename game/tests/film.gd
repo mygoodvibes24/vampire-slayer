@@ -1,8 +1,10 @@
 extends SceneTree
 ## A strip of frames of a fight, for judging movement by eye.
 ##   xvfb-run -a -s "-screen 0 1700x1000x24" godot --path game --rendering-driver opengl3 --fixed-fps 60 -s res://tests/film.gd -- --out=FILE.png --do=chain --cam=game --from=0 --to=1.2 --every=0.05
-## do: chain (three taps), tap (one), heavy, sheathe (one tap, then waits), idle, walk, run, sprint;
-## walkaway (a tap, then walks on while he sheathes); add +empty for nobody in reach, +doorman to hit him.
+## do: chain (three taps), tap (one), heavy, kick, kicks (three), fly (sprints in and kicks), mix (cut, kick,
+## cut, kick), sheathe (one tap, then waits), idle, walk, run, sprint; walkaway (a tap, then walks on while
+## he sheathes). Add +empty for nobody in reach, +doorman to hit him, +behind for one behind him, +crowd for
+## four round him, +sides for one ahead and one on either hand.
 ## cam: game, side, back, front, over.
 
 var a := {"out": "/tmp/film.png", "do": "chain", "cam": "game", "from": "0", "to": "1.2", "every": "0.05", "cols": "6", "w": "400", "h": "225", "zoom": "1", "view": "1"}
@@ -34,6 +36,11 @@ func _run() -> void:
 	var h = m.hero
 	var spot := Vector3(0, 0, 36)
 	var turn := PI
+	for o in m.vampires: # nobody else in the picture
+		if o != v:
+			o.home = Vector3(9, 0, -40 - 3 * m.vampires.find(o))
+			o.reset()
+	var others: Array = m.vampires.filter(func(o): return o != v and not o.tough)
 	if not "empty" in what:
 		if not "post" in what: # out in the open, facing up the street
 			v.home = Vector3(0, m.street.ground_y(0, 34), 34)
@@ -42,7 +49,25 @@ func _run() -> void:
 		var yaw: float = v.home_yaw
 		spot = v.home + Vector3(sin(yaw), 0, cos(yaw)) * 1.7
 		turn = yaw + PI
+	var round_him := []
+	if "behind" in what:
+		v.home = spot + Vector3(0, 0, 1.5).rotated(Vector3.UP, 0.2)
+		v.reset()
+	elif "crowd" in what:
+		round_him = [Vector3(1.45, 0, 0.3), Vector3(-1.4, 0, 0.2), Vector3(0.2, 0, 1.45)]
+		v.home = spot + Vector3(0, 0, -1.5)
+		v.reset()
+	elif "sides" in what:
+		round_him = [Vector3(1.6, 0, 0.1), Vector3(-1.5, 0, -0.6)]
+	for i in round_him.size():
+		others[i].home = spot + round_him[i]
+		others[i].reset()
+	if what[0] == "fly":
+		spot += Vector3(0, 0, 4.6)
 	h.place(spot, turn)
+	if not "worn" in what:
+		h.anim.sheath.mode = h.Sheath.HAND
+		h.anim.ready = 1.0
 	m.cam.view = int(a.view)
 	m.cam.snap_behind(h.heading)
 	var eye := Camera3D.new()
@@ -51,28 +76,40 @@ func _run() -> void:
 	if a.cam != "game":
 		eye.make_current()
 		m.mirror.source = eye
-	var taps := {"chain": [0.0, 0.3, 0.62], "tap": [0.0], "sheathe": [0.0], "walkaway": [0.0], "two": [0.0, 0.3]}
+	var taps := {"chain": [0.0, 0.3, 0.62], "tap": [0.0], "sheathe": [0.0], "walkaway": [0.0], "two": [0.0, 0.3], "mix": [0.0, 0.7]}
+	var boots := {"kick": [0.0], "kicks": [0.0, 0.3, 0.7], "fly": [0.0], "mix": [0.3, 1.1]}
+	if what[0] == "fly": # already at a sprint when the clock starts
+		m.touch.stick = Vector2(0, 1)
+		m.touch.run_on = true
+		for i in 48:
+			await process_frame
 	var shots: Array[Image] = []
 	var next := float(a.from)
-	var t := -0.25
+	var t := -0.25 if what[0] != "fly" else -0.02
 	var last := -1.0
 	while t < float(a.to) + 0.02:
 		for k in taps.get(what[0], []):
 			if last < k and t >= k:
 				h.attack_down()
 				h.attack_up()
+		for k in boots.get(what[0], []):
+			if last < k and t >= k:
+				h.kick_down()
 		if what[0] == "heavy" and last < 0.0 and t >= 0.0:
 			h.attack_down()
 		if what[0] in ["walk", "run", "sprint"] or (what[0] == "walkaway" and t > 0.9):
 			m.touch.stick = Vector2(0, 0.5 if what[0] in ["walk", "walkaway"] else 1.0)
 			m.touch.run_on = what[0] == "sprint"
+		elif what[0] == "fly" and t > 0.05:
+			m.touch.stick = Vector2.ZERO
+			m.touch.run_on = false
 		last = t
 		var take := t >= next
 		RenderingServer.render_loop_enabled = take
-		var p: Vector3 = h.global_position + Vector3.UP * 0.95
+		var p: Vector3 = (h.global_position if a.cam != "still" else spot + Vector3(0, 0, -1.2)) + Vector3.UP * 0.95
 		var b := Basis(Vector3.UP, h.heading if a.cam != "world" else 0.0)
-		var from: Vector3 = {"side": Vector3(-4.4, 0.1, 0), "back": Vector3(0, 0.3, -4.4), "front": Vector3(0, 0.1, 4.4), "over": Vector3(0.3, 4.0, -2.0), "left": Vector3(4.4, 0.1, 0)}.get(a.cam, Vector3(0, 0, 4))
-		if a.cam in ["side", "back", "front", "left", "over"]:
+		var from: Vector3 = {"side": Vector3(-4.4, 0.1, 0), "back": Vector3(0, 0.3, -4.4), "front": Vector3(0, 0.1, 4.4), "over": Vector3(0.3, 4.0, -2.0), "left": Vector3(4.4, 0.1, 0), "still": Vector3(-6.4, 0.2, 0)}.get(a.cam, Vector3(0, 0, 4))
+		if a.cam in ["side", "back", "front", "left", "over", "still"]:
 			b = Basis(Vector3.UP, turn)
 		eye.global_position = p + b * from / float(a.zoom)
 		eye.look_at(p + (Vector3.UP * 0.4 if float(a.zoom) > 1.5 else Vector3.ZERO))

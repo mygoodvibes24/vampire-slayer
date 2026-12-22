@@ -14,6 +14,7 @@ var dt := 1.0 / 60.0
 var a: Vampire # two fledglings and the Doorman
 var b: Vampire
 var d: Vampire
+var more: Array = [] # the group on the road, out of the way unless a check wants them
 var closest := 9.0 # hero to any living vampire, since the last stage()
 var jump := 0.0 # the most the sword's guard moved in one frame, against his chest
 var reach_off := 0.0 # the farthest his hand was from the hilt it should hold
@@ -48,6 +49,9 @@ func stage(at_a: Vector2, at_b := Vector2(0, -30), at_d := Vector2(0, -40)) -> v
 		p[0].reset()
 	for i in 3:
 		await physics_frame
+	for i in 20: # (settled on his feet, whatever he was at before)
+		h._process(dt)
+	h._since = 9.0
 	cuts.clear()
 	_last.clear()
 	closest = 9.0
@@ -62,7 +66,7 @@ func step(secs: float) -> void:
 	for i in n:
 		await physics_frame
 		h._process(dt)
-		for v in [a, b, d]:
+		for v in m.vampires:
 			v._process(dt)
 			if v.alive():
 				closest = minf(closest, Vector2(v.global_position.x - h.global_position.x, v.global_position.z - h.global_position.z).length())
@@ -126,6 +130,10 @@ func _run() -> void:
 	a = m.vampires[0]
 	b = m.vampires[1]
 	d = m.vampires[2]
+	more = m.vampires.slice(3)
+	for i in more.size():
+		more[i].home = Vector3(3 * i, 0, -60)
+		more[i].reset()
 	h.struck.connect(func(who, _p, _al, sw): cuts.append([who, clock, sw.damage]))
 	var len: AABB = h.anim.sheath.sword.mesh.get_aabb()
 	check("the sword, pommel to tip", len.size.z * h.model.scale.x, 0.95, 1.05, "m")
@@ -137,6 +145,11 @@ func _run() -> void:
 		await _misses()
 		await _bodies()
 		await _sheathe()
+		await _kicks()
+		await _behind()
+		await _spin()
+		await _flow()
+		await _walls()
 	print("\n%s" % ("ALL GOOD" if bad == 0 else "%d CHECKS FAILED" % bad))
 	quit(1 if bad > 0 else 0)
 
@@ -157,7 +170,7 @@ func _quick() -> void:
 	check("three taps: cuts", cuts.size(), 3, 3)
 	check("  the third lands at", cuts[-1][1] if cuts.size() > 0 else 9.0, 0.7, 1.35, "s")
 	check("  the fledgling is dead", 1.0 if a.alive() else 0.0, 0, 0)
-	check("  slid with no boot standing firm", skate, 0.0, 0.60, "m")
+	check("  slid with no boot standing firm", skate, 0.0, 0.30, "m")
 	check("  nearest the two came", closest, 0.55, 1.6, "m")
 	await step(0.8)
 	check("  ash within two seconds and a half", a.state, Vampire.GONE, Vampire.GONE)
@@ -173,7 +186,7 @@ func _quick() -> void:
 		await step(1.2)
 		n += 1
 	check("single taps to kill a fledgling", n, 3, 4)
-	await stage(Vector2(0, 1.6), Vector2(0, -1.3))
+	await stage(Vector2(0, 1.5), Vector2(0, -1.55)) # (nearer than the front one, he would stab back at once)
 	tap()
 	await step(0.3)
 	a.health = 1.0 # (the one in front goes down with the first cut)
@@ -222,10 +235,10 @@ func _misses() -> void:
 		tap()
 		await step(1.0)
 		check("a tap at one %.1f m away: cuts" % far, cuts.size(), 1, 1)
-	await stage(Vector2(0, 3.6), Vector2(0, -1.4))
+	await stage(Vector2(0, 3.6), Vector2(0, -3.0))
 	tap()
 	await step(1.0)
-	check("out of reach, or behind him: cuts", cuts.size(), 0, 0)
+	check("out of reach, ahead and behind: cuts", cuts.size(), 0, 0)
 	await stage(Vector2(0, 1.5), Vector2(0.75, 1.5))
 	tap()
 	await step(1.0)
@@ -275,3 +288,160 @@ func _sheathe() -> void:
 		await step(0.8)
 		check("a tap %.1f s into putting it away still cuts, at" % wait, cuts[0][1] if cuts.size() == 1 else 9.0, 0.08, 0.36, "s")
 		check("  hand on hilt within", reach_off, 0.0, 0.03, "m")
+
+
+func _hits(v: Vampire) -> int:
+	return cuts.filter(func(c): return c[0] == v).size()
+
+
+func _kicks() -> void:
+	for far in [0.8, 1.2, 1.8, 2.3]:
+		await stage(Vector2(0.1, far))
+		h.kick_down()
+		await step(0.5)
+		check("a kick at one %.1f m away: hits" % far, cuts.size(), 1, 1)
+		check("  it lands this soon", cuts[0][1] if cuts.size() > 0 else 9.0, 0.1, 0.3, "s")
+		check("  the fledgling is off his feet", a.state, Vampire.KNOCKED, Vampire.KNOCKED)
+		check("  slid with no boot standing firm", skate, 0.0, 0.10, "m")
+	await step(3.0)
+	check("  thrown back", a.global_position.distance_to(a.home), 1.2, 4.5, "m")
+	check("  and on his feet again", a.state, Vampire.STAND, Vampire.STAND)
+	check("  the kick alone does not draw the sword", h.anim.sheath.mode, Sheath.BACK, Sheath.BACK)
+	await stage(Vector2(0, 1.5), Vector2(-1.5, -0.3))
+	h.kick_down()
+	await step(0.25)
+	h.kick_down()
+	await step(0.6)
+	check("a second kick goes to one beside him: hits there", _hits(b), 1, 1)
+	check("  this long after the first", cuts[-1][1] - cuts[0][1], 0.2, 0.6, "s")
+	await stage(Vector2(0, -30), Vector2(0, -40), Vector2(0, 1.6))
+	h.kick_down()
+	await step(0.35)
+	check("the Doorman, kicked, rocks back", maxf(d._lean.length(), d._lean_v.length()), 0.02, 9.0)
+	await step(1.2)
+	check("  but stays where he stands", d.global_position.distance_to(d.home) + (0.0 if d.state == Vampire.STAND else 9.0), 0.0, 0.05, "m")
+	await stage(Vector2(0, 6.2))
+	h.stick = Vector2(0, 1)
+	h.sprint = true
+	await step(0.75)
+	h.kick_down()
+	await step(0.1)
+	check("sprinting, a kick leaves the ground", 1.0 if h.swing == "ref_kick_fly" else 0.0, 1, 1)
+	h.stick = Vector2.ZERO
+	h.sprint = false
+	await step(0.7)
+	check("  and lands on one some way off: hits", _hits(a), 1, 1)
+	check("  nearest the two came", closest, 0.5, 1.6, "m")
+	await stage(Vector2(0, -30))
+	h.kick_down()
+	await step(1.4)
+	check("a kick at nobody ends, standing", h.state + cuts.size(), Hero.MOVE, Hero.MOVE)
+
+
+func _behind() -> void:
+	for at_b in [Vector2(0, -1.0), Vector2(0.4, -1.4), Vector2(-0.4, -1.9)]:
+		await stage(Vector2(0, -30), at_b)
+		tap()
+		await step(0.35)
+		var off := absf(wrapf(h.model.rotation.y - PI, -PI, PI))
+		await step(0.7)
+		check("one %.1f m behind him, a tap: cuts" % at_b.length(), _hits(b), 1, 1)
+		check("  and he does not turn round", rad_to_deg(off), 0.0, 50.0, "deg")
+
+
+func _spin() -> void:
+	await stage(Vector2(0, 1.4), Vector2(-1.4, -0.2))
+	more[0].home = Vector3(1.35, 0, 30.4)
+	more[1].home = Vector3(0.1, 0, 31.4)
+	more[0].reset()
+	more[1].reset()
+	for i in 2:
+		await physics_frame
+	h.attack_down()
+	await step(1.6)
+	h.attack_up()
+	for v in [a, b, more[0], more[1]]:
+		check("ringed by four, a heavy swing: cuts each", _hits(v), 1, 1)
+	check("  slid with no boot standing firm", skate, 0.0, 0.20, "m")
+	for i in 2:
+		more[i].home = Vector3(3 * i, 0, -60)
+		more[i].reset()
+
+
+## Cut and kick in any order, pressed early: each comes out, and he never drops back to standing between.
+func _flow() -> void:
+	for row in ["ak", "ka", "aka", "kak", "aakk", "hk", "kka"]:
+		await stage(Vector2(0, -30), Vector2(0, -40), Vector2(0, 1.5))
+		d.health = 900.0
+		var idle := [0.0]
+		var seen := []
+		for c in row:
+			match c:
+				"a": tap()
+				"k": h.kick_down()
+				"h": h._ask("heavy")
+			var left := 0.42 if c != "h" else 0.6
+			while left > 0.0:
+				await step(dt)
+				left -= dt
+				if not seen.is_empty() and h.state == Hero.MOVE:
+					idle[0] += dt
+				if h.state == Hero.SWING and (seen.is_empty() or seen[-1] != h.swing + str(h._row) + str(h._kicks)):
+					seen.append(h.swing + str(h._row) + str(h._kicks))
+		await step(0.4)
+		check("%s: hits on the Doorman" % row, _hits(d), row.length(), row.length())
+		check("  standing idle in between", idle[0], 0, 0, "s")
+		check("  hand on hilt within", reach_off, 0.0, 0.03, "m")
+	d.health = d.health_max
+
+
+## Kicked at walls, cars and corners from all sides he stays in the street, clear of anything solid.
+func _walls() -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 11
+	var worst := 0
+	var fell := 0
+	var hit := 0
+	var out := 0.0
+	var tried := 0
+	var space: PhysicsDirectSpaceState3D = h.get_world_3d().direct_space_state
+	var body := SphereShape3D.new()
+	body.radius = 0.12
+	while tried < 60:
+		var at := Vector3(rng.randf_range(-9.5, 9.5), 0, rng.randf_range(-70, 60))
+		var q := PhysicsShapeQueryParameters3D.new()
+		var room := SphereShape3D.new()
+		room.radius = 0.5
+		q.shape = room
+		q.collision_mask = 3
+		var ok := true
+		for y in [0.8, 1.4]:
+			q.transform = Transform3D(Basis(), at + Vector3.UP * y)
+			ok = ok and space.intersect_shape(q, 1).is_empty()
+		if not ok:
+			continue
+		tried += 1
+		await stage(Vector2(0, -30))
+		at.y = m.street.ground_y(at.x, at.z)
+		a.home = at
+		a.reset()
+		await physics_frame
+		var way := Vector3.FORWARD.rotated(Vector3.UP, rng.randf() * TAU)
+		a.hurt(6.0, false, at + Vector3.UP, way, at - way, 7.4 if tried % 2 == 0 else 5.4)
+		var was_down := false
+		for i in int(2.6 / dt):
+			await step(dt)
+			if a.state == Vampire.KNOCKED:
+				was_down = true
+				q.shape = body
+				for b2 in ["Head", "Hips", "Spine"]: # nothing solid where he is
+					q.transform = Transform3D(Basis(), a.model.global_transform * a.anim.bone_at(b2).origin + Vector3.UP * 0.1)
+					if not space.intersect_shape(q, 1).is_empty():
+						worst += 1
+						break
+		hit += 1
+		fell += 1 if was_down else 0
+		out = maxf(out, absf(a.global_position.x))
+	check("kicked back all over the street: went down", fell, 25, 60)
+	check("  frames with him inside something solid", worst, 0, 0)
+	check("  farthest from the middle of the road", out, 0.0, 12.6, "m")

@@ -25,3 +25,14 @@ Vampires: grey skin, dark round the eyes, eyes that catch light, longer canines.
 1. **Dominic**, in game and moving, for the owner to approve
 2. The three vampires
 3. Later: Tess, June, Isolde, the Matron
+
+## Putting a new body in
+Everything that belongs to one body is its entry in `game/scripts/characters.gd`; the comments there explain each field.
+
+1. **Scene:** a `Skeleton3D` with a skinned `Mesh`, an `AnimationPlayer` beside it. Metres, facing +Z, feet on the ground.
+2. **Joints needed:** the 22 names in `JOINTS` in `game/scripts/body_anim.gd` (hips, three spine, neck, head; each side shoulder, upper arm, forearm, hand, thigh, shin, foot, ball of the foot). Bones named otherwise go in `bones`. Extra bones (fingers, face, more spine) are fine, but not between upper arm, forearm and hand, or between thigh, shin and foot: use a rig without twist bones there.
+3. **Rest pose:** any. `rest_fix` turns bones that do not lie in the neutral way at rest (upright, facing +Z, soles flat, palms to the thighs).
+4. **Hero only:** `grip` (sword in the right hand) and `mount` (sword on the back).
+5. Run `godot --headless --path game -s "$PWD/tools/bake_moves.gd"`. This writes every `ref_*` move for every body, fitted to its own arms and legs. Hero moves can go on any body with `"rig": "hero"`.
+6. **Not covered:** the older clips (idle, walk, run, sprint, their sword versions and the heavy cut; for vampires idle, stagger and death) are tied to the old skeletons and must be retargeted into the new scene separately.
+7. Run both checks, then look at `tests/film.gd` strips. `bones` and `rest_fix` are written but only tested with the two old skeletons.
