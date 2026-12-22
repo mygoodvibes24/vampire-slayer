@@ -13,6 +13,7 @@ extends Node
 const Lines = preload("res://scripts/lines.gd")
 const StoryHud = preload("res://scripts/story_hud.gd")
 const Street = preload("res://scripts/street.gd")
+const Cinema = preload("res://scripts/cinema.gd")
 
 ## prompt -> [touch, keys and mouse, pad, the phone's button (touch_controls.gd show_me)]
 const HOW := {
@@ -25,6 +26,7 @@ const HOW := {
 	"dash": ["Tap RUN: dash out of the way", "Tap Shift: dash out of the way", "Tap LB: dash out of the way", "run"],
 	"kick": ["KICK: puts one on his back", "Right click or F: kick one on to his back", "B: kick one on to his back", "kick"],
 	"gun": ["GUN: shoot the one hanging back", "G: shoot the one hanging back", "LT: shoot the one hanging back", "gun"],
+	"use": ["USE: the hand button on the right", "E: use, read, open", "D-pad right: use, read, open", "use"],
 	"heal": ["Round button, top left: bandage", "H: bandage", "D-pad up: bandage", "heal"],
 }
 const REMIND := 24.0 # seconds without getting any nearer
@@ -48,6 +50,7 @@ var out: Array = [] # those he has to do with now
 var bandages := 2
 var _did := {}
 var _t := 0.0 # seconds in this beat
+var straight := false # it goes on from the chapter before, without a word of what was
 var _taught := {}
 var _hint := ""
 var _hint_t := 0.0
@@ -61,12 +64,19 @@ var _idle := 0.0
 var _nudges: Array = []
 var _nudged := 0
 var _wrong := 0.0
+var cinema := Cinema.new()
+var spots: Array = [] # what he can put his hand to: {at, far, word, do (Callable), last (it goes once used)}
+var _spot = null # the one in reach
+var _reading := Callable() # after the paper he reads
+var _saw := {} # scenes already shown since he came: a retry does not show them again
 var _far := {} # vampire -> how he gets on (_fetch())
 
 
 ## Once, when the street is built and the vampires are there (practice.gd makes them).
 func setup(m: Node) -> void:
 	main = m
+	cinema.main = m
+	cinema.lines = lines
 	pack = m.modes.practice.pack
 	add_child(lines)
 	hud.lines = lines
@@ -101,6 +111,11 @@ func _beat(_delta: float) -> void:
 
 
 func _scene(_delta: float) -> void:
+	pass
+
+
+## Every frame of a scene too.
+func _always(_delta: float) -> void:
 	pass
 
 
@@ -153,6 +168,10 @@ func _ready_at(n: int) -> void:
 	out = []
 	for v in main.vampires:
 		v.leave()
+	cinema.drop()
+	spots.clear()
+	_no_spot()
+	_reading = Callable()
 	_did.clear()
 	_far.clear()
 	_hint = ""
@@ -172,6 +191,9 @@ func changed() -> void:
 func end() -> void:
 	hunting = false
 	scene = false
+	cinema.drop()
+	spots.clear()
+	_no_spot()
 	pack.on = false
 	pack.bites = true
 	lines.hush()
@@ -181,7 +203,105 @@ func end() -> void:
 
 
 func skip() -> void:
-	pass
+	if not hud.note.is_empty():
+		if hud.note_in > 0.9:
+			_put_down()
+	elif cinema.on:
+		cinema.skip()
+
+
+# ---------------------------------------------------------------- scenes and papers
+## Shows a scene (cinema.gd). `after` sets everything the way it has to be then, and play goes on; it may start
+## another one.
+func film(list: Array, after: Callable, cast := {}, facing := {}) -> void:
+	hud.prompt_in = 0.0
+	_hint = ""
+	main.touch.show_me = ""
+	lines.hush()
+	main.hero.stick = Vector2.ZERO
+	main.hero.sprint = false
+	main.hero.attack_clear()
+	_no_spot()
+	scene = true
+	cinema.play(list, func():
+		scene = false
+		hud.dark = 0.0
+		hud.caption_in = 0.0
+		main.hero.stick = Vector2.ZERO
+		after.call()
+		if not scene and main.mode == self and main.state == main.PLAY:
+			main.cam.snap_behind(main.hero.heading)
+			main.scene_over(), cast, facing)
+
+
+## A paper: he reads it, everything else waits.
+func read(rows: Array, after := Callable()) -> void:
+	hud.note = rows
+	hud.note_in = 0.0
+	_reading = after
+	scene = true
+	_no_spot()
+	main.hero.stick = Vector2.ZERO
+	main.sound.play("paper")
+
+
+func _put_down() -> void:
+	hud.note = []
+	hud.note_in = 0.0
+	scene = false
+	main.sound.play("paper", null, -4.0, 0.9)
+	var f := _reading
+	_reading = Callable()
+	if f.is_valid():
+		f.call()
+	if not scene:
+		main.scene_over()
+
+
+# ---------------------------------------------------------------- what he can use
+func spot(at_: Vector3, word: String, do: Callable, far := 1.5, last := true) -> Dictionary:
+	var s := {"at": at_, "far": far, "word": word, "do": do, "last": last}
+	spots.append(s)
+	return s
+
+
+func _no_spot() -> void:
+	_spot = null
+	hud.use = ""
+	main.touch.use = ""
+
+
+func _near_spot() -> void:
+	var h: Node3D = main.hero
+	var best = null
+	if not fighting() and h.state == h.MOVE and not h.leap.air:
+		var least := INF
+		for s in spots:
+			var to: Vector3 = (s.at - h.global_position) * Vector3(1, 0, 1)
+			var d := to.length()
+			var off := absf(wrapf(atan2(to.x, to.z) - h.heading, -PI, PI))
+			if d < s.far and (off < 1.5 or d < 0.7) and d < least:
+				least = d
+				best = s
+	if best != _spot:
+		_spot = best
+		hud.use = best.word if best != null else ""
+		main.touch.use = hud.use
+		if best != null:
+			teach("use", 8.0)
+	hud.use_at = best.at if best != null else Vector3.ZERO
+
+
+## USE was pressed.
+func use() -> void:
+	if _spot == null or scene:
+		return
+	var s: Dictionary = _spot
+	if s.last:
+		spots.erase(s)
+	_knows("use")
+	_no_spot()
+	s.do.call()
 
 
 func tick(delta: float) -> void:
@@ -195,11 +315,18 @@ func tick(delta: float) -> void:
 	_t += delta
 	lines.tick(delta)
 	hud.scene = scene
+	_always(delta)
 	if scene:
-		_scene(delta)
+		if not hud.note.is_empty():
+			pass
+		elif cinema.on:
+			cinema.tick(delta)
+		else:
+			_scene(delta)
 		return
 	pack.tick(delta)
 	_beat(delta)
+	_near_spot()
 	_prompts(delta)
 	_remind(delta)
 	_fetch(delta)
@@ -221,8 +348,35 @@ func reach(n: int) -> void:
 	_did.clear()
 	_t = 0.0
 	bandages = main.hero.bandages
-	Settings.saves[NAME] = {"at": n}
+	Settings.saves[NAME] = _kept()
 	Settings.save()
+
+
+func _kept() -> Dictionary:
+	return {"at": at}
+
+
+## Something to hold: boxes of [size, middle, colour], in the people's light.
+func thing(parts: Array, rough := 0.6) -> Node3D:
+	var hold := Node3D.new()
+	for p in parts:
+		var m := MeshInstance3D.new()
+		var b := BoxMesh.new()
+		b.size = p[0]
+		m.mesh = b
+		m.position = p[1]
+		m.layers = 2
+		m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		var s := ShaderMaterial.new()
+		s.shader = load("res://shaders/character.gdshader")
+		s.set_shader_parameter("spill_map", main.street.spill_tex)
+		for q in [["albedo_tex", p[2]], ["orm_tex", Color(1.0, rough, 0.0)], ["normal_tex", Color(0.5, 0.5, 1.0)]]:
+			s.set_shader_parameter(q[0], main.hero.pistol._spots([q[1]]))
+		for q in [["metal", -1.0], ["gloss", 0.3], ["rim", 0.5]]:
+			s.set_shader_parameter(q[0], q[1])
+		m.material_override = s
+		hold.add_child(m)
+	return hold
 
 
 ## What there is to do, and where; `nudges`: what is said to him when he does not get on with it.
@@ -350,7 +504,10 @@ func near_him(least: float, most: float) -> Vector3:
 	for i in 48:
 		var a := randf() * TAU
 		var p: Vector3 = h + Vector3(sin(a), 0, cos(a)) * randf_range(least, most)
-		if absf(p.x) > 12.4 and absf(p.z - Street.CROSS_Z) > 12.4 or absf(p.x) > 25.5 or p.z < Street.PLAY_MIN + 1.5 or p.z > Street.PLAY_MAX - 1.5 or pack.way.solid(p):
+		if h.z > 200.0:
+			if pack.way.solid(p) or main.club.room_of(p) != main.club.room_of(h):
+				continue
+		elif absf(p.x) > 12.4 and absf(p.z - Street.CROSS_Z) > 12.4 or absf(p.x) > 25.5 or p.z < Street.PLAY_MIN + 1.5 or p.z > Street.PLAY_MAX - 1.5 or pack.way.solid(p):
 			continue
 		var score := randf() - (2.0 if main.modes.practice._in_sight(p) else 0.0)
 		if score > top:

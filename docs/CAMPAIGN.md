@@ -3,15 +3,15 @@
 `STORY.md` says what happened. This says what the player does, in order. The owner asked (Dec 21) for the storyline to become the actual game: from here on, new features arrive as part of a mission, not in an empty test street. Practice mode (the open street) stays on the menu.
 
 ## Prologue. The Long Night (twelve years ago) - built first, on the street we already have
-Merrow Street, second night of the blackout. Dominic is 22, on his first real job, with his sister Tess on the radio. He has no powers yet. About 10 minutes.
+Merrow Street, second night of the blackout. Dominic is 22, on his first real job, with his sister Tess on the radio. He has no powers yet. About 15 minutes.
 
 | # | Beat | The player does | Teaches |
 |---|---|---|---|
 | 1 | **"Stay on the lights."** Tess sends him up Merrow Street to The Lantern, where the vampires are coming from | Walks the street; objective and radio lines on screen | Moving, looking, camera |
 | 2 | **The number 14 bus.** The driver is dead and still calling stops to empty seats. He stops when he notices Dominic | First fight, one fledgling | Drawing the sword, quick swing |
 | 3 | **The laundry.** A pounding at Dove Laundry's door: three of them want in, and a child inside will not say yes | Fights three; one stays back and picks up something to swing | Heavy swing, dodge, being surrounded |
-| 4 | **June, aged 7.** She lets him in. There are two marks on her wrist. He binds it and tells Tess over the radio, "She's clean." | Searches the shop for bandages; a choice of words, not of outcome | Searching, healing |
-| 5 | **The Lantern.** The Doorman still checks the list, and Dominic is not on it | First boss | Parry, stagger, stake to the heart |
+| 4 | **June, aged 7.** She opens the laundry door a crack. There are two marks on her wrist, and he tells Tess, "She's clean." Her mum Ruth does the coats at The Lantern and has not come home | A scene; he gets Ruth's staff badge and goes to fetch her | - |
+| 5 | **The Lantern.** The Doorman checks the list, and Dominic is not on it. Inside: the hall, the dance floor where every head turns, Vesper who runs the place, the staff rooms, the cellar where they keep people | First boss; a big fight on the floor; searching, notes, a locked door; Ruth; Vesper | Rooms, USE, groups, a boss (parry and stake come later) |
 | 6 | **The queen.** The street lights die one by one toward him. Isolde. She is fast, courteous, and he cannot win | A fight he is meant to lose; the bite; Tess and the stake; ash; the cathedral coming down | - |
 | 7 | **Sunrise.** He wakes in the street. The sun is on his hands, and a heartbeat that is not his is in his ears | Title | - |
 

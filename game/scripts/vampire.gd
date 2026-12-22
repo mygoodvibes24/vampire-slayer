@@ -125,6 +125,17 @@ var told := Callable() # a mission moves him, (vampire, seconds) every frame he 
 var stance := "" # the clip he stands in, in place of his own stance
 var armed: Node3D # what he has picked up to swing
 var up := false # he is on a car, or on his way down from it
+## A scene (cinema.gd) has him act: how far his mouth is open (below 0: his own business), what he looks at, a hand
+## held somewhere {side, to (his own space), w, elbow}, how his eyes burn (0: those of a living person), and the
+## second of his stance he is held at.
+var say := -1.0
+var looks_to = null
+var hand := {}
+var glow := -1.0
+var pose_at := -1.0
+var apart := false # out of reach, only to be looked at: nobody aims at him
+var _hand_w := 0.0
+var _hand_was := {}
 var _vy := 0.0
 var _squeeze := 0.0 # seconds he still works himself out from against something
 var _ends := {} # clip -> its end, for those in OWN
@@ -266,15 +277,17 @@ func eyes_at() -> Array:
 
 ## How bright they burn: a glow while he watches, a flare when he shows his teeth, out with him.
 func eyes_burn() -> float:
+	if glow == 0.0:
+		return 0.0
 	if state == GONE or state == RETURNING or _head != null:
 		return 0.0
 	if state == DYING or state == BURNING:
 		return maxf(1.0 - _dead_t * 1.6, 0.0)
-	return 0.85 + 1.0 * _gape
+	return (0.85 if glow < 0.0 else glow) + 1.0 * (_gape if say < 0.0 else 0.0)
 
 
 func alive() -> bool:
-	return state == STAND or state == STAGGER or state == KNOCKED or state == KNEEL or state == HELD or state >= WAKE
+	return not apart and (state == STAND or state == STAGGER or state == KNOCKED or state == KNEEL or state == HELD or state >= WAKE)
 
 
 ## On his feet: worth turning to.
@@ -933,6 +946,11 @@ func _eyes(delta: float) -> void:
 	var much := 1.0
 	if knows and not mind.awake: # only half sure of it
 		much = mind.sure * 0.7
+	if looks_to != null and state == STAND:
+		var there: Vector3 = (looks_to as Vector3) - global_position - Vector3.UP * height * 0.92
+		want.x = clampf(wrapf(atan2(there.x, there.z) - model.rotation.y, -PI, PI), -1.1, 1.1)
+		want.y = clampf(atan2(there.y, Vector2(there.x, there.z).length()), -0.5, 0.4)
+		much = 0.0
 	if hero != null and (state == STAND or state == STAGGER or state >= WAKE and state != BITE and _t > 0.1 or (state == KNEEL and _t > 1.2)) and hero.global_position.distance_to(global_position) < (30.0 if knows else WATCH) and much > 0.0:
 		var to := hero.global_position + Vector3.UP * 1.65 - global_position - Vector3.UP * height * 0.92
 		want.x = clampf(wrapf(atan2(to.x, to.z) - model.rotation.y, -PI, PI), -1.1, 1.1)
@@ -1228,6 +1246,13 @@ func _return() -> void:
 	held = 0.0
 	told = Callable()
 	stance = ""
+	say = -1.0
+	looks_to = null
+	hand = {}
+	_hand_w = 0.0
+	glow = -1.0
+	pose_at = -1.0
+	apart = false
 	drop()
 	_no_head()
 	_set_up(false)
@@ -1305,9 +1330,17 @@ func _pose(delta: float) -> void:
 			var parent := g * anim.q[i].inverse()
 			anim.q[i] = (parent.inverse() * Quaternion(axis, turn.length() * b[1]) * g).normalized()
 	_eyes(delta)
+	if not hand.is_empty():
+		_hand_was = hand
+	_hand_w = move_toward(_hand_w, 1.0 if not hand.is_empty() else 0.0, delta * 2.6)
+	if _hand_w > 0.0:
+		anim.arm_to(_hand_was.side, _hand_was.to, smoothstep(0.0, 1.0, _hand_w) * _hand_was.get("w", 1.0), _hand_was.get("elbow", Vector3(0.3, -0.8, -0.3)))
 	if jaw >= 0:
 		var wide := 1.0 if state in [STAGGER, KNEEL, HELD, DYING, BURNING, BITE, CLIMB] or (state == WAKE and _clip_t() > OWN[kin].wake[1] * 0.50) or (state == ATTACK and _clip_t() < _blow.hit[1] + 0.2) or (state == KNOCKED and _t < 0.9) or since_hit < 0.45 else 0.0
-		_gape = move_toward(_gape, wide, delta * (9.0 if wide > _gape else 2.5))
+		if say >= 0.0:
+			_gape = move_toward(_gape, say, delta * 14.0)
+		else:
+			_gape = move_toward(_gape, wide, delta * (9.0 if wide > _gape else 2.5))
 		anim.q[jaw] = anim.rest_q[jaw] * Quaternion(anim.skel.get_bone_global_rest(jaw).basis.inverse() * Vector3.RIGHT, _gape * 0.23)
 		for f in _snarl:
 			anim.skel.set_bone_pose_position(f[0], f[1] + f[2] * _gape)
@@ -1346,6 +1379,8 @@ func _legs(delta: float) -> void:
 
 ## Where he is in his stance. A twitchy one goes through it in snatches: still, then all at once.
 func _idle_at() -> float:
+	if pose_at >= 0.0:
+		return pose_at
 	var beat: float = Characters.ALL[who].get("twitch", 0.0)
 	if beat <= 0.0 or stance != "":
 		return _idle_t

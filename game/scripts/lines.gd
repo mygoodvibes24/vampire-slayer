@@ -12,8 +12,10 @@ const LEAST := 1.9
 const GAP := 0.28 # between two lines
 const RADIO := ["TESS"] # heard through the static
 const KEYED := ["DOMINIC"] # his own thumb on the button
+const GROWLS := {"DOORMAN": 0.75, "VESPER": 1.35} # there are no voices yet: a breath of one as they begin
 
 var sound: Node
+var radio := true # Dominic talks on the radio; false: to somebody before him
 var who := "" # being said now, or ""
 var text := ""
 var left := 0.0
@@ -36,6 +38,21 @@ static func time_for(s: String) -> float:
 func say(rows: Array, late := 99.0, then := Callable()) -> void:
 	for i in rows.size():
 		_next.append({"who": rows[i][0], "text": rows[i][1], "wait": rows[i][2] if rows[i].size() > 2 else 0.0, "late": late if i == 0 else 99.0, "with": rows.size() - 1 - i, "waited": 0.0, "then": then if i == rows.size() - 1 else Callable()})
+
+
+## How far the mouth of whoever speaks is open now, 0 to 1: it goes by the letters.
+func mouth() -> float:
+	if who == "":
+		return 0.0
+	var i := int(age / 0.066)
+	if i >= text.length():
+		return 0.0
+	var c := text[i].to_lower()
+	if c in "ao":
+		return 1.0
+	if c in "eiuy":
+		return 0.62
+	return 0.0 if c in " .,?!'—mbp" else 0.28
 
 
 func cut(rows: Array, then := Callable()) -> void:
@@ -107,6 +124,8 @@ func _begin(l: Dictionary) -> void:
 	if sound != null:
 		if who in RADIO:
 			sound.play("radio")
-		elif who in KEYED:
+		elif who in GROWLS:
+			sound.play("growl", null, -13.0, GROWLS[who])
+		elif who in KEYED and radio:
 			sound.play("key")
 	began.emit(who, text)

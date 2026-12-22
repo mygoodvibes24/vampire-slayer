@@ -410,6 +410,11 @@ func _choke(delta: float) -> void:
 	arm_to("Left", hand, smoothstep(0.0, 1.0, _on_throat), Vector3(0.8, -0.5, 0.0))
 
 
+var say := 0.0 # how far his mouth is open: he speaks in a scene (cinema.gd)
+var _said := 0.0
+var _jaw := -1
+
+
 ## He breathes, faster after a run or a fight, and blinks.
 func _live(delta: float) -> void:
 	_breath += delta * TAU / (3.8 if sheath.on_back() and speed < 2.0 else 2.6)
@@ -418,6 +423,11 @@ func _live(delta: float) -> void:
 		var i := joint(j[0])
 		var g := bone_at(j[0]).basis.get_rotation_quaternion()
 		q[i] = (q[i] * g.inverse() * Quaternion(model_side(), j[1] * s) * g).normalized()
+	_said = move_toward(_said, say, delta * 14.0)
+	if _jaw < 0:
+		_jaw = skel.find_bone("Jaw")
+	if _jaw >= 0:
+		q[_jaw] = skel.get_bone_rest(_jaw).basis.get_rotation_quaternion() * Quaternion(skel.get_bone_global_rest(_jaw).basis.inverse() * Vector3.RIGHT, _said * 0.17)
 	if _lids >= 0:
 		_blink -= delta
 		if _blink < -0.16:

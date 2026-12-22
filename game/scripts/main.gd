@@ -5,6 +5,8 @@ extends Node3D
 
 const WS = preload("res://scripts/world_scale.gd")
 const Street = preload("res://scripts/street.gd")
+const Club = preload("res://scripts/club.gd")
+const Crowd = preload("res://scripts/crowd.gd")
 const Eyes = preload("res://scripts/eyes.gd")
 const Hero = preload("res://scripts/hero.gd")
 const FollowCamera = preload("res://scripts/follow_camera.gd")
@@ -20,7 +22,8 @@ const GunHud = preload("res://scripts/gun_hud.gd")
 
 enum { TITLE, PLAY, PAUSE, OVER }
 
-const MODES := {"practice": preload("res://scripts/practice.gd"), "long_night": preload("res://scripts/long_night.gd")}
+const MODES := {"practice": preload("res://scripts/practice.gd"), "long_night": preload("res://scripts/long_night.gd"), "lantern": preload("res://scripts/lantern.gd")}
+const STORY := ["long_night", "lantern"] # its chapters, in order
 const MOUSE_LOOK := 0.0023
 const TOUCH_LOOK := 0.0042
 const PAD_LOOK := 2.4
@@ -31,6 +34,10 @@ var state := TITLE
 var modes := {} # name -> the one of each (MODES); practice first: it makes the vampires they all share
 var mode: Node # the one being played
 var street: Street
+var club: Club # inside The Lantern; built the first time he goes there
+var crowd: Crowd
+var inside := false
+var _street_way: RefCounted
 var hero: Hero
 var cam: FollowCamera
 var mirror: Reflection
@@ -148,11 +155,11 @@ func _ready() -> void:
 
 
 func _actions() -> void:
-	var keys := {"heal": [KEY_H], "left": [KEY_A, KEY_LEFT], "right": [KEY_D, KEY_RIGHT], "forward": [KEY_W, KEY_UP], "back": [KEY_S, KEY_DOWN], "sprint": [KEY_SHIFT], "cam": [KEY_C], "pause": [KEY_ESCAPE, KEY_P], "attack": [], "kick": [KEY_F], "gun": [KEY_G], "reload": [KEY_R], "jump": [KEY_SPACE]}
+	var keys := {"heal": [KEY_H], "left": [KEY_A, KEY_LEFT], "right": [KEY_D, KEY_RIGHT], "forward": [KEY_W, KEY_UP], "back": [KEY_S, KEY_DOWN], "use": [KEY_E], "sprint": [KEY_SHIFT], "cam": [KEY_C], "pause": [KEY_ESCAPE, KEY_P], "attack": [], "kick": [KEY_F], "gun": [KEY_G], "reload": [KEY_R], "jump": [KEY_SPACE]}
 	var axes := {"left": [JOY_AXIS_LEFT_X, -1.0], "right": [JOY_AXIS_LEFT_X, 1.0], "forward": [JOY_AXIS_LEFT_Y, -1.0], "back": [JOY_AXIS_LEFT_Y, 1.0],
 		"attack": [JOY_AXIS_TRIGGER_RIGHT, 1.0], "gun": [JOY_AXIS_TRIGGER_LEFT, 1.0], "look_left": [JOY_AXIS_RIGHT_X, -1.0], "look_right": [JOY_AXIS_RIGHT_X, 1.0], "look_up": [JOY_AXIS_RIGHT_Y, -1.0], "look_down": [JOY_AXIS_RIGHT_Y, 1.0]}
-	var pads := {"sprint": [JOY_BUTTON_LEFT_SHOULDER, JOY_BUTTON_LEFT_STICK], "jump": [JOY_BUTTON_A], "kick": [JOY_BUTTON_B, JOY_BUTTON_RIGHT_SHOULDER], "cam": [JOY_BUTTON_Y], "pause": [JOY_BUTTON_START], "attack": [JOY_BUTTON_X], "reload": [JOY_BUTTON_DPAD_DOWN], "heal": [JOY_BUTTON_DPAD_UP]}
-	for n in ["left", "right", "forward", "back", "sprint", "cam", "pause", "attack", "kick", "gun", "reload", "heal", "jump", "look_left", "look_right", "look_up", "look_down"]:
+	var pads := {"sprint": [JOY_BUTTON_LEFT_SHOULDER, JOY_BUTTON_LEFT_STICK], "jump": [JOY_BUTTON_A], "kick": [JOY_BUTTON_B, JOY_BUTTON_RIGHT_SHOULDER], "cam": [JOY_BUTTON_Y], "pause": [JOY_BUTTON_START], "attack": [JOY_BUTTON_X], "reload": [JOY_BUTTON_DPAD_DOWN], "heal": [JOY_BUTTON_DPAD_UP], "use": [JOY_BUTTON_DPAD_RIGHT]}
+	for n in ["left", "right", "forward", "back", "sprint", "cam", "pause", "attack", "kick", "gun", "reload", "heal", "use", "jump", "look_left", "look_right", "look_up", "look_down"]:
 		InputMap.add_action(n, 0.18 if not n in ["attack", "gun"] else 0.4)
 		for k in keys.get(n, []):
 			var e := InputEventKey.new()
@@ -183,6 +190,37 @@ func _environment() -> void:
 	var w := WorldEnvironment.new()
 	w.environment = env
 	add_child(w)
+
+
+# ---------------------------------------------------------------- The Lantern, inside
+## The rooms and the guests, made once. It takes a moment: a mission calls it while the picture is dark.
+func build_club() -> void:
+	if club != null:
+		return
+	club = Club.new()
+	add_child(club)
+	club.build(street.spill_tex)
+	crowd = Crowd.new()
+	club.add_child(crowd)
+	crowd.build()
+
+
+## From the street into the club, or back: only one of the two is there.
+func go_inside(yes: bool) -> void:
+	if yes:
+		build_club()
+	if inside == yes:
+		return
+	inside = yes
+	var pack: Node = modes.practice.pack
+	if _street_way == null:
+		_street_way = pack.way
+	pack.way = club.way if yes else _street_way
+	club.visible = yes
+	club.set_solid(yes)
+	street.visible = not yes
+	mirror.render_target_update_mode = SubViewport.UPDATE_DISABLED if yes else SubViewport.UPDATE_ALWAYS
+	sound.indoors(yes)
 
 
 # ---------------------------------------------------------------- vampires
@@ -273,6 +311,9 @@ func _shot(from: Vector3, to: Vector3, who: Node, zone: String, normal: Vector3)
 		sound.play("ricochet", to, 0.0, randf_range(0.85, 1.15))
 
 
+var _dark_under: Array = []
+
+
 ## The shadows people throw on the wet ground: none for one who is ash.
 func _shadows() -> void:
 	var l := []
@@ -289,6 +330,7 @@ func _shadows() -> void:
 			h = 0.0
 		l.append(Vector4(p.x, p.y, p.z, h))
 	street.mats.ground.set_shader_parameter("folk", l)
+	_dark_under = l
 
 
 # ---------------------------------------------------------------- screens
@@ -320,6 +362,7 @@ func _ui() -> void:
 	hud.add_child(hero_hud)
 	hud.move_child(hero_hud, 0)
 	touch.heal_down.connect(hero.heal_down)
+	touch.use_down.connect(_use)
 	touch.tapped.connect(func(): hero._tapped())
 	toast = Label.new()
 	toast.set_anchors_preset(Control.PRESET_CENTER_TOP)
@@ -339,7 +382,8 @@ func _ui() -> void:
 	menu = Menu.new()
 	hud.add_child(menu)
 	menu.play.connect(func(): _start("practice"))
-	menu.story.connect(func(anew): _start("long_night", anew))
+	menu.story.connect(_story)
+	menu.chapter.connect(func(n): _start(STORY[n], true))
 	menu.resume.connect(_resume)
 	menu.to_title.connect(_title, CONNECT_DEFERRED) # (the button that says so is on the page it takes away)
 	menu.again.connect(_retry)
@@ -372,6 +416,7 @@ func _layout() -> void:
 	touch.bandages = hero.bandages if mode.hunting else -1
 	fps.position = Vector2(20 + touch.margins.x, 130 + touch.margins.y)
 	touch.visible = state == PLAY and Settings.phone_mode and not _scene()
+	gun_hud.hidden_ = _scene()
 	touch.queue_redraw()
 
 
@@ -393,9 +438,32 @@ func _device() -> String:
 	return "pad" if hero_hud.pad else ("touch" if Settings.phone_mode else "keys")
 
 
+func _use() -> void:
+	if state == PLAY and mode != modes.practice:
+		mode.use()
+
+
+## The story from where he left it, or from its beginning.
+func _story(anew: bool) -> void:
+	var n := "" if anew else Settings.chapter()
+	if n == "":
+		_start(STORY[0], true)
+	else:
+		_start(n)
+
+
+## One chapter is over: straight on into the next.
+func next_chapter(n: String) -> void:
+	mode.end()
+	mode = modes[n]
+	mode.straight = true
+	_play(true)
+
+
 ## From the menu: a mode by its name. `anew`: a mission from its beginning, not from the last checkpoint.
 func _start(n: String, anew := false) -> void:
 	mode.end()
+	go_inside(false)
 	mode = modes[n]
 	_play(anew)
 
@@ -405,6 +473,7 @@ func _title() -> void:
 	get_tree().paused = false
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	mode.end()
+	go_inside(false)
 	mode = modes.practice
 	hero.place(mode.START, mode.START_YAW)
 	hero.stick = Vector2.ZERO
@@ -553,6 +622,8 @@ func _unhandled_input(e: InputEvent) -> void:
 		hero.run_up()
 	elif e.is_action_pressed("heal") and not e.is_echo():
 		hero.heal_down()
+	elif e.is_action_pressed("use") and not e.is_echo():
+		_use()
 	elif e.is_action_pressed("reload") and not e.is_echo():
 		hero.reload_down()
 	elif not Settings.phone_mode:
@@ -753,8 +824,11 @@ func _process(delta: float) -> void:
 			cam.rotation = Vector3(0.13, 0.0 + sway * 0.02, 0)
 			hero.visible = true
 	_shadows()
-	mirror.sync()
 	var p := hero.global_position
+	if inside:
+		_inside(delta)
+		return
+	mirror.sync()
 	# the side street's walls only join the road's mirror when he is near the corner that hides them
 	for n in ["CrossLSolid", "CrossRSolid", "CrossLGlow", "CrossRGlow", "CrossLCards", "CrossRCards"]:
 		street.get_node(n).layers = 1 if absf(p.z + 14.0) < 32.0 else 2
@@ -762,3 +836,15 @@ func _process(delta: float) -> void:
 	var up: float = hero.leap.ground - Street.ground_y(p.x, p.z)
 	RenderingServer.global_shader_parameter_set("on_top", Vector4(p.x, hero.leap.ground, p.z, clampf(1.0 - (p.y - hero.leap.ground) / 1.6, 0.0, 1.0) if up > 0.4 else 0.0))
 	street.mats.ground.set_shader_parameter("hero", Vector4(p.x, p.y if hero.leap.on_top() else Street.ground_y(p.x, p.z), p.z, WS.HERO_H * (clampf(1.0 - _dead_t, 0.12, 1.0) if _dead_t >= 0.0 else 1.0)))
+
+
+## The club's own lamps and doors, and the dark under everybody's feet.
+func _inside(delta: float) -> void:
+	var p := hero.global_position
+	var l := [Vector4(p.x, p.y, p.z, 0.55 if hero.model.visible else 0.0)]
+	for i in vampires.size():
+		var f: Vector4 = _dark_under[i]
+		if f.w > 0.3 and vampires[i].model.visible:
+			l.append(Vector4(f.x, f.y, f.z, 0.55 * minf(f.w / 1.7, 1.3)))
+	club.update(delta if not get_tree().paused else 0.0, p, cam.global_position, l)
+	RenderingServer.global_shader_parameter_set("on_top", Vector4.ZERO)

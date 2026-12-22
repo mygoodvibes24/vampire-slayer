@@ -24,6 +24,8 @@ var _plan_t := 0.0
 var _to = null
 var _walked := 0.0
 var _was := Vector3.ZERO
+var _used := {} # what he has already had in his hands
+var _look_t := 0.0
 
 
 func _init(main: Node) -> void:
@@ -53,8 +55,24 @@ func push(way: Vector3, much: float) -> void:
 func act(dt: float) -> void:
 	clock += dt
 	m.touch.stick = Vector2.ZERO
+	if m.state == m.PLAY and m._scene() and not m.mode.hud.note.is_empty(): # (a paper: he reads it)
+		_look_t += dt
+		if _look_t > 2.0:
+			_look_t = 0.0
+			m.mode.skip()
+		return
 	if m.state != m.PLAY or m._scene() or h.dead():
 		return
+	if m.touch.use != "" and not still and goal == null:
+		var s: Dictionary = m.mode._spot
+		if not _used.has(s.at):
+			_look_t += dt
+			if _look_t > 0.4:
+				_look_t = 0.0
+				if not s.last:
+					_used[s.at] = true
+				m._use()
+			return
 	_next -= dt
 	if _hold > 0.0:
 		_hold -= dt

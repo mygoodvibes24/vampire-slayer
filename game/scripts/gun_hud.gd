@@ -10,6 +10,7 @@ var margins := Vector4.ZERO
 var phone := false
 var on_someone := false # the sight lies on a vampire
 var _in := 0.0
+var hidden_ := false # (in a filmed scene)
 var _sight := 0.0
 
 
@@ -24,7 +25,7 @@ func _process(delta: float) -> void:
 		return
 	_in = move_toward(_in, 1.0 if hero.pistol.out() else 0.0, delta * 6.0)
 	_sight = move_toward(_sight, 1.0 if hero.aiming else 0.0, delta * 8.0)
-	visible = _in > 0.0 or _sight > 0.0
+	visible = (_in > 0.0 or _sight > 0.0) and not hidden_
 	if visible:
 		queue_redraw()
 

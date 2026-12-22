@@ -96,6 +96,8 @@ func _wall_box(center: Vector3, size: Vector3, small := false, yaw := 0.0) -> vo
 
 ## Height of the ground under a point: the sidewalks are a curb up.
 static func ground_y(x: float, z: float) -> float:
+	if z > 200.0: # in The Lantern (club.gd): level floors, and a stage
+		return 0.9 if z > 327.2 and z < 330.5 and absf(x) < 5.4 else 0.0
 	var over_main := absf(x) - WS.ROAD_HALF
 	var over_cross := absf(z - CROSS_Z) - WS.ROAD_HALF
 	var into := minf(over_main, over_cross)

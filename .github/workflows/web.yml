@@ -59,6 +59,11 @@ jobs:
           set -o pipefail
           timeout 900 godot --headless --fixed-fps 2000 --path game -s res://tests/story_checks.gd -- --rate=30 2>&1 | tee story.txt
           ! grep "SCRIPT ERROR" story.txt
+      - name: Club checks
+        run: |
+          set -o pipefail
+          timeout 900 godot --headless --fixed-fps 2000 --path game -s res://tests/club_checks.gd 2>&1 | tee club.txt
+          ! grep "SCRIPT ERROR" club.txt
       - name: Build
         run: WEB_VERSION=${GITHUB_SHA::10} tools/build_web.sh
       - uses: actions/upload-pages-artifact@v3

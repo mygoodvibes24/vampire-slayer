@@ -1,13 +1,14 @@
 extends "res://scripts/mission.gd"
 ## The Long Night, beats 1 to 3 (docs/CAMPAIGN.md): Merrow Street in the blackout, twelve years ago. Up the street
 ## with the lamps going out behind him, the dead driver of the number 14, and three at Dove Laundry's door with a
-## child behind it. It ends on that door opening a crack.
+## child behind it. It ends at that door, with a reason to go into the club, and goes straight on in lantern.gd.
 ##
 ## The street is walked from its north end (z -92) towards +z: Canal at -14, the bus's front at 18.5, The Lantern at
 ## 21 on the left, the laundry at 52 on the right.
 ## Checkpoints: 1 past Canal, before the bus; 2 the driver is ash; 3 so are the three at the door.
 
 const Kit = preload("res://scripts/mesh_kit.gd")
+const Vehicles = preload("res://scripts/vehicles.gd")
 
 const FIRST := Vector3(-0.6, 0, -92.0)
 const BY_BUS := Vector3(-3.2, 0, -5.0)
@@ -26,7 +27,6 @@ var knock: Array = [] # the three at the door; the last is the one who holds bac
 var things := Node3D.new() # what lies about on this night only
 var pipe: MeshInstance3D
 var beat := ""
-var _shot := 0.0 # seconds into the scene
 var _dark_to := NIGHTFALL # lamps up to here are out
 var _dying_lamp := 999.0 # the pair that is going now
 var _lamp_t := 0.0
@@ -42,7 +42,9 @@ var _errand_t := 0.0
 var _done_t := 0.0
 var _open := 0.0
 var heard_her := false # he answered the phone
-var _card_t := -1.0
+var feeder: Node3D # in the opening: who is at somebody's throat
+var victim: Node3D # who is lying there in the opening
+var car := Node3D.new()
 
 
 func setup(m: Node) -> void:
@@ -59,6 +61,8 @@ func setup(m: Node) -> void:
 		by[v.kind] = v
 	runner = by.Fledgling2
 	watcher = by.Fledgling5
+	feeder = by.Fledgling4
+	victim = by.Fledgling3
 	knock = [by.Fledgling3, by.Fledgling5, by.Fledgling4]
 	_lay_out()
 
@@ -114,7 +118,31 @@ func _lay_out() -> void:
 		stuff.set_shader_parameter(q[0], q[1])
 	pipe.material_override = stuff
 	things.add_child(pipe)
+	_make_car()
 	things.visible = false
+
+
+func _make_car() -> void:
+	var at_ := Vector3(1.2, 0, -105.6)
+	var st: Node3D = main.street
+	var mesh: Mesh = load("res://assets/vehicles/sedan70.res")
+	var bb := mesh.get_aabb()
+	var want: Vector3 = st.WS.SEDAN
+	var mm := MultiMesh.new() # (the cars' material reads its paint from there)
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.use_colors = true
+	mm.mesh = mesh
+	mm.instance_count = 1
+	mm.set_instance_transform(0, Transform3D(Basis.from_scale(Vector3(want.y / bb.size.x, want.z / bb.size.y, want.x / bb.size.z)), at_))
+	mm.set_instance_color(0, Color(0.02, 0.022, 0.03))
+	var mi := MultiMeshInstance3D.new()
+	mi.multimesh = mm
+	mi.material_override = st.mats.sedan70
+	car.add_child(mi)
+	var k := Kit.new()
+	Vehicles.car_lights(k, st.fac, at_, Vector3(0, 0, 1), want, false, "head")
+	k.commit(car, "Lights", st.mats.city, st.mats.glow, st.mats.cards)
+	things.add_child(car)
 
 
 ## Something to wear, thrown down: a rag of soft folds.
@@ -183,7 +211,6 @@ func _set_out(n: int) -> void:
 	_errand = ""
 	_errand_t = 0.0
 	_done_t = 0.0
-	_card_t = -1.0
 	START_YAW = 0.0
 	_dark_to = [NIGHTFALL, -27.0, -27.0, 1.0][n]
 	pack.on = true
@@ -210,6 +237,7 @@ func end() -> void:
 	super()
 	things.visible = false
 	_pipe_back()
+	main.hero.model.visible = true
 	main.street.open_laundry(0.0)
 	Street.lamps()
 	START = FIRST
@@ -251,69 +279,134 @@ func _lamp_goes(z: float, secs: float) -> void:
 
 
 # ---------------------------------------------------------------- the opening
+## Who he is, what has happened to the city, who else is there, and what he is to do: for somebody who knows nothing.
 func _opening() -> void:
 	beat = "walk"
 	if again:
 		_walk()
 		return
-	scene = true
-	_shot = 0.0
-	hud.dark = 1.0
-	hud.caption = ["Harrow Point", "Twelve years ago. The second night of the blackout"]
-	lines.say([
-		["TESS", "Dom. You there?", 4.6],
-		["DOMINIC", "Where else would I be?"],
-		["TESS", "Merrow Street's on the old line. It's the only one still lit."],
-		["DOMINIC", "So that's where the people went."],
-		["TESS", "That's where everything went. Walk to The Lantern. Stay on the lights."],
-		["DOMINIC", "And you?"],
-		["TESS", "One street over. Shout and I'll hear you."],
-	])
-
-
-func _scene(delta: float) -> void:
-	_shot += delta
-	_lamps(delta)
-	if beat == "end":
-		_door_scene(delta)
-		return
 	var h: Node3D = main.hero
-	var t := _shot
-	h.cam_yaw = PI
-	h.stick = Vector2.ZERO
-	hud.dark = clampf(1.0 - (t - 0.3) / 1.6, 0.0, 1.0)
-	hud.caption_in = clampf(minf((t - 1.4) / 0.8, (6.2 - t) / 0.7), 0.0, 1.0)
-	if t < 6.6: # over the barrier and down: one lit street in a dark city
-		var f := smoothstep(0.0, 6.6, t)
-		shoot(Vector3(5.2, lerpf(8.2, 3.4, f), lerpf(-97.5, -96.4, f)), Vector3(-3.0, lerpf(4.6, 2.2, f), -60.0), 40.0)
-	elif t < 14.6: # him, from the front, the dark behind him
-		var f := (t - 6.6) / 8.0
-		shoot(h.global_position + Vector3(lerpf(2.5, 2.1, f), 1.50, lerpf(3.3, 3.0, f)), h.global_position + Vector3(-0.55, 1.42, 0.2), 32.0)
-	else: # from behind, low, and the street he has to go up
-		var f := clampf((t - 14.6) / 10.0, 0.0, 1.0)
-		shoot(h.global_position + Vector3(lerpf(-1.9, -1.5, f), 0.75, lerpf(-3.6, -3.0, f)), h.global_position + Vector3(0.75, 1.75, 4.0), 40.0)
-	if t > 7.0 and not lines.busy():
-		skip()
+	var me := func() -> Vector3: return h.global_position + Vector3.UP * 1.62
+	pack.on = false
+	lines.radio = true
+	_car(true)
+	h.place(GATE, 0.0)
+	h.pistol.rounds = 7
+	film([
+		{"eye": [Vector3(0, 104, -126), Vector3(3, 36, -113)], "at": [Vector3(0, 0, 30), Vector3(0, 5, 14)], "lens": 50.0, "soft": true, "fade_in": 1.6, "secs": 8.5, "caption": ["Harrow Point", "Twelve years ago. The second night without power"],
+			"lines": [["TESS", "Two nights without power, Dom. And something has come up from under the city.", 1.2]]},
+		{"eye": [Vector3(-4.6, 0.75, -101.6), Vector3(-4.0, 0.95, -101.9)], "at": func(): return Vector3(h.global_position.x * 0.5, 1.22, lerpf(h.global_position.z, -104.6, 0.35)), "lens": 40.0, "tick": _by_car,
+			"lines": [["DOMINIC", "Vampires. You can say it.", 0.3], ["TESS", "Vampires. They're feeding in the streets. The Lamplighters sent six of us to stop it."]]},
+		{"begin": func(): h.place(GATE, 0.0), "eye": [Vector3(0.9, 1.05, -91.6), Vector3(0.75, 1.15, -90.7)], "at": me, "lens": [30.0, 27.0], "tick": _comes_on,
+			"lines": [["TESS", "First real job, little brother. Nervous?"], ["DOMINIC", "I'm twenty-two. I'm never nervous."]]},
+		{"begin": func(): _feeding(), "eye": [FEED + Vector3(1.9, 0.55, 2.4), FEED + Vector3(1.55, 0.62, 2.0)], "at": [FEED + Vector3(0, 0.55, 0), FEED + Vector3(-0.05, 0.75, 0)], "lens": 34.0, "secs": 3.6, "tick": _feeds},
+		{"begin": func(): _checks_gun(), "eye": [Vector3(-0.15, 1.50, -90.4), Vector3(-0.25, 1.52, -90.55)], "at": Vector3(-0.66, 1.30, -92.0), "lens": 43.0, "tick": _behind_you, "look": {"DOMINIC": func(): return h.global_position + Vector3(-0.1, 1.0, 1.0)},
+			"lines": [["TESS", "They all come out of one place. A nightclub. The Lantern."], ["DOMINIC", "The vampires have a nightclub."], ["TESS", "Far end of Merrow Street. Find the way down. Don't dance."]]},
+		{"begin": func(): h.pistol.stow(), "eye": [Vector3(-2.5, 0.75, -95.7), Vector3(-2.1, 0.85, -95.0)], "at": [Vector3(0.1, 1.9, -86.0), Vector3(0.0, 1.8, -86.0)], "lens": 42.0,
+			"lines": [["DOMINIC", "And where are you?"], ["TESS", "Other side of the city. I'm on the radio. You're not alone."]]},
+	], _opened, {"DOMINIC": h})
 
 
-func skip() -> void:
-	if not scene:
-		return
-	if beat == "end":
-		if _card_t > 0.6:
-			_over()
-		elif _card_t < 0.0:
-			lines.hush()
-			_card_t = 0.0
-		return
-	scene = false
-	lines.hush()
-	hud.dark = 0.0
-	hud.caption_in = 0.0
-	main.hero.stick = Vector2.ZERO
-	main.cam.snap_behind(main.hero.heading)
-	main.scene_over()
+const GATE := Vector3(-0.6, 0, -96.4)
+const FEED := Vector3(3.0, 0, -66.0)
+
+
+func _opened() -> void:
+	runner.leave()
+	feeder.leave()
+	victim.leave()
+	pack.on = true
+	main.hero.pistol.reset()
+	main.hero.place(FIRST, 0.0)
 	_walk()
+
+
+## The car he came in, stopped at the barrier with its lights on: it stays there.
+func _car(yes: bool) -> void:
+	car.visible = yes
+
+
+func _by_car(t: float, _delta: float) -> void:
+	var h: Node3D = main.hero
+	if t < 0.1 and once("car door"):
+		main.sound.play("pound", car.position, 2.0, 0.8)
+	h.cam_yaw = PI
+	h.global_position = Vector3(-1.35 , 0, -105.2) + Vector3(0, 0, minf(t * 0.42, 2.1))
+	h.stick = Vector2(0, 0.28) if t < 5.0 else Vector2.ZERO
+
+
+func _comes_on(t: float, _delta: float) -> void:
+	main.hero.cam_yaw = PI
+	main.hero.stick = Vector2(0, 0.42) if t < 3.2 else Vector2.ZERO
+
+
+func _feeding() -> void:
+	main.hero.stick = Vector2.ZERO
+	feeder.home = FEED + Vector3(-0.35, 0, -0.35)
+	feeder.home_yaw = 0.75
+	feeder.returns = false
+	feeder.reset()
+	feeder.told = _held
+	feeder.take_stance("ref_pick_up")
+	feeder.pose_at = 0.5
+	feeder.glow = 0.5
+	victim.home = FEED + Vector3(0.25, 0, 0.30)
+	victim.home_yaw = 2.2
+	victim.returns = false
+	victim.reset()
+	victim.told = _held
+	victim.take_stance("ref_knocked")
+	victim.pose_at = 1.05
+	victim.glow = 0.0
+
+
+func _held(_v: Node3D, _delta: float) -> void:
+	pass
+
+
+func _feeds(t: float, _delta: float) -> void:
+	feeder.pose_at = 0.50 + 0.05 * sin(t * 5.0) - 0.12 * smoothstep(1.7, 2.3, t)
+	if t > 0.3 and once("fed"):
+		main.sound.play("flesh", FEED, 3.0, 0.7)
+	if t > 1.8:
+		feeder.looks_to = main.cam.global_position
+		feeder.glow = 1.6
+		if once("fed2"):
+			main.sound.play("hiss", FEED, 6.0, 0.9)
+
+
+func _checks_gun() -> void:
+	feeder.leave()
+	victim.leave()
+	var h: Node3D = main.hero
+	h.place(Vector3(-0.72, 0, -92.0), 0.0)
+	h.pistol.rounds = 7
+	h.reload_down()
+	runner.home = Vector3(6.5, 0, -97.6)
+	runner.home_yaw = -PI / 2
+	runner.returns = false
+	runner.reset()
+	runner.told = _held
+
+
+## A woman goes by behind him, and he does not see her.
+func _behind_you(t: float, delta: float) -> void:
+	var h: Node3D = main.hero
+	if t < 5.5:
+		h.calm = 0.0 # (he keeps it in his hand)
+	if t > 1.3 and h.pistol.mode == h.pistol.HAND and h.pistol.reload < 0.0 and h.pistol.rounds < 10 and once("mag"):
+		h.pistol.begin_reload()
+	if t > 3.0 and runner.model.visible:
+		runner.walk(Vector3(-1, 0, 0), 1.25, delta)
+		if runner.global_position.x < -7.0:
+			runner.leave()
+	if t > 5.0 and once("swell"):
+		main.sound.play("swell", null, -6.0)
+
+
+func _always(delta: float) -> void:
+	if scene:
+		_lamps(delta)
 
 
 # ---------------------------------------------------------------- 1: stay on the lights
@@ -647,58 +740,47 @@ func _blow(who: Node, how: String) -> void:
 
 
 # ---------------------------------------------------------------- the door
+## June, from behind it: why he has to go into The Lantern, and what opens it from inside.
 func _ending() -> void:
 	beat = "end"
-	scene = true
-	_shot = 0.0
-	_open = 0.0
-	hud.prompt_in = 0.0
-	_hint = ""
-	main.touch.show_me = ""
-	lines.hush()
-	lines.say([
-		["GIRL", "Have they gone?", 2.0],
-		["DOMINIC", "They've gone."],
-		["GIRL", "Are you one of them?"],
-		["DOMINIC", "No."],
-		["GIRL", "They all wanted to come in.", 0.3],
-		["DOMINIC", "I'm not asking.", 0.5],
-	])
-
-
-func _door_scene(delta: float) -> void:
+	pack.on = false
 	var h: Node3D = main.hero
-	h.stick = Vector2.ZERO
 	var d := _door()
 	var n: Vector3 = d.normal
 	var r: Vector3 = d.right
-	hud.dark = maxf(clampf(1.0 - (_shot - 0.2) / 1.2, 0.0, 1.0), 0.0)
 	var base: Vector3 = d.pos + Vector3.UP * Street.ground_y(d.pos.x + n.x, d.pos.z)
-	if _open <= 0.0 and lines.busy():
-		var f := clampf(_shot / 16.0, 0.0, 1.0)
-		shoot(base + n * lerpf(4.3, 3.6, f) - r * lerpf(1.7, 1.45, f) + Vector3.UP * 1.45, base + n * 0.3 + r * 0.25 + Vector3.UP * 1.35, 36.0)
-	else: # the lock, and the light on the step
-		_open += delta
-		if _open - delta <= 0.9 and _open > 0.9:
-			main.sound.play("bolt", d.pos + Vector3.UP, 4.0)
-		var a := smoothstep(2.0, 4.4, _open) * 0.62
-		main.street.open_laundry(a)
-		shoot(base + n * lerpf(2.9, 2.6, clampf(_open / 7.0, 0.0, 1.0)) + r * 0.30 + Vector3.UP * 1.25, base - n * 0.5 - r * 0.12 + Vector3.UP * 1.12, 31.0)
-		h.model.visible = false
-		if _open > 6.8 and _card_t < 0.0:
-			_card_t = 0.0
-	if _card_t >= 0.0:
-		if _card_t == 0.0:
-			main.sound.play("swell")
-		_card_t += delta
-		hud.card = [TITLE, "To be continued"]
-		hud.card_in = clampf(_card_t / 1.2, 0.0, 1.0)
-		if _card_t > 7.0:
-			_over()
+	var crack := base - n * 0.35 - r * 0.12 + Vector3.UP * 1.05 # where she stands
+	h.place(d.pos + n * 1.45, atan2(-n.x, -n.z))
+	lines.radio = false
+	film([
+		{"fade_in": 1.2, "eye": [base + n * 4.3 - r * 1.7 + Vector3.UP * 1.45, base + n * 3.6 - r * 1.45 + Vector3.UP * 1.45], "at": base + n * 0.3 + r * 0.25 + Vector3.UP * 1.35, "lens": 36.0,
+			"lines": [["GIRL", "Have they gone?", 1.6], ["DOMINIC", "They've gone."], ["GIRL", "Are you one of them?"], ["DOMINIC", "No. What's your name?"]]},
+		{"begin": func(): h.model.visible = false, "tick": _opens, "eye": [base + n * 2.9 + r * 0.30 + Vector3.UP * 1.25, base + n * 2.5 + r * 0.30 + Vector3.UP * 1.2], "at": base - n * 0.5 - r * 0.12 + Vector3.UP * 1.05, "lens": 31.0,
+			"lines": [["JUNE", "June. I'm seven.", 3.2], ["JUNE", "My mum does the coats at The Lantern. She went on Tuesday. She didn't come home."]]},
+		{"begin": func(): h.model.visible = true, "eye": [base + n * 0.25 + r * 0.85 + Vector3.UP * 1.42, base + n * 0.35 + r * 0.80 + Vector3.UP * 1.45], "at": func(): return h.global_position + Vector3.UP * 1.66 - r * 0.05, "lens": 30.0,
+			"lines": [["DOMINIC", "What's that on your wrist?"], ["JUNE", "A lady kissed my hand. She was very polite."], ["DOMINIC", "...Two marks.", 0.4]]},
+		{"eye": [base + n * 2.2 - r * 0.9 + Vector3.UP * 1.55, base + n * 2.1 - r * 0.85 + Vector3.UP * 1.55], "at": func(): return h.global_position + Vector3.UP * 1.60 + r * 0.1, "lens": 26.0, "begin": func(): lines.radio = true,
+			"lines": [["TESS", "Dom. The girl. Is she bitten?", 0.5], ["DOMINIC", "...", 0.3], ["DOMINIC", "She's clean."]]},
+		{"begin": func():
+			lines.radio = false
+			h.model.visible = false
+			main.sound.play("paper"), "eye": [base + n * 2.2 + r * 0.30 + Vector3.UP * 1.0, base + n * 1.9 + r * 0.28 + Vector3.UP * 0.95], "at": base - n * 0.4 - r * 0.12 + Vector3.UP * 0.8, "lens": 32.0,
+			"lines": [["JUNE", "This is Mum's badge. It opens the staff door. Her name's Ruth."]]},
+		{"begin": func(): h.model.visible = true, "eye": [base + n * 0.25 + r * 0.75 + Vector3.UP * 1.45, base + n * 0.32 + r * 0.70 + Vector3.UP * 1.47], "at": func(): return h.global_position + Vector3.UP * 1.67 - r * 0.05, "lens": 27.0, "to_black": true,
+			"lines": [["DOMINIC", "Lock it again. Don't say yes to anybody."], ["JUNE", "Will you bring her back?"], ["DOMINIC", "I'll go and get her."]], "tail": 1.0},
+	], _over, {"DOMINIC": h}, {"DOMINIC": crack})
 
 
+func _opens(t: float, _delta: float) -> void:
+	if t > 0.7 and once("bolt"):
+		main.sound.play("bolt", _door().pos + Vector3.UP, 4.0)
+	_open = smoothstep(1.4, 3.4, t) * 0.62
+	main.street.open_laundry(_open)
+
+
+## On to the next chapter, without a stop.
 func _over() -> void:
 	main.hero.model.visible = true
 	Settings.saves[NAME] = {"at": 0, "done": true}
 	Settings.save()
-	main._title.call_deferred()
+	main.next_chapter("lantern")

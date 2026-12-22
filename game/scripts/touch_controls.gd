@@ -21,6 +21,7 @@ signal jump_down
 signal run_down
 signal run_up
 signal heal_down
+signal use_down
 signal tapped # a finger went down anywhere but on a button
 
 const STICK_R := 92.0
@@ -33,6 +34,7 @@ const THUMB := {
 	"jump": [74.0, 322.0, 62.0, "JUMP"],
 	"cam": [334.0, 304.0, 50.0, "CAM"],
 }
+const USE := [468.0, 330.0, 56.0] # only there while something is in reach; clear of all the others
 const SHOWN := ["attack", "kick", "cam", "run", "jump"]
 const RUN_ON := 0.7 # seconds he runs on after RUN is let go, so that the same thumb can get to JUMP or ATTACK
 const SLIDE := {"attack": 34.0, "kick": 34.0, "gun": 9.0} # a finger that went down on one looks once it has moved this far
@@ -43,6 +45,11 @@ var run_on := false # RUN is held, or was a moment ago
 var margins := Vector4.ZERO
 var bandages := -1 # how many he has, or -1: nobody hurts him here and there is no button
 var hurt := false # and one would help
+var use := "": # what he could do with his hands here ("Read"), or nothing
+	set(v):
+		if v != use:
+			use = v
+			queue_redraw()
 var show_me := "": # the button (or "stick", "look") a prompt is about: a ring beats round it
 	set(v):
 		if v != show_me:
@@ -84,6 +91,8 @@ func buttons() -> Dictionary:
 		all["heal"] = [Vector2(margins.x + 78, 74 + margins.y), 50.0, ""]
 	for n in SHOWN:
 		all[n] = [Vector2(r - THUMB[n][0], b - THUMB[n][1]), THUMB[n][2], THUMB[n][3]]
+	if use != "":
+		all["use"] = [Vector2(r - USE[0], b - USE[1]), USE[2], "USE"]
 	return all
 
 
@@ -186,6 +195,8 @@ func _down(id: int, p: Vector2) -> void:
 			"jump":
 				_on[id] = p
 				jump_down.emit()
+			"use":
+				use_down.emit()
 			"heal":
 				heal_down.emit()
 			"cam":
@@ -287,7 +298,7 @@ func _draw() -> void:
 	for n in all: # (the round shapes first, all from one picture, then the words: a few draw calls for the lot)
 		var b: Array = all[n]
 		var on: bool = n in _held.values() or (n == "run" and run_on)
-		_disc(b[0], b[1], Color(0.45, 0.04, 0.04, 0.75) if on else (Color(0.16, 0.02, 0.02, 0.45) if n == "attack" else Color(0, 0, 0, 0.36)))
+		_disc(b[0], b[1], Color(0.45, 0.04, 0.04, 0.75) if on else (Color(0.16, 0.02, 0.02, 0.45) if n == "attack" else Color(0.30, 0.20, 0.06, 0.62) if n == "use" else Color(0, 0, 0, 0.36)))
 		_ring(b[0], b[1], Color(white, 0.75 if on else 0.45))
 	if show_me != "":
 		var beat := 0.5 + 0.5 * sin(Time.get_ticks_msec() * 0.007)

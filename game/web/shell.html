@@ -170,7 +170,7 @@ $('stuck').addEventListener('click', () => {
 	};
 	addEventListener('resize', lay);
 	lay();
-	f.src = location.href.split('#')[0];
+	f.src = location.href.split('#')[0] + '#side';
 	document.body.appendChild(f);
 	$('load').style.display = 'none';
 	$('canvas').style.display = 'none';
@@ -179,7 +179,7 @@ $('stuck').addEventListener('click', () => {
 // Full screen and a landscape lock, where the browser allows them, on the first touch.
 if (coarse) {
 	addEventListener('touchend', () => {
-		if (sideways || upright()) return;
+		if (sideways || upright() || location.hash === '#side') return; // (laid on its side, full screen would stand it up again)
 		const el = document.documentElement;
 		const lock = () => { try { const p = screen.orientation && screen.orientation.lock && screen.orientation.lock('landscape'); if (p) p.catch(() => {}); } catch (e) { /* not here */ } };
 		try {
