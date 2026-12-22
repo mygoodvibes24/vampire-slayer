@@ -40,6 +40,7 @@ var crowd: Crowd
 var inside := false
 var _street_way: RefCounted
 var hero: Hero
+var _papers: Array = [] # the houses' cards (street.gd)
 var traffic: Traffic # the cars that drive; a mode says how many (practice.gd begin())
 var cam: FollowCamera
 var mirror: Reflection
@@ -85,6 +86,7 @@ func _ready() -> void:
 	hero.setup(street.spill_tex)
 	hero.leap.street = street
 	traffic.setup(street, hero, vampires)
+	_papers = street.find_children("Block*Cards", "MeshInstance3D", true, false)
 	for n in MODES:
 		modes[n] = MODES[n].new()
 		add_child(modes[n])
@@ -233,6 +235,8 @@ func go_inside(yes: bool) -> void:
 	club.set_solid(yes)
 	street.visible = not yes
 	traffic.visible = not yes
+	if yes:
+		traffic.clear()
 	mirror.render_target_update_mode = SubViewport.UPDATE_DISABLED if yes else SubViewport.UPDATE_ALWAYS
 	sound.indoors(yes)
 
@@ -415,6 +419,8 @@ func _ui() -> void:
 
 func _apply() -> void:
 	mirror.lines = 200 if Settings.phone_mode else 400
+	for n in ["Gear/Pistol", "Gear/Pistol/Slide", "Gear/Scabbard", "HolsterOn/Holster", "PouchOn/Pouch"]: # (a few dots there)
+		hero.anim.skel.get_node(n).layers = 2 if Settings.phone_mode else 1
 	fps.visible = Settings.show_fps
 	_layout()
 
@@ -855,6 +861,10 @@ func _process(delta: float) -> void:
 	# the side street's walls only join the road's mirror when he is near the corner that hides them
 	for n in ["CrossLSolid", "CrossRSolid", "CrossLGlow", "CrossRGlow", "CrossLCards", "CrossRCards"]:
 		street.get_node(n).layers = 1 if absf(p.z + 14.0) < 32.0 else 2
+	# and on a phone the posters and window papers of the houses only when they are near: farther off they are a dot there
+	for n in _papers:
+		var box: AABB = n.get_aabb()
+		n.layers = 2 if Settings.phone_mode and maxf(box.position.z - p.z, p.z - box.end.z) > 6.0 else 1
 	# (his shadow falls on what he stands on: up on a car there is none on the street)
 	var up: float = hero.leap.ground - Street.ground_y(p.x, p.z)
 	RenderingServer.global_shader_parameter_set("on_top", Vector4(p.x, hero.leap.ground, p.z, clampf(1.0 - (p.y - hero.leap.ground) / 1.6, 0.0, 1.0) if up > 0.4 else 0.0))

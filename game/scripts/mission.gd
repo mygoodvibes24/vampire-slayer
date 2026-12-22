@@ -49,6 +49,8 @@ var again := false # this is another try at it: what was said is not said again
 var out: Array = [] # those he has to do with now
 var bandages := 2
 var _did := {}
+const FLOW := [3, 2] # cars at a time on the street (the second: in Phone Mode)
+var _flows := false # they have begun to drive
 var _t := 0.0 # seconds in this beat
 var straight := false # it goes on from the chapter before, without a word of what was
 var _taught := {}
@@ -159,7 +161,8 @@ func _ready_at(n: int) -> void:
 	scene = false
 	main.hero.revive()
 	main.hero.bandages = maxi(bandages, 2)
-	main.traffic.clear() # (no cars, unless _set_out() or a beat calls for them)
+	main.traffic.clear() # (none, till a beat calls for them: flow())
+	_flows = false
 	pack.on = false
 	pack.reset()
 	pack.most = 1
@@ -340,6 +343,23 @@ func tick(delta: float) -> void:
 
 # ---------------------------------------------------------------- pieces
 ## True the first time it is asked with this word since the last checkpoint.
+## Cars on Merrow Street, in these lanes (traffic.gd LANES: 0 and 1 drive north, 2 and 3 south); none: they thin out
+## and it is empty soon after. To be called every frame of play. The first time they are there at once.
+func flow(lanes: Array) -> void:
+	var t: Node3D = main.traffic
+	if lanes.is_empty():
+		_flows = true
+		t.ebb()
+	elif _flows:
+		t.drive(FLOW[1 if Settings.phone_mode else 0], lanes)
+	else:
+		_flows = true
+		for i in 2:
+			main.street.gate(i, true)
+		t.ways = [pack.way]
+		t.fill(FLOW[1 if Settings.phone_mode else 0], main.hero.global_position, lanes)
+
+
 func once(what: String) -> bool:
 	if _did.has(what):
 		return false

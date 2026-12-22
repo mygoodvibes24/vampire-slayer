@@ -38,7 +38,7 @@ const DAMAGE := [8.0, 24.0] # to him, at HURTS and at 10 m/s
 const SPARES := 5.0 # what he is always left with
 const DAMAGE_THEM := 24.0
 const MOST := 8
-const FULL := [30.0, 10.0] # metres from the camera: farther off a car is the light model (the second: Phone Mode)
+const FULL := [30.0, 7.0] # metres from the camera: farther off a car is the light model (the second: Phone Mode)
 const END_WITH_HIM := 80.0 # with him on its roof a car goes no further than this
 
 ## The model's own metres (the lenses, the wheels) and what it is scaled to.
@@ -47,7 +47,7 @@ const MODELS := {
 	"pickup": {"file": "pickup70", "size": WS.PICKUP, "wheels": Vector4(1.71, -1.32, 0.37, 2.6), "r": 0.37, "out": 0.95, "head": Vector4(0.70, 0.70, 0.80, 0.105), "tail": Vector4(0.80, 0.90, 0.69, 1.02)},
 }
 const PAINTS := [Color(0.20, 0.025, 0.02), Color(0.025, 0.04, 0.09), Color(0.16, 0.16, 0.16), Color(0.24, 0.19, 0.12), Color(0.03, 0.03, 0.034), Color(0.03, 0.11, 0.11), Color(0.36, 0.35, 0.32)]
-## Left in the lanes with their lamps on: the street of the blackout. [pickup?, x, z, way, turn, paint]
+## Six standing in the lanes: only for the checks that want a street where nothing moves (`held`). [pickup?, x, z, way, turn, paint]
 const LEFT := [
 	[false, 4.95, 24.0, -1.0, 0.0, Color(0.025, 0.025, 0.028)], [false, 1.75, 6.5, -1.0, 0.03, Color(0.16, 0.16, 0.16)],
 	[true, 4.8, -37.0, -1.0, -0.02, Color(0.20, 0.025, 0.02)], [false, 1.7, -58.0, -1.0, 0.0, Color(0.025, 0.04, 0.09)],
@@ -322,6 +322,14 @@ func send(lane: int, speed := 9.0, kind := "sedan", paint := Color(0.16, 0.16, 0
 	return c
 
 
+## No more come, and those still hidden in the haze stay there. Who is out drives on: the street is empty soon after.
+func ebb() -> void:
+	_many = 0
+	for c in cars:
+		if c.on and not c.stands and not c.once and c.z * c.way < -HAZE[1] + 14.0:
+			_away(c)
+
+
 ## Cars left standing, see LEFT.
 func stand(list: Array) -> void:
 	if held and list != LEFT:
@@ -453,8 +461,11 @@ func _process(delta: float) -> void:
 		if c.on and not c.stands:
 			going += 1
 			_steer(c, delta, c == on)
+	var many := _many
+	if Settings.phone_mode and many > 2 and folk.filter(func(f): return f.model.visible and f.alive() and f.global_position.distance_to(hero.global_position) < 25.0).size() >= 4:
+		many = 2 # (a phone has enough to draw then)
 	for c in cars:
-		if not c.on and going < _many:
+		if not c.on and going < many:
 			c.due -= delta
 			if c.due <= 0.0:
 				_try(c)
@@ -700,7 +711,9 @@ func _people(c: Car, delta: float, on: Car) -> void:
 			continue
 		var before := l.z > c.half.y - 1.1
 		var side := signf(l.x) if absf(l.x) > 0.1 else (1.0 if _rng.randf() < 0.5 else -1.0)
-		if before and c.v > HURTS and c.struck.get(f, 9.0) > 1.6 and f.state != f.KNOCKED:
+		if before and f.told.is_valid() and not f.mind.awake: # (one a mission leads about: it stops dead rather than touch her)
+			c.v = 0.0
+		elif before and c.v > HURTS and c.struck.get(f, 9.0) > 1.6 and f.state != f.KNOCKED:
 			c.struck[f] = 0.0
 			c.shy = 1.2
 			seen.knocked += 1
