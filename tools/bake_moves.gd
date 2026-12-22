@@ -300,7 +300,11 @@ func solve(m: Dictionary, t: float) -> Dictionary:
 				_hand(d[1], wrist.held(b, _ways[_i][1]))
 		else:
 			limb([s + "Arm", s + "ForeArm", s + "Hand"], j, to, pole)
-			put(s + "Hand", a.bone_at(s + "ForeArm").basis * rest(s + "ForeArm").basis.inverse() * rest(s + "Hand").basis)
+			var hand := a.bone_at(s + "ForeArm").basis * rest(s + "ForeArm").basis.inverse() * rest(s + "Hand").basis
+			if not has_sword: # a hand that hangs has its palm to the thigh
+				var f := (a.bone_at(s + "Hand").origin - a.bone_at(s + "ForeArm").origin).normalized()
+				hand = Basis(f, (-0.42 if s == "Left" else 0.42) * smoothstep(0.55, 0.92, -f.y)) * hand
+			put(s + "Hand", hand)
 	return out
 
 

@@ -213,7 +213,7 @@ func setup(n: String, w: String, at: Vector3, yaw: float, variant: int, spill: T
 		_upper[anim.joint(j[0])] = j[1]
 	anim.clips.idle = anim.clips[c.idle]
 	jaw = anim.skel.find_bone("Jaw")
-	tails.setup(anim)
+	tails.setup(anim, mesh)
 	for b in [["LipLeft", Vector3(0, 0.0066, 0.0005)], ["LipRight", Vector3(0, 0.0066, 0.0005)], ["BrowLeft", Vector3(-0.002, -0.0035, 0)], ["BrowRight", Vector3(0.002, -0.0035, 0)]]:
 		var i := anim.skel.find_bone(b[0])
 		if i >= 0:

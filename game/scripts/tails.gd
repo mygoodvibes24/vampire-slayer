@@ -5,6 +5,8 @@ extends RefCounted
 
 const PIECES := [["FL", "Left", true], ["FR", "Right", true], ["BL", "Left", false], ["BR", "Right", false]]
 
+const WAYS_OUT := [Vector3.DOWN, Vector3(1, -1, 0), Vector3(-1, -1, 0), Vector3(0, -1, 1), Vector3(0, -1, -1), Vector3.RIGHT, Vector3.LEFT, Vector3.BACK, Vector3.FORWARD]
+
 var a # body_anim.gd
 var skel: Skeleton3D
 var _coat := [] # [upper bone, lower bone, thigh, shin, front, side, rest way of the thigh]
@@ -13,13 +15,15 @@ var _front := -1 # her hair over her shoulders: it lies on her breast
 var _hips := -1
 var _head := -1
 var _rest := {} # bone -> its turn at rest, in skeleton space
+static var _ends := {} # mesh -> the same as _end, found once
+var _end := {} # bone -> the outermost points on it
 var _swing := Vector2.ZERO # how far it trails: ahead (+) and to his left (+), radians
 var _swing_v := Vector2.ZERO
 var _sway := Vector2.ZERO
 var _sway_v := Vector2.ZERO
 
 
-func setup(anim) -> void:
+func setup(anim, mesh: MeshInstance3D) -> void:
 	a = anim
 	skel = a.skel
 	_hips = a.joint("Hips")
@@ -36,6 +40,72 @@ func setup(anim) -> void:
 			_hair.append(skel.find_bone(n))
 	for i in skel.get_bone_count():
 		_rest[i] = skel.get_bone_global_rest(i).basis.get_rotation_quaternion()
+	if not _ends.has(mesh.mesh):
+		_ends[mesh.mesh] = _outermost(mesh)
+	_end = _ends[mesh.mesh]
+
+
+## For every bone here the outermost points of the cloth on it, seen from the bone: what must not go through the street.
+func _outermost(mesh: MeshInstance3D) -> Dictionary:
+	var out := {}
+	var mine := {} # as the skin counts its bones
+	for i in mesh.skin.get_bind_count():
+		var b: int = skel.find_bone(mesh.skin.get_bind_name(i)) if mesh.skin.get_bind_name(i) != &"" else mesh.skin.get_bind_bone(i)
+		if skel.get_bone_name(b).begins_with("Coat") or skel.get_bone_name(b).begins_with("Hair"):
+			mine[i] = b
+			out[b] = PackedVector3Array()
+	var arr: Array = mesh.mesh.surface_get_arrays(0)
+	var v: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
+	var on: PackedInt32Array = arr[Mesh.ARRAY_BONES]
+	var w: PackedFloat32Array = arr[Mesh.ARRAY_WEIGHTS]
+	var each := on.size() / v.size()
+	for i in v.size():
+		for k in each:
+			if w[i * each + k] > 0.5 and mine.has(on[i * each + k]):
+				out[mine[on[i * each + k]]].append(mesh.skin.get_bind_pose(on[i * each + k]) * v[i])
+	for b in out:
+		var few := PackedVector3Array()
+		for way in WAYS_OUT:
+			var best := Vector3.ZERO
+			var most := -INF
+			for p in out[b]:
+				var d: float = (skel.get_bone_global_rest(b).basis * p).dot(way)
+				if d > most:
+					most = d
+					best = p
+			if not few.has(best):
+				few.append(best)
+		out[b] = few
+	return out
+
+
+## Turns a piece up about its upper end till no corner of it is in the street (his own feet stand at 0).
+func _on_street(bone: int) -> void:
+	var g := skel.get_bone_global_pose(bone)
+	if g.origin.y > 1.25:
+		return
+	var was := g.basis
+	for again in 3:
+		var low := 0.012
+		var worst := Vector3.ZERO
+		for p in _end[bone]:
+			var r: Vector3 = g.basis * p
+			if g.origin.y + r.y < low:
+				low = g.origin.y + r.y
+				worst = r
+		if worst == Vector3.ZERO:
+			break
+		var flat := Vector3(worst.x, 0, worst.z)
+		if flat.length() < 0.02:
+			flat = g.basis * Vector3.BACK * 0.02
+			flat.y = 0.0
+		var axis := flat.cross(Vector3.UP).normalized()
+		var is_at := asin(clampf(worst.y / worst.length(), -1.0, 1.0))
+		var to := asin(clampf((0.014 - g.origin.y) / worst.length(), -1.0, 1.0))
+		g.basis = Basis(axis, to - is_at) * g.basis
+	if g.basis != was:
+		var par := skel.get_bone_global_pose(skel.get_bone_parent(bone)).basis
+		skel.set_bone_pose_rotation(bone, (par.inverse() * g.basis).get_rotation_quaternion())
 
 
 static func _turn(ahead: float, left: float) -> Quaternion:
@@ -76,12 +146,15 @@ func update(delta: float, go: Vector3) -> void:
 				low = clampf(minf(shin, lerpf(up, hang.x, 0.6)), -1.7, 0.25)
 			var t1 := _turn(up, side)
 			_put(c[0], _hips, t1)
+			_on_street(c[0])
 			_put(c[1], c[0], t1.inverse() * _turn(low, side * 0.8))
+			_on_street(c[1])
 	if _front >= 0:
 		var chest: Transform3D = a.bone_at("Spine") * skel.get_bone_global_rest(a.joint("Spine")).affine_inverse() * skel.get_bone_global_rest(_front)
 		var on: Transform3D = a.bone_at("Head").affine_inverse() * chest
 		skel.set_bone_pose_position(_front, on.origin)
 		skel.set_bone_pose_rotation(_front, on.basis.get_rotation_quaternion())
+		_on_street(_front)
 	if _hair.size() > 1:
 		var head: Quaternion = (a.bone_at("Head").basis.get_rotation_quaternion() * (_rest[_head] as Quaternion).inverse()).normalized()
 		var d := head.inverse() * Vector3.DOWN
@@ -89,4 +162,6 @@ func update(delta: float, go: Vector3) -> void:
 		h.x = clampf(h.x, -1.3, 0.22)
 		var t := _turn(h.x * 0.6, h.y * 0.6)
 		_put(_hair[0], _head, t)
+		_on_street(_hair[0])
 		_put(_hair[1], _hair[0], t.inverse() * _turn(h.x, h.y))
+		_on_street(_hair[1])

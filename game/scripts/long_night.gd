@@ -50,11 +50,13 @@ func setup(m: Node) -> void:
 	NAME = "long_night"
 	TITLE = "The Long Night"
 	POINTS = 3
+	driver = m.vampire("Walter", "busman", DRIVER, PI, 0, 44.0) # the driver of the 14; he is in no other mode
+	driver.pack = m.modes.practice.pack
+	driver.mind.pack = driver.pack
 	super(m)
 	var by := {}
 	for v in m.vampires:
 		by[v.kind] = v
-	driver = by.Fledgling1
 	runner = by.Fledgling2
 	watcher = by.Fledgling5
 	knock = [by.Fledgling3, by.Fledgling5, by.Fledgling4]
@@ -563,7 +565,7 @@ func _laundry(delta: float) -> void:
 			_pounds = beats
 			main.sound.play("pound", d.pos + Vector3.UP * 1.4, 6.0)
 		if far < 17.0 and not lines.busy() and once("cold"):
-			talk([["WAITRESS", "It's cold out here, sweetheart. Just say yes."], ["GIRL", "You're not my mum."], ["DOMINIC", "Why don't they break it down?"], ["TESS", "She lives there. She has to say yes."]])
+			talk([["WOMAN", "It's cold out here, sweetheart. Just say yes."], ["GIRL", "You're not my mum."], ["DOMINIC", "Why don't they break it down?"], ["TESS", "She lives there. She has to say yes."]])
 		if far < (8.0 if lines.busy() else 10.0) or knock.any(func(v): return v.since_hit < 1.0 or not v.alive()):
 			_they_turn()
 		return
@@ -591,7 +593,7 @@ func _they_turn() -> void:
 	beat = "fight"
 	_fight_t = 0.0
 	hud.goal_t = 0.0
-	lines.cut([["WAITRESS", "Oh, look. Somebody warm."]])
+	lines.cut([["WOMAN", "Oh, look. Somebody warm."]])
 	talk([["DOMINIC", "Three of them.", 0.5], ["TESS", "Then don't let them get behind you."]], 6.0)
 	for i in 2:
 		var v: Node3D = knock[i]

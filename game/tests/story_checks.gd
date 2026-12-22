@@ -494,7 +494,7 @@ func _practice() -> void:
 	m._title()
 	m._start("practice")
 	await step(0.5, false)
-	yes("Practice in peace: all six at their posts, nobody hunts", m.vampires.all(func(v): return v.alive() and not v.told.is_valid() and v.stance == "" and v.armed == null and v.global_position.distance_to(v.home) < 0.5) and not m.mode.pack.on)
+	yes("Practice in peace: all six at their posts, Walter not among them, nobody hunts", m.vampires.all(func(v): return not v.alive() and not v.model.visible if v == n.driver else v.alive() and not v.told.is_valid() and v.stance == "" and v.armed == null and v.global_position.distance_to(v.home) < 0.5) and not m.mode.pack.on)
 	m._title()
 	s.passive = false
 	m._start("practice")

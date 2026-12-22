@@ -101,6 +101,9 @@ func _all_back() -> void:
 	pack.on = false
 	out = []
 	for v in main.vampires:
+		if not _posts.has(v): # (one of a mission's own)
+			v.leave()
+			continue
 		v.home = _posts[v][0]
 		v.home_yaw = _posts[v][1]
 		v.health_max = _posts[v][2]
