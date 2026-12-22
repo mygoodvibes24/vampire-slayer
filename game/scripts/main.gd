@@ -14,6 +14,7 @@ const Menu = preload("res://scripts/menu.gd")
 const Vampire = preload("res://scripts/vampire.gd")
 const Effects = preload("res://scripts/effects.gd")
 const Sound = preload("res://scripts/sound.gd")
+const Traffic = preload("res://scripts/traffic.gd")
 const HealthBars = preload("res://scripts/health_bars.gd")
 const HeroHud = preload("res://scripts/hero_hud.gd")
 const GunHud = preload("res://scripts/gun_hud.gd")
@@ -32,6 +33,7 @@ var modes := {} # name -> the one of each (MODES); practice first: it makes the 
 var mode: Node # the one being played
 var street: Street
 var hero: Hero
+var traffic: Traffic # the cars that drive; a mode says how many (practice.gd begin())
 var cam: FollowCamera
 var mirror: Reflection
 var touch: TouchControls
@@ -70,9 +72,12 @@ func _ready() -> void:
 	street.build()
 	hero = Hero.new()
 	hero.process_mode = Node.PROCESS_MODE_PAUSABLE
+	traffic = Traffic.new() # (before him: a car he stands on moves first)
+	add_child(traffic)
 	add_child(hero)
 	hero.setup(street.spill_tex)
 	hero.leap.street = street
+	traffic.setup(street, hero, vampires)
 	for n in MODES:
 		modes[n] = MODES[n].new()
 		add_child(modes[n])
@@ -88,6 +93,14 @@ func _ready() -> void:
 	add_child(effects)
 	sound = Sound.new()
 	add_child(sound)
+	sound.traffic = traffic
+	traffic.honked.connect(func(at, long): sound.play("horn_long" if long else "horn", at, _under_talk()))
+	traffic.braked.connect(func(at, hard): sound.play("brakes", at, lerpf(-5.0, 0.0, hard) + _under_talk()))
+	traffic.hit.connect(func(who, at, speed):
+		sound.play("bump", at, lerpf(-4.0, 2.0, clampf(speed / 10.0, 0.0, 1.0)))
+		effects.puff(at, 0.4)
+		if who != hero:
+			sound.play("hiss", at, 2.0))
 	hero.swung.connect(func(move): if not move.has("fire"): sound.play("swing_heavy" if move.heavy or move.has("limb") else "swing", null, -4.0 if move.has("limb") else 0.0))
 	hero.struck.connect(_struck)
 	hero.shot.connect(_shot)
@@ -240,6 +253,11 @@ func _struck(who: Vampire, point: Vector3, along: Vector3, swing: Dictionary) ->
 	sound.play("cut", point, 1.0 if swing.heavy else -3.0, 0.85 if swing.heavy else 1.0)
 	if who.alive() and (swing.heavy or randf() < 0.35):
 		sound.play("hiss", point, 2.0 if swing.heavy else -2.0, 0.85 if who.tough else 1.05)
+
+
+## Horns and brakes keep below what somebody is saying.
+func _under_talk() -> float:
+	return -7.0 if mode != modes.practice and mode.lines.busy() else 0.0
 
 
 ## His boots are down again: on the street or on somebody's roof.
@@ -412,6 +430,8 @@ func _title() -> void:
 	hero.visible = true
 	_title_t = 0.0
 	mode.end()
+	traffic.clear()
+	traffic.fill(3, Vector3(-3.6, 0, 47.6), [0, 1, 2]) # (not the lane that goes by an arm's length from this camera)
 	_dead_t = -1.0
 	menu.open("main", false)
 	touch.reset()

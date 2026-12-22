@@ -144,6 +144,7 @@ func _ready_at(n: int) -> void:
 	scene = false
 	main.hero.revive()
 	main.hero.bandages = maxi(bandages, 2)
+	main.traffic.clear() # (no cars, unless _set_out() or a beat calls for them)
 	pack.on = false
 	pack.reset()
 	pack.most = 1

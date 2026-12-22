@@ -26,6 +26,7 @@ func _run() -> void:
 	await process_frame
 	m = load("res://scenes/main.tscn").instantiate()
 	root.add_child(m)
+	m.traffic.held = true # (nobody drives, six stand in the road; for the rest see traffic_checks.gd)
 	await process_frame
 	m._play()
 	m.set_process(false)

@@ -113,6 +113,7 @@ var _near_one: Node3D = null
 var _back := false # he walks backwards
 
 var leap := Leap.new() # his feet off the ground
+var carried := Vector3.ZERO # m/s of the car he stands on (traffic.gd)
 var _run_t := -1.0 # seconds RUN has been down, -1 when up
 var _dash := 0.0 # seconds a press of it still counts
 var _dash_way := 0.0 # the yaw it goes

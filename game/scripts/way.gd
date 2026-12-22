@@ -9,6 +9,8 @@ const DUCK := 1.7 # nor what hangs higher
 
 var grid := AStarGrid2D.new()
 var _from := Vector2.ZERO
+var _by := {} # who stands in the street for now (traffic.gd) -> the cells he closed
+var _closed := {} # cell -> how many of them close it
 
 
 func build(street: Node3D) -> void:
@@ -64,6 +66,41 @@ func _close(c: CollisionShape3D) -> void:
 			var off := Vector2(maxf(maxf(lo.x - p.x, p.x - hi.x), 0.0), maxf(maxf(lo.z - p.z, p.z - hi.z), 0.0))
 			if off.length() < BODY:
 				grid.set_point_solid(Vector2i(i, j))
+
+
+## A car that has come to a stand closes its place, and opens it again when it drives on. `half`: its half width and
+## half length.
+func stand(who: Object, at: Transform3D, half: Vector2) -> void:
+	go(who)
+	var mine: Array[Vector2i] = []
+	var reach := half.length() + BODY
+	var inv := at.affine_inverse()
+	var a := cell(at.origin - Vector3(reach, 0, reach))
+	var b := cell(at.origin + Vector3(reach, 0, reach))
+	for i in range(a.x, b.x + 1):
+		for j in range(a.y, b.y + 1):
+			var c := Vector2i(i, j)
+			var p := inv * spot(c)
+			if Vector2(maxf(absf(p.x) - half.x, 0.0), maxf(absf(p.z) - half.y, 0.0)).length() >= BODY:
+				continue
+			if _closed.has(c):
+				_closed[c] += 1
+			elif grid.is_point_solid(c):
+				continue
+			else:
+				_closed[c] = 1
+				grid.set_point_solid(c)
+			mine.append(c)
+	_by[who] = mine
+
+
+func go(who: Object) -> void:
+	for c in _by.get(who, []):
+		_closed[c] -= 1
+		if _closed[c] <= 0:
+			_closed.erase(c)
+			grid.set_point_solid(c, false)
+	_by.erase(who)
 
 
 func cell(p: Vector3) -> Vector2i:

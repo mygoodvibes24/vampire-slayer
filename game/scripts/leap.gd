@@ -95,7 +95,7 @@ func launch(way: Vector3, high: float) -> void:
 	want = 0.0
 	t = 0.0
 	since = 9.0
-	flat = way * Vector3(1, 0, 1)
+	flat = (way + h.carried) * Vector3(1, 0, 1)
 	vy = sqrt(2.0 * UP * high)
 	top = h.global_position.y
 	_slip = 0.0
@@ -107,7 +107,7 @@ func fall(way: Vector3) -> void:
 	used = false
 	t = 0.0
 	since = 0.0
-	flat = way * Vector3(1, 0, 1)
+	flat = (way + h.carried) * Vector3(1, 0, 1)
 	vy = 0.0
 	top = h.global_position.y
 	_slip = 0.0

@@ -16,6 +16,7 @@ One at a time, in order. **Play link:** https://mygoodvibes24.github.io/vampire-
 - [x] 9. **The vampires hunt**: they wake, chase, attack and bite; his health, bandages, death and retry; groups that get harder (Dec 22). As built, below. Not yet played on a real phone
 - [x] 10. **Prologue part 1, "The Long Night"** (beats 1-3): Story on the main menu, objectives, radio lines with subtitles, checkpoints (Dec 22). As built, below. Not yet played on a real phone, or by a first-time player
 - [x] 10B. **The enemies look like vampires** (owner, Dec 22): four new bodies, new stances, gaits and claws, glowing eyes, fangs, coats and hair that move; Walter drives the 14. No number of the fight changed. As built: [`CHARACTERS.md`](CHARACTERS.md). Not yet played on a real phone
+- [x] 10C. **The cars drive** (owner, Dec 22). As built, below. Not yet played on a real phone
 - [ ] 11. **Next:** Parry, dodge, stake finisher
 - [ ] 12. **Prologue part 2** (beats 4-5): the laundry, June, the Doorman
 - [ ] 13. **Prologue part 3** (beats 6-7): Isolde, the bite, the title
@@ -23,6 +24,16 @@ One at a time, in order. **Play link:** https://mygoodvibes24.github.io/vampire-
 - [ ] 15. Act 1
 
 The order follows "Building order" in [`CAMPAIGN.md`](CAMPAIGN.md). Searching, the three powers and day and night come in with the missions that need them.
+
+## Task 10C, the cars drive, as built
+- **Traffic** (`traffic.gd`): four at once in Practice, three behind the title. They come out of the haze at one end of Merrow Street, keep to their lane and go into the haze at the other, then come again, never the same distance apart. The parked cars, the truck and the bus stay. A mode asks with `fill` / `drive(how many, lanes)`, `send(one car)`, `stand(cars left there)`, `clear()`.
+- **Dominic in the road:** they brake, blow the horn, wait about 2 s and go round him. Stepping out right in front of one costs 8 to 24 health and throws him aside; it never kills him, and never touches him on the pavement, in a finisher or while he is bitten.
+- **Vampires** who hunt are knocked over (24). One who only stands there is gone round, and so is the Doorman.
+- **On a car:** he can jump on; it drives on at 6 m/s with him, stops before the end of the street, and a jump from it keeps its speed.
+- **The Long Night:** the six cars of the blackout still stand where they stood. Two flee past, one on the way to the bus and one after Walter; none in a scene.
+- **Changed in the street:** the lights are green for Merrow and red for Canal; the barriers at both ends are open in the middle for the cars, but still stop him.
+- **Cost:** four draw calls for all of them (two models, glows, light and shadow on the road), no real lights.
+- **Checks:** `traffic_checks.gd`, at 60 and 30 frames a second. The other checks run with `traffic.held`: nobody drives and six cars stand where they always stood.
 
 ## Task 10 as built
 - **Menu:** Story first; once there is a checkpoint it is "Continue story" and "New". Then Practice, as it was. A pad could not press anything in the menus, and in Phone Mode neither could keys; now A or Enter presses, B or Esc goes back.

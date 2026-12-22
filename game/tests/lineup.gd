@@ -15,6 +15,7 @@ func _run() -> void:
 	root.add_child(m)
 	for i in 6:
 		await process_frame
+	m.traffic.held = true # (nobody drives, six stand in the road; for the rest see traffic_checks.gd)
 	root.get_node("Settings").apply_graphics()
 	m._play()
 	for v in m.vampires:

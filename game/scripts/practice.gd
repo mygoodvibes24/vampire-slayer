@@ -19,6 +19,7 @@ const FLEDGLING_HEALTH := 34.0 # the three quick swings in a row, or four single
 const DOORMAN_HEALTH := 150.0
 const QUIET := 7.0 # seconds between two groups
 const LONG := 24.0 # nobody has noticed him for so long: they come looking
+const CARS := 4 # driving along the street at a time (traffic.gd)
 const BANDAGES := 2 # at the start; one more for every group, hero.gd BANDAGES at most
 ## Who, how many strike at once, seconds between two blows, how fast they are, health; "near": they do not know of
 ## him yet and stand together somewhere up the street, else they come out of the dark hunting.
@@ -80,7 +81,9 @@ func _door(p: Vector3) -> Dictionary:
 
 
 ## A new game.
-func begin() -> void:
+func begin(fresh := true) -> void:
+	if fresh:
+		_cars(START)
 	hunting = not Settings.passive
 	pack.on = hunting
 	pack.reset()
@@ -94,6 +97,15 @@ func begin() -> void:
 		_send(0)
 	else:
 		_all_back()
+
+
+## The street as it always is, with cars going by; none of them near him yet.
+func _cars(at: Vector3) -> void:
+	for i in 2:
+		main.street.gate(i, true)
+	main.traffic.ways = [pack.way]
+	main.traffic.clear()
+	main.traffic.fill(CARS, at)
 
 
 ## Everyone in place and whole, and back again after each death.
@@ -113,6 +125,7 @@ func _all_back() -> void:
 
 ## He died: whole again, where he met this group, and the group too.
 func retry() -> void:
+	_cars(from)
 	pack.reset()
 	main.hero.revive()
 	main.hero.bandages = maxi(_bandages, 1)
@@ -126,7 +139,7 @@ func changed() -> void:
 	if hunting == Settings.passive:
 		var hero: Node3D = main.hero
 		var at := hero.global_position
-		begin()
+		begin(false)
 		if hunting: # (they are given a fair distance)
 			from = pack.way.room_near(at)
 			from_yaw = hero.heading

@@ -54,6 +54,8 @@ jobs:
         run: timeout 600 godot --headless --fixed-fps 2000 --path game -s res://tests/combat_checks.gd
       - name: Hunt checks
         run: timeout 900 godot --headless --fixed-fps 2000 --path game -s res://tests/hunt_checks.gd
+      - name: Traffic checks
+        run: timeout 900 godot --headless --fixed-fps 2000 --path game -s res://tests/traffic_checks.gd
       - name: Story checks
         run: |
           set -o pipefail

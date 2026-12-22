@@ -36,3 +36,6 @@ Nothing from outside. Pistol, holster, pouch, magazine and case are modelled by 
 
 ## The Prologue, 2026-12
 Nothing from outside. The radio's clicks and static, the pounding, the payphone, the bolt, the lamp that goes out and the low swell (`radio_*`, `pound_*`, `ring`, `bolt`, `lamp_out`, `swell`) are made from noise and sine waves by `tools/make_story_sounds.py`. The poses (`ref_pound`, `ref_call`, `ref_pick_up`, `ref_pipe`) are set by hand in `tools/ref_moves.gd`; the pole, the payphone, the suitcase and the shoes are built in `long_night.gd`.
+
+## Traffic
+Nothing from outside. The driving cars are the parked cars' two models with wheels of our own (`scripts/traffic.gd`). Their sounds (`car_by`, `horn_1`, `horn_2`, `brakes`, `bump`) are made from noise and sine waves by `tools/make_traffic_sounds.py`.

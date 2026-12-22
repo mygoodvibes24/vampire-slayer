@@ -43,6 +43,7 @@ var _done_t := 0.0
 var _open := 0.0
 var heard_her := false # he answered the phone
 var _card_t := -1.0
+var _flees: RefCounted # the car that is going by (traffic.gd)
 
 
 func setup(m: Node) -> void:
@@ -184,9 +185,14 @@ func _set_out(n: int) -> void:
 	_errand_t = 0.0
 	_done_t = 0.0
 	_card_t = -1.0
+	_flees = null
 	START_YAW = 0.0
 	_dark_to = [NIGHTFALL, -27.0, -27.0, 1.0][n]
 	pack.on = true
+	main.traffic.ways = [pack.way]
+	main.traffic.stand(main.traffic.LEFT) # what was driving when it began still stands there
+	for i in 2:
+		main.street.gate(i, n > 0)
 	match n:
 		0:
 			START = FIRST
@@ -325,6 +331,7 @@ func _walk() -> void:
 
 func _beat(delta: float) -> void:
 	_lamps(delta)
+	_cars()
 	match beat:
 		"walk":
 			_walking(delta)
@@ -332,6 +339,26 @@ func _beat(delta: float) -> void:
 			_bus(delta)
 		"lantern", "knock", "fight":
 			_laundry(delta)
+
+
+## Two that are still driving, one on either side of the road, each while there is only walking to do. Neither stops for
+## anybody. They come and go through the barriers at the ends, which are opened where he does not see it.
+func _cars() -> void:
+	var h: Vector3 = main.hero.global_position
+	var t: Node3D = main.traffic
+	if h.z > -60.0:
+		for i in 2:
+			if not main.street._gates[i].open and not sees(Vector3(0, 1, [Street.PLAY_MIN, Street.PLAY_MAX][i]), 90.0, 0.3):
+				main.street.gate(i, true)
+	if beat == "walk" and h.z > -41.0 and h.z < -20.0 and _did.has("ran") and main.street._gates[0].open and once("flees"):
+		_flees = t.send(1, 13.0, "sedan", Color(0.36, 0.35, 0.32))
+	elif beat == "lantern" and _t > 3.0 and h.z < 34.0 and once("flees"):
+		_flees = t.send(2, 13.0, "pickup", Color(0.03, 0.11, 0.11))
+	if _flees != null:
+		if not _flees.on:
+			_flees = null
+		elif absf(_flees.z - h.z) < 9.0 and not lines.busy() and once("fled"):
+			talk([["DOMINIC", "They weren't stopping for anybody."], ["TESS", "Would you?"]] if beat != "lantern" else [["DOMINIC", "Another one. All his doors were open."]], 3.0)
 
 
 func _walking(delta: float) -> void:

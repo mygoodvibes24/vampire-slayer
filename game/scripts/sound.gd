@@ -33,8 +33,13 @@ const CLIPS := {
 	"bolt": [["bolt"], -8.0],
 	"ring": [["ring"], -6.0],
 	"swell": [["swell"], -9.0],
+	"horn": [["horn_1"], -10.0],
+	"horn_long": [["horn_2"], -11.0],
+	"brakes": [["brakes"], -14.0],
+	"bump": [["bump"], -3.0],
 }
 const BEDS := {"street": -13.0, "rain_patter": -20.0}
+const ROLL := -13.0 # a car going by: its engine and its tyres on the wet street
 const FAR := [["siren_far", -25.0], ["wind_gust_1", -22.0], ["wind_gust_2", -23.0]]
 const FAR_EVERY := [22.0, 48.0] # seconds between far-off sounds
 
@@ -44,6 +49,8 @@ var _streams := {}
 var _flat: Array[AudioStreamPlayer] = []
 var _placed: Array[AudioStreamPlayer3D] = []
 var _beds: Array[AudioStreamPlayer] = []
+var traffic: Node3D # traffic.gd: the two nearest cars are heard
+var _rolls: Array = [] # [player, the car it goes with, how loud it is now]
 var _far := AudioStreamPlayer.new()
 var _far_t := 14.0
 var _bed_gain := 0.0
@@ -76,6 +83,17 @@ func _ready() -> void:
 		p.attenuation_filter_cutoff_hz = 20500.0
 		add_child(p)
 		_placed.append(p)
+	for i in 2:
+		var p := AudioStreamPlayer3D.new()
+		var s: AudioStreamOggVorbis = load(DIR + "car_by.ogg")
+		s.loop = true
+		p.stream = s
+		p.bus = "Sounds"
+		p.unit_size = 4.5
+		p.max_distance = 60.0
+		p.attenuation_filter_cutoff_hz = 20500.0
+		add_child(p)
+		_rolls.append([p, null, 0.0])
 	for b in BEDS:
 		var p := AudioStreamPlayer.new()
 		var s: AudioStreamOggVorbis = load(DIR + b + ".ogg")
@@ -130,6 +148,39 @@ func play(n: String, at = null, louder := 0.0, pitch := 1.0) -> void:
 	p.play()
 
 
+## The two cars that matter, each with a player of its own till it is far away.
+func _roll(delta: float) -> void:
+	if traffic == null:
+		return
+	var ear := get_viewport().get_camera_3d()
+	if ear == null:
+		return
+	var paused := get_tree().paused
+	for r in _rolls:
+		var p: AudioStreamPlayer3D = r[0]
+		var c = r[1]
+		var gone: bool = c == null or not c.on or c.at.origin.distance_to(ear.global_position) > 52.0
+		var loud := 0.0 if gone or paused else clampf(0.30 + c.v / 9.0, 0.0, 1.1)
+		r[2] = move_toward(r[2], loud, delta * 2.5)
+		if gone and r[2] <= 0.01:
+			r[1] = null
+			if p.playing:
+				p.stop()
+			var least := 48.0
+			for o in traffic.out():
+				var d: float = o.at.origin.distance_to(ear.global_position)
+				if d < least and not _rolls.any(func(q): return q[1] == o):
+					least = d
+					r[1] = o
+			continue
+		if not p.playing:
+			p.play(randf() * 3.0)
+		if c.on:
+			p.global_position = c.at.origin + Vector3.UP * 0.5
+		p.volume_db = ROLL + linear_to_db(maxf(r[2], 0.001))
+		p.pitch_scale = clampf(0.72 + c.v * 0.045 + maxf(c.a, 0.0) * 0.03, 0.6, 1.35)
+
+
 func _free(list: Array) -> Node:
 	for p in list:
 		if not p.playing:
@@ -147,6 +198,7 @@ func _process(delta: float) -> void:
 		_bed_gain = gain
 		for i in _beds.size():
 			_beds[i].volume_db = BEDS.values()[i] + linear_to_db(maxf(_bed_gain, 0.001))
+	_roll(delta)
 	_far_t -= delta
 	if _far_t <= 0.0 and not get_tree().paused:
 		_far_t = randf_range(FAR_EVERY[0], FAR_EVERY[1])

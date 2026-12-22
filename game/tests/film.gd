@@ -26,6 +26,7 @@ func _run() -> void:
 	root.add_child(m)
 	for i in 6:
 		await process_frame
+	m.traffic.held = true # (nobody drives, six stand in the road; for the rest see traffic_checks.gd)
 	st.apply_graphics()
 	m._play()
 	m._toast_t = 0.0

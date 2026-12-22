@@ -8,10 +8,11 @@ extends SceneTree
 ## folk: "who:right,ahead[,health]" from where he stands, separated by blanks. The rest of them are sent away.
 ## cam: game, side, left, back, front, over, or free: --eye=x,y,z --at=x,y,z from where he starts.  --frames=DIR
 ## saves every frame.  --hunt=1: those of folk hunt him (else they stand there); without folk the real groups come.
+## --cars=1: the traffic too; car,lane,z,speed[,pickup]  puts one more there (traffic.gd LANES).
 ##  --probe=1 also lists the joints that jerk.  --worn=1 starts with the sword on his back.
 
 var a := {"out": "/tmp/act.png", "do": "", "folk": "driver:0,1.7", "cam": "game", "from": "0", "to": "1.2", "every": "0.05", "cols": "8", "w": "400", "h": "225",
-	"zoom": "1", "view": "1", "crop": "0.95", "tall": "300", "frames": "", "probe": "0", "worn": "0", "eye": "", "at": "", "z": "36", "x": "0", "phone": "1", "fps": "60", "gun": "10", "hud": "0", "hunt": "0", "yaw": "0"}
+	"zoom": "1", "view": "1", "crop": "0.95", "tall": "300", "frames": "", "probe": "0", "worn": "0", "eye": "", "at": "", "z": "36", "x": "0", "phone": "1", "fps": "60", "gun": "10", "hud": "0", "hunt": "0", "yaw": "0", "cars": "0"}
 var _was := {}
 var _v := {}
 var _jerk := {}
@@ -32,6 +33,7 @@ func _run() -> void:
 	st.passive = a.hunt == "0"
 	var m = load("res://scenes/main.tscn").instantiate()
 	root.add_child(m)
+	m.traffic.held = a.cars == "0"
 	for i in 6:
 		await process_frame
 	st.apply_graphics()
@@ -128,6 +130,10 @@ func _run() -> void:
 					m.touch._run_id = 99 if c[1] == "1" else -1
 					m.touch.run_on = c[1] == "1"
 				"look": look = Vector3(float(c[1]), float(c[2]), 0.25)
+				"nocars": m.traffic.clear()
+				"car":
+					var o = m.traffic.send(int(c[1]), float(c[3]), "pickup" if c.size() > 4 else "sedan", m.traffic.PAINTS[int(c[2]) % 7 if int(c[2]) > 0 else 1])
+					o.z = float(c[2])
 				"view": m.cam.view = int(c[1])
 				"kneel": h.folk[int(c[1])]._act("ref_kneel", h.folk[0].KNEEL, h.folk[int(c[1])].model.rotation.y, 1.0)
 				"reel": h.folk[int(c[1])].hurt(1.0, true, h.folk[int(c[1])].chest_at(), h.global_basis.z, h.global_position)

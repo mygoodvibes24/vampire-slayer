@@ -34,6 +34,8 @@ var things := Kit.new() # curbs, vehicles, trees, all that stands about: one mes
 var laundry := {} # its door: pos, normal, right, and `leaf`, the node that swings
 var tops: Array = [] # what he can stand on: {at, x, z (its own axes, flat), hw, hl, kind, base, under}
 var spill_tex: Texture2D
+var _gates: Array = [] # the middle of the barriers at both ends: gate()
+var _halo_mm: MultiMesh
 
 
 func _init() -> void:
@@ -63,6 +65,8 @@ func build() -> void:
 	_mist()
 	_halos()
 	_paint_spill()
+	for i in 2:
+		gate(i, true)
 
 
 # ---------------------------------------------------------------- materials
@@ -448,7 +452,7 @@ func _vehicles() -> void:
 	var truck_pos := Vector3(park, 0, 1.6)
 	Vehicles.box_truck(k, fac, truck_pos, N)
 	_solid_vehicle("box_truck", truck_pos, N, WS.BOX_TRUCK)
-	# [pickup?, x, z, direction, turn, paint, lights]
+	# [pickup?, x, z, direction, turn, paint, lights]; what stands or drives in the lanes is traffic.gd's
 	var red := Color(0.20, 0.025, 0.02)
 	var navy := Color(0.025, 0.04, 0.09)
 	var grey := Color(0.16, 0.16, 0.16)
@@ -457,8 +461,6 @@ func _vehicles() -> void:
 	var teal := Color(0.03, 0.11, 0.11)
 	var white := Color(0.36, 0.35, 0.32)
 	for c in [
-		[false, 4.95, 24.0, N, 0.0, black, "tail"], [false, 1.75, 6.5, N, 0.03, grey, "tail"], [true, 4.8, -37.0, N, -0.02, red, "tail"],
-		[false, 1.7, -58.0, N, 0.0, navy, "tail"], [false, -4.9, -41.0, S, 0.0, tan, "head"], [true, -1.8, -66.0, S, 0.05, white, "head"],
 		[true, park, 47.0, N, 0.0, teal, ""], [false, park, 32.5, N, 0.02, tan, ""], [false, park, 59.0, N, 0.0, red, ""],
 		[false, park, 72.0, N, -0.02, black, ""], [false, park, -35.0, N, 0.0, white, ""], [true, park, -49.0, N, 0.0, navy, ""],
 		[false, park, -64.0, N, 0.0, teal, ""], [false, -park, 36.0, S, 0.0, navy, ""], [false, -park, 47.5, S, -0.02, white, ""],
@@ -534,10 +536,10 @@ func _furniture() -> void:
 					_lamp(k, s, z)
 		_commit(k, "Lamps%d" % int(part[1]))
 	var k := things
-	_signal(k, Vector3(9.9, WS.CURB, CROSS_Z - 10.2), Vector3(-1, 0, 0), S, 0, "MERROW")
-	_signal(k, Vector3(-9.9, WS.CURB, CROSS_Z + 10.2), Vector3(1, 0, 0), N, 0, "MERROW")
-	_signal(k, Vector3(-10.2, WS.CURB, CROSS_Z - 9.9), Vector3(0, 0, 1), Vector3(1, 0, 0), 2, "CANAL")
-	_signal(k, Vector3(10.2, WS.CURB, CROSS_Z + 9.9), Vector3(0, 0, -1), Vector3(-1, 0, 0), 2, "CANAL")
+	_signal(k, Vector3(9.9, WS.CURB, CROSS_Z - 10.2), Vector3(-1, 0, 0), S, 2, "MERROW")
+	_signal(k, Vector3(-9.9, WS.CURB, CROSS_Z + 10.2), Vector3(1, 0, 0), N, 2, "MERROW")
+	_signal(k, Vector3(-10.2, WS.CURB, CROSS_Z - 9.9), Vector3(0, 0, 1), Vector3(1, 0, 0), 0, "CANAL")
+	_signal(k, Vector3(10.2, WS.CURB, CROSS_Z + 9.9), Vector3(0, 0, -1), Vector3(-1, 0, 0), 0, "CANAL")
 	for p in [[9.62, 21.0], [-9.62, 31.0], [9.62, -44.0], [-9.62, -70.0], [9.62, 66.0]]:
 		_hydrant(k, Vector3(p[0], WS.CURB, p[1]))
 	for p in [[9.95, 38.6, -1.0], [-9.95, 20.35, 1.0], [-9.95, -31.0, 1.0]]:
@@ -737,13 +739,40 @@ func _barriers() -> void:
 	for e in [[PLAY_MIN, S], [PLAY_MAX, N]]:
 		var n: Vector3 = e[1]
 		var f := Kit.Frame.new(Vector3(-13.0 if n.z > 0 else 13.0, 0, e[0]), n)
-		_barrier_line(k, f, WS.STREET_W)
-		_fence(Vector3(0, 0, e[0]), n)
+		_barrier_line(k, f, WS.STREET_W, [0, 1, 6, 7])
+		_wall_box(Vector3(0, 6.0, e[0]) - n * 0.80, Vector3(WS.STREET_W, 12.0, 1.0))
+		for s in [-1.0, 1.0]:
+			_wall_box(Vector3(s * 9.75, 0.425, e[0] + n.z * 0.02), Vector3(6.5, 0.85, 0.32))
+			_top("barrier", Vector3(s * 9.75, 0, e[0]), n, Vector2(6.5, 0.8))
+		# across the four lanes it can be opened for the traffic (gate())
+		var g := Kit.new()
+		var first := fac.halos.size()
+		_barrier_line(g, f, WS.STREET_W, [2, 3, 4, 5])
+		var hold := Node3D.new()
+		hold.name = "GateNorth" if n.z > 0 else "GateSouth"
+		add_child(hold)
+		g.commit(hold, "Gate", mats.city, mats.glow, mats.cards)
+		_wall_box(Vector3(0, 0.425, e[0] + n.z * 0.02), Vector3(13.0, 0.85, 0.32))
+		_top("barrier", Vector3(0, 0, e[0]), n, Vector2(13.0, 0.8))
+		_gates.append({"node": hold, "shape": body.get_child(-1), "top": tops.pop_back(), "halos": range(first, fac.halos.size()), "open": true})
 	for s in [-1.0, 1.0]:
 		var n := Vector3(-s, 0, 0)
 		var f := Kit.Frame.new(Vector3(s * PLAY_X, 0, CROSS_Z - 13.0 if s > 0 else CROSS_Z + 13.0), n)
 		_barrier_line(k, f, WS.STREET_W)
 		_fence(Vector3(s * PLAY_X, 0, CROSS_Z), n)
+
+
+## The way out of the street at its north end (0) or south end (1), for cars only: he never passes, open or shut.
+func gate(end: int, open: bool) -> void:
+	var g: Dictionary = _gates[end]
+	g.open = open
+	g.node.visible = not open
+	g.shape.disabled = open
+	tops.erase(g.top)
+	if not open:
+		tops.append(g.top)
+	for i in g.halos:
+		_halo_mm.set_instance_custom_data(i, Color(0.0 if open else fac.halos[i][2], 0, 0, 0))
 
 
 ## The low concrete can be stood on; the fence behind it cannot be passed at any height.
@@ -754,10 +783,10 @@ func _fence(at: Vector3, n: Vector3) -> void:
 	_top("barrier", at, n, Vector2(WS.STREET_W, 0.8))
 
 
-func _barrier_line(k: Kit, f: Kit.Frame, w: float) -> void:
+func _barrier_line(k: Kit, f: Kit.Frame, w: float, parts := range(8)) -> void:
 	var con := Color(0.75, 0.73, 0.70)
 	var n := 8
-	for i in n:
+	for i: int in parts:
 		var u0 := w * i / n + 0.05
 		var u1 := w * (i + 1) / n - 0.05
 		var up := WS.CURB if u1 < 4.2 or u0 > w - 4.2 else 0.0
@@ -771,7 +800,8 @@ func _barrier_line(k: Kit, f: Kit.Frame, w: float) -> void:
 			var l := f.at((u0 + u1) * 0.5, up + 0.98, 0)
 			k.lit_rect(Kit.Frame.new(l, f.n), -0.09, 0.09, -0.1, 0.1, 0.05, Facades.flat_px(2), Color.WHITE, 5.0)
 			fac.halos.append([l + f.n * 0.1, Color(1.0, 0.5, 0.1) * 0.5, 2.2])
-			fac.lights.append([l + f.n * 1.0, Color(1.0, 0.5, 0.1) * 0.35, 3.0])
+			if parts.size() != 4 or not 3 in parts: # (what is painted on the road cannot be put out)
+				fac.lights.append([l + f.n * 1.0, Color(1.0, 0.5, 0.1) * 0.35, 3.0])
 
 
 # ---------------------------------------------------------------- air
@@ -830,6 +860,7 @@ func _halos() -> void:
 		mm.set_instance_transform(i, Transform3D(Basis(), h[0]))
 		mm.set_instance_color(i, Color(c.r, c.g, c.b, 1.0))
 		mm.set_instance_custom_data(i, Color(h[2], 0, 0, 0))
+	_halo_mm = mm
 	var mi := MultiMeshInstance3D.new()
 	mi.name = "Halos"
 	mi.multimesh = mm

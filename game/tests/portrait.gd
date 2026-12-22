@@ -24,6 +24,7 @@ func _run() -> void:
 	root.add_child(m)
 	for i in 4:
 		await process_frame
+	m.traffic.held = true # (nobody drives, six stand in the road; for the rest see traffic_checks.gd)
 	st.apply_graphics()
 	# where he stands, which way he faces, camera view
 	var shots := {"street": [Vector3(-1.1, 0, 42), PI, 1], "lamp": [Vector3(-7.0, 0, 27), PI, 1], "dark": [Vector3(1.0, 0, 14), PI, 1], "walk": [Vector3(-11.2, 0, 40), PI, 1], "near": [Vector3(-1.1, 0, 42), PI, 0]}

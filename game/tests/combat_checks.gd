@@ -153,6 +153,7 @@ func _run() -> void:
 	root.add_child(m)
 	for i in 8:
 		await process_frame
+	m.traffic.held = true # (nobody drives, six stand in the road; for the rest see traffic_checks.gd)
 	m._title()
 	h = m.hero
 	var click := InputEventMouseButton.new()
