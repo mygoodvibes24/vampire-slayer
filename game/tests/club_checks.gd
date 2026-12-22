@@ -49,6 +49,7 @@ func _run() -> void:
 	n = m.modes.lantern
 	m.set_process(false)
 	h.set_process(false)
+	m.traffic.set_process(false)
 	for v in m.vampires:
 		v.set_process(false)
 	var only := []
@@ -72,6 +73,7 @@ func step(secs: float, player := true, stop := Callable()) -> void:
 			p.act(dt)
 		m._process(dt)
 		if not paused:
+			m.traffic._process(dt)
 			h._process(dt)
 			for v in m.vampires:
 				v._process(dt)

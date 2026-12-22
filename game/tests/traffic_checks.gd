@@ -52,7 +52,7 @@ func _run() -> void:
 		dt = 1.0 / rate
 		seed(3)
 		print("\n-- at %d frames a second" % rate)
-		for n in ["_loop", "_brakes", "_hits", "_ends_no_finisher", "_pavement", "_folk", "_rides", "_blocks", "_fights", "_off", "_story"]:
+		for n in ["_loop", "_brakes", "_hits", "_ends_no_finisher", "_pavement", "_folk", "_rides", "_blocks", "_fights", "_off", "_story", "_told"]:
 			if only.is_empty() or n.trim_prefix("_") in only:
 				print(" ", n.trim_prefix("_"))
 				await call(n)
@@ -436,7 +436,7 @@ func _off() -> void:
 	t.clear()
 
 
-## The Long Night: six stand in the road, and one that flees gets through between them, both ways.
+## One in a hurry gets through between cars that stand in the road, both ways; and past what is parked behind the barrier.
 func _story() -> void:
 	for q in [[1, 1], [2, 2], [0, 1], [3, 2]]:
 		await stage(Vector3(12.2, 0, -50))
@@ -473,3 +473,94 @@ func _story() -> void:
 	check("   and gone", float(t.out().size()), 0, 0)
 	m._title()
 	t.clear()
+
+
+## The Story as somebody plays it, from the first step on Merrow Street to the door of The Lantern: there are cars, not
+## one of them stands about in a lane, and none is there where he has to fight.
+func _told() -> void:
+	const Player = preload("res://tests/story_player.gd")
+	var st: Node = root.get_node("Settings")
+	for i in 4:
+		seed(40 + i)
+		st.passive = true
+		st.phone_mode = true # (he plays by the touch stick)
+		var pc := i % 2 == 1 # as many cars as a PC has
+		st.saves = {}
+		t.held = false
+		m._title()
+		m._start("long_night", true)
+		m.set_process(false)
+		for n in [h, t] + m.vampires:
+			n.set_process(false)
+		var p := Player.new(m)
+		p.pace = 0.5 if i < 2 else 1.0
+		p.skill = 0.6
+		var clock := 0.0
+		var secs := {}
+		var with := {}
+		var most := 0
+		var dead := 0
+		var left := 0
+		var fights := 0.0
+		var close := 0.0
+		var hit_there := 0
+		var hit_all := 0
+		var was: int = t.seen.hits
+		t.seen.gone = 0
+		fresh()
+		while clock < 900.0 and not m.inside:
+			await physics_frame
+			if m._scene() and m.mode.cinema.on:
+				m.mode.skip()
+			p.act(dt)
+			m._process(dt)
+			if pc and t._many > 0:
+				t._many = m.mode.FLOW[0]
+			if not paused:
+				t._process(dt)
+				h._process(dt)
+				for v in m.vampires:
+					v._process(dt)
+			clock += dt
+			if m.state == m.OVER:
+				dead += 1
+				m._retry()
+				_was.clear()
+			look()
+			var beat: String = m.mode.beat
+			var fight: bool = beat in ["fight", "doorman"] or beat == "bus" and m.mode._seen_t > 2.6
+			if not m._scene():
+				secs[beat] = secs.get(beat, 0.0) + dt
+				var there: Array = t.out().filter(func(c): return absf(c.z) < 125.0)
+				most = maxi(most, there.size())
+				if not there.is_empty():
+					with[beat] = with.get(beat, 0.0) + dt
+				left = maxi(left, t.cars.filter(func(c): return c.on and c.stands).size())
+				if fight:
+					fights += dt
+					if there.any(func(c): return c.at.origin.distance_to(h.global_position) < 9.0) and close == 0.0:
+						print("      a car by him in ", beat, " at ", h.global_position)
+					close += dt if there.any(func(c): return c.at.origin.distance_to(h.global_position) < 9.0) else 0.0
+			if t.seen.hits > was:
+				hit_all += t.seen.hits - was
+				hit_there += t.seen.hits - was if fight else 0
+				was = t.seen.hits
+		var told := []
+		for b in secs:
+			told.append("%s %.0f of %.0f s" % [b, with.get(b, 0.0), secs[b]])
+		print("      player %d (%s, %s): %.0f s, died %d times, cars there: %s" % [i, "walks" if i < 2 else "runs", "three cars" if pc else "two", clock, dead, ", ".join(told)])
+		check("he gets into The Lantern", float(m.inside), 1, 1)
+		check("   cars left standing in a lane, ever", left, 0, 0)
+		check("   share of the walk down Merrow Street with cars on it", with.get("walk", 0.0) / maxf(secs.get("walk", 0.0), 0.1), 0.85, 1)
+		check("   of the way to The Lantern", with.get("street", 0.0) / maxf(secs.get("street", 0.0), 0.1), 0.6, 1)
+		check("   gone by and away", t.seen.gone, 3, 60)
+		check("   at once, the most", most, 2, 4)
+		check("   the longest any stood", stood, 0, 14, "s")
+		check("   nearest two", near, 0.2, 9, "m")
+		check("   the deepest anybody was in a car", inside, 0, 0.12, "m")
+		check("   he was hit in all", hit_all, 0, 2)
+		check("   in a fight", hit_there, 0, 0)
+		check("   share of the fights with a car within 9 m", close / maxf(fights, 0.1), 0, 0.12)
+	st.phone_mode = false
+	st.passive = false
+	m._title()
