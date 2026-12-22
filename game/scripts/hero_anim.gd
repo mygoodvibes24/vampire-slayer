@@ -33,6 +33,9 @@ var idle: Dictionary
 var gaits: Array = []
 var sheath := Sheath.new()
 var pistol := Pistol.new()
+var throat = null # the throat his left hand is on (in the world), or null
+var _on_throat := 0.0
+var _throat_was := Vector3.ZERO
 var backwards := false # he walks back or sideways with his eyes on something: the steps run the other way round
 var back: Array = [] # per gait: metres (at his size) the planted boot goes back per step cycle, by clip share
 var clock := 0.0 # step cycles
@@ -214,9 +217,25 @@ func _finish(delta: float) -> void:
 	_live(delta)
 	sheath.update(delta)
 	pistol.arm(delta)
+	_choke(delta)
 	show_pose()
 	sheath.place(delta)
 	pistol.place(delta)
+
+
+## His open left hand on a throat: the palm on it, the fingers up round it.
+func _choke(delta: float) -> void:
+	_on_throat = move_toward(_on_throat, 1.0 if throat != null else 0.0, delta * 8.0)
+	if throat != null:
+		_throat_was = model.global_transform.affine_inverse() * (throat as Vector3)
+	if _on_throat <= 0.0:
+		return
+	var from := bone_at("LeftArm").origin
+	var x := (_throat_was - from).normalized()
+	var y := (Vector3.UP * 0.6 + Vector3.BACK * 0.8 + Vector3.RIGHT * 0.2)
+	y = (y - x * y.dot(x)).normalized()
+	var hand := Transform3D(Basis(x, y, x.cross(y)), _throat_was - x * 0.10 - y * 0.06)
+	arm_to("Left", hand, smoothstep(0.0, 1.0, _on_throat), Vector3(0.8, -0.5, 0.0))
 
 
 ## He breathes, faster after a run or a fight, and blinks.

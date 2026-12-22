@@ -195,6 +195,7 @@ func _run() -> void:
 		await _gun()
 		await _aim()
 		await _mixes()
+		await _finishers()
 		await _wounds()
 		await _cover()
 		await _mash()
@@ -622,6 +623,53 @@ func _mixes() -> void:
 	await step(0.4)
 	check("cuts one, shoots the other beside him", 1.0 if _hits(a) == 1 and shots.size() == 1 and shots[0][0] == b else 0.0, 1, 1)
 	check("  the barrel off the line", _worst_aim(), 0.0, 0.14, "rad")
+
+
+## By the throat: held attack on one who kneels, any attack on one who reels against a wall; and after the last of
+## them he stands dead still before he puts anything away.
+func _finishers() -> void:
+	for with_gun in [false, true]:
+		await stage(Vector2(0.1, 1.8))
+		if with_gun:
+			press()
+			await step(0.7)
+			a.reset()
+		a._act("ref_kneel", Vampire.KNEEL, 0.0, 1.0)
+		await step(0.4)
+		h._ask("heavy")
+		await step(1.1 if with_gun else 0.75)
+		check("on his knees, ATTACK held%s: down by the throat" % (", gun in hand" if with_gun else ""), 1.0 if h.swing == "ref_grab_road" and not a.alive() and a._clip == "ref_grab_down" else 0.0, 1, 1)
+		var hand: Vector3 = h.model.global_transform * h.anim.bone_at("LeftHand").origin
+		check("  his hand is this far from the throat", hand.distance_to(a.throat()) if a.in_grip() else 9.0, 0.0, 0.16, "m")
+		var blade: Array = h.blade_now()
+		var chest: Vector3 = a.chest_at()
+		check("  the sword from the middle of its chest", chest.distance_to(Geometry3D.get_closest_point_to_segment(chest, blade[0], blade[1])), 0.0, 0.17, "m")
+	await stage(Vector2(0, -30))
+	h.place(Vector3(9.6, 0, 24), PI * 0.5)
+	h.cam_yaw = -PI * 0.5
+	a.home = Vector3(11.0, m.street.ground_y(11.0, 24.0), 24.0)
+	a.home_yaw = -PI * 0.5
+	a.reset()
+	await step(0.1)
+	a.hurt(1.0, true, a.chest_at(), Vector3.RIGHT, h.global_position)
+	await step(0.2)
+	tap()
+	await step(0.75)
+	check("reeling before a wall, ATTACK: up against it", 1.0 if h.swing == "ref_grab_wall" and not a.alive() else 0.0, 1, 1)
+	check("  his back from the wall", 13.0 - a.global_position.x, 0.12, 0.40, "m")
+	var hand: Vector3 = h.model.global_transform * h.anim.bone_at("LeftHand").origin
+	check("  the hand from the throat", hand.distance_to(a.throat()) if a.in_grip() else 9.0, 0.0, 0.16, "m")
+	await step(1.9) # (up from it, and settled)
+	var spot: Vector3 = h.global_position
+	var tip: Vector3 = h.blade_now()[1]
+	var most := 0.0
+	for i in int(1.8 / dt):
+		await step(dt)
+		most = maxf(most, h.blade_now()[1].distance_to(tip))
+	check("the last one gone: he stands still, the sword's tip moved", most, 0.0, 0.06, "m")
+	check("  and he himself", h.global_position.distance_to(spot), 0.0, 0.01, "m")
+	await step(4.0)
+	check("  then it goes home", h.anim.sheath.mode, Sheath.BACK, Sheath.BACK)
 
 
 ## What each kind of body does when it is struck in each place.

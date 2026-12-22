@@ -31,6 +31,7 @@ const SPIN_MOST := 9.0 # radians a second
 const STICK_WALK := 0.72 # stick tilt up to here walks, past it he runs
 const BUFFER := 0.45 # a tap this early still counts for the next swing
 const CHAIN_KEEP := 0.4 # the row of quick swings goes on if the next comes this soon after the last
+const STILL := 3.2 # and before that he stands dead still this long, gun and sword low, not even reloading
 const CALM := 4.0 # seconds without a swing, and nobody near, before he puts the sword away
 const NEAR := 3.6 # metres: a vampire this close keeps it in his hand
 const SEES := 9.0 # metres: his eyes go to a vampire this near while he is armed
@@ -82,6 +83,9 @@ var _stay := 0.0 # seconds the aim stays up after GUN is let go
 var _since_shot := 9.0
 var _hip := {} # a quick shot on the move or standing: {who, t, done}
 var _after := {} # one down that he runs up to, to finish: {who, t}
+var _held_at := Vector3.ZERO # where the one he has by the throat ends up
+var _held_yaw := 0.0
+var _near_one: Node3D = null
 var _back := false # he walks backwards
 
 
@@ -280,7 +284,20 @@ func _choose() -> String:
 					_stop_swing(0.2)
 				return ""
 			target = low
-			return "ref_behead" if low.kneeling() else "ref_stab_pin"
+			if low.kneeling():
+				if _grab_at(low, true):
+					return "ref_grab_wall"
+				if what == "heavy":
+					_grab_at(low, false)
+					return "ref_grab_road"
+				return "ref_behead"
+			return "ref_stab_pin"
+		var reeling := find_target(false, Swings.WALL + 0.4)
+		if reeling != null and reeling.reeling() and _grab_at(reeling, true):
+			target = reeling
+			_row = 0
+			_kicks = 0
+			return "ref_grab_wall"
 	if what == "kick":
 		_row = 0
 		if state == MOVE and sprint and pace > Swings.SPRINT_KICK:
@@ -308,6 +325,36 @@ func _choose() -> String:
 		return "ref_stab_back"
 	target = find_target(flowing)
 	return n
+
+
+## Where he would hold `v` by the throat: flat against a wall close behind him (`wall`; false if there is none), or
+## on the road a little farther on.
+func _grab_at(v: Node3D, wall: bool) -> bool:
+	var to: Vector3 = (v.global_position - global_position) * Vector3(1, 0, 1)
+	var d := to.normalized()
+	if not wall:
+		_held_yaw = atan2(d.x, d.z)
+		_held_at = v.global_position + d * 0.30
+		return true
+	var from: Vector3 = v.global_position + Vector3.UP * 1.1
+	var q := PhysicsRayQueryParameters3D.create(from, from + d * Swings.WALL, 3)
+	var hit := get_world_3d().direct_space_state.intersect_ray(q)
+	if hit.is_empty() or absf(hit.normal.y) > 0.3:
+		return false
+	var n := (hit.normal * Vector3(1, 0, 1) as Vector3).normalized()
+	if n.dot(-d) < 0.75:
+		return false
+	# straight ahead of him, once he is square to the wall
+	var at: Vector3 = hit.position + n * 0.24
+	var side := n.cross(Vector3.UP)
+	at += side * clampf(side.dot(global_position - at), -0.6, 0.6)
+	q.from = Vector3(at.x, from.y, at.z) + n * 0.5
+	q.to = q.from - n * 1.0
+	if get_world_3d().direct_space_state.intersect_ray(q).is_empty(): # (a doorway or a corner)
+		return false
+	_held_yaw = atan2(-n.x, -n.z)
+	_held_at = Vector3(at.x, v.global_position.y, at.z)
+	return true
 
 
 ## At a run to one who is down, and the end of it; pulling the stick away, or his getting up, calls it off.
@@ -471,9 +518,9 @@ func _gunwork(delta: float) -> void:
 		return
 	if pistol.rounds == 0 and _since_shot > 0.45:
 		pistol.begin_reload()
-	elif pistol.rounds < Pistol.ROUNDS and _since_shot > 1.7 and calm > 1.2 and not _someone(2.8):
+	elif pistol.rounds < Pistol.ROUNDS and _since_shot > 1.7 and calm > (1.2 if _someone(NEAR) else STILL) and not _someone(2.8):
 		pistol.begin_reload()
-	elif calm > CALM * 0.8 and pistol.reload < 0.0 and not _someone(NEAR):
+	elif calm > STILL + 0.2 and pistol.reload < 0.0 and pistol.rounds == Pistol.ROUNDS and not _someone(NEAR):
 		pistol.stow()
 
 
@@ -676,7 +723,7 @@ func _carry(delta: float) -> void:
 	if _press > 0.1:
 		calm = 0.0
 		anim.sheath.draw()
-	elif calm > CALM and anim.sheath.mode == Sheath.HAND:
+	elif calm > CALM and anim.sheath.mode == Sheath.HAND and pistol.mode == Pistol.HOLSTER:
 		for v in folk:
 			if v.alive() and v.global_position.distance_to(global_position) < NEAR:
 				return
@@ -751,6 +798,12 @@ func _begin(n: String) -> void:
 	anim.backwards = false
 	if m.has("down") and target != null:
 		target.held = 1.1
+	if m.has("grab"):
+		if pistol.out():
+			pistol.stow()
+			_lead = maxf(_lead, 0.30)
+		_closer(target)
+		target.grabbed(m.grab, _held_at, _held_yaw + PI, _lead)
 	hits.clear()
 	_gone = 0.0
 	anim.begin(0.15 if m.heavy else 0.12)
@@ -761,7 +814,7 @@ func _begin(n: String) -> void:
 	own *= scl * _dir
 	_k = 1.0
 	if target != null:
-		var need: float = _flat(target.global_position - global_position) - m.ideal
+		var need: float = _flat((_held_at if m.has("grab") else target.global_position) - global_position) - m.ideal
 		_aim()
 		_extra = clampf(need - own, m.get("less", 0.0), m.extra)
 		if need < own and _extra == 0.0:
@@ -786,6 +839,9 @@ func _begin(n: String) -> void:
 
 ## Faces the one it is for, or has him square behind.
 func _aim() -> void:
+	if Swings.ALL[swing].has("grab"):
+		_aim_yaw = _held_yaw
+		return
 	var to := target.global_position - global_position
 	_aim_yaw = atan2(to.x, to.z) + (PI if _dir < 0.0 else 0.0) - anim.moves[swing].aim
 	if swing in ["ref_shot_side", "ref_shot_spin"]: # no more of a turn than his arm needs
@@ -798,6 +854,8 @@ func _root_z(n: String, time: float) -> float:
 
 
 func _swing(delta: float) -> void:
+	if _near_one != null and (_near_one != target or not Swings.ALL[swing].has("grab")):
+		_closer(null)
 	var m: Dictionary = Swings.ALL[swing]
 	var was := swing_t
 	var at := Swings.strike(m)
@@ -830,13 +888,15 @@ func _swing(delta: float) -> void:
 		move += anim.stray * (1.0 - exp(-22.0 * delta))
 	_slide(move)
 	# never shoulder past the one he is cutting
-	if target != null and target.alive() and before >= 0.0:
+	if target != null and target.alive() and before >= 0.0 and not m.has("grab"):
 		var now := _spacing()
 		if now < 0.72 and now < before:
 			global_position = from
 	anim.swing(swing, swing_t, _k, _extra / scl, _gone / scl, _dir, delta)
 	if m.has("fire"):
 		_shot_move(m, was)
+	elif m.has("grab"):
+		_hold(m, was)
 	else:
 		_cut(m, was, swing_t)
 	ground_speed = 0.0
@@ -877,6 +937,30 @@ func _shot_move(m: Dictionary, was: float) -> void:
 		freeze = m.stop
 
 
+## His left hand is on its throat from the moment he reaches it until it is gone; the sword goes in once.
+func _hold(m: Dictionary, was: float) -> void:
+	var there: bool = is_instance_valid(target) and target.in_grip()
+	anim.throat = target.throat() if there and swing_t > 0.08 and swing_t < 1.22 else null
+	if was < m.hit[0] and swing_t >= m.hit[0] and there:
+		var at: Vector3 = target.chest_at()
+		var along := Vector3(sin(heading), 0, cos(heading))
+		target.hurt(999.0, true, at - along * 0.10, along, global_position, 0.0, "body", "held")
+		freeze = m.stop
+		target.freeze = m.stop
+		struck.emit(target, at - along * 0.10, along, m)
+
+
+## Only the one in his grip may be nearer than two bodies stand apart; null once he has let go.
+func _closer(v: Node3D) -> void:
+	if is_instance_valid(_near_one):
+		remove_collision_exception_with(_near_one)
+		_near_one.remove_collision_exception_with(self)
+	_near_one = v
+	if v != null:
+		add_collision_exception_with(v)
+		v.add_collision_exception_with(self)
+
+
 func _spacing() -> float:
 	if target == null:
 		return -1.0
@@ -891,6 +975,12 @@ func blade_at(time: float) -> Array:
 	var i := int(f)
 	var x := model.global_transform
 	return [x * (p.lo[i] as Vector3).lerp(p.lo[i + 1], f - i), x * (p.hi[i] as Vector3).lerp(p.hi[i + 1], f - i)]
+
+
+## And where it is now, as he is seen.
+func blade_now() -> Array:
+	var x: Transform3D = anim.sheath.sword.global_transform
+	return [x * Vector3(0, 0, 0.10), x * Vector3(0, 0, 0.90)]
 
 
 ## Cuts whoever the blade passed through between two moments, once each per swing.

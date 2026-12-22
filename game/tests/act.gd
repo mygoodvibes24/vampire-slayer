@@ -10,7 +10,7 @@ extends SceneTree
 ## saves every frame.  --probe=1 also lists the joints that jerk.  --worn=1 starts with the sword on his back.
 
 var a := {"out": "/tmp/act.png", "do": "", "folk": "driver:0,1.7", "cam": "game", "from": "0", "to": "1.2", "every": "0.05", "cols": "8", "w": "400", "h": "225",
-	"zoom": "1", "view": "1", "crop": "0.95", "tall": "300", "frames": "", "probe": "0", "worn": "0", "eye": "", "at": "", "z": "36", "x": "0", "phone": "1", "fps": "60", "gun": "10", "hud": "0"}
+	"zoom": "1", "view": "1", "crop": "0.95", "tall": "300", "frames": "", "probe": "0", "worn": "0", "eye": "", "at": "", "z": "36", "x": "0", "phone": "1", "fps": "60", "gun": "10", "hud": "0", "yaw": "0"}
 var _was := {}
 var _v := {}
 var _jerk := {}
@@ -40,6 +40,7 @@ func _run() -> void:
 	st.show_fps = false
 	var h = m.hero
 	var spot := Vector3(float(a.x), 0, float(a.z))
+	var turned := deg_to_rad(float(a.yaw)) # everybody, to the left
 	var rest: Array = m.vampires.duplicate()
 	for f in a.folk.split(" ", false):
 		var p: PackedStringArray = f.split(":")
@@ -47,8 +48,8 @@ func _run() -> void:
 		for v in rest:
 			if v.who == p[0]:
 				rest.erase(v)
-				v.home = spot + Vector3(float(n[0]), 0, -float(n[1]))
-				v.home_yaw = 0.0 if float(n[1]) >= 0.0 else PI
+				v.home = spot + Vector3(float(n[0]), 0, -float(n[1])).rotated(Vector3.UP, turned)
+				v.home_yaw = turned if float(n[1]) >= 0.0 else turned + PI
 				v.returns = false
 				v.reset()
 				if n.size() > 2:
@@ -57,7 +58,7 @@ func _run() -> void:
 	for v in rest:
 		v.home = Vector3(9, 0, -40 - 3 * m.vampires.find(v))
 		v.reset()
-	h.place(spot, PI)
+	h.place(spot, PI + turned)
 	if a.worn == "0":
 		h.anim.sheath.mode = h.Sheath.HAND
 		h.anim.ready = 1.0
@@ -104,6 +105,8 @@ func _run() -> void:
 				"run": m.touch.run_on = c[1] == "1"
 				"look": look = Vector3(float(c[1]), float(c[2]), 0.25)
 				"view": m.cam.view = int(c[1])
+				"kneel": h.folk[int(c[1])]._act("ref_kneel", h.folk[0].KNEEL, h.folk[int(c[1])].model.rotation.y, 1.0)
+				"reel": h.folk[int(c[1])].hurt(1.0, true, h.folk[int(c[1])].chest_at(), h.global_basis.z, h.global_position)
 				"sight": # turn the picture onto one of them, as a player would: which, "head" or "chest", seconds
 					var v: Node3D = h.folk.filter(func(f): return f.alive() and f.global_position.distance_to(h.global_position) < 40.0)[int(c[1])]
 					var on: Vector3 = v.chest_at() if c[2] == "chest" else v.model.global_transform * v.anim.bone_at("Head").origin + Vector3.UP * 0.09
@@ -118,7 +121,7 @@ func _run() -> void:
 		RenderingServer.render_loop_enabled = take or film
 		if a.cam != "game":
 			var p: Vector3 = h.global_position + Vector3.UP * 0.95
-			var b := Basis(Vector3.UP, PI)
+			var b := Basis(Vector3.UP, PI + turned)
 			var from: Vector3 = {"side": Vector3(-4.4, 0.1, 0), "left": Vector3(4.4, 0.1, 0), "back": Vector3(0, 0.3, -4.4), "front": Vector3(0, 0.1, 4.4), "over": Vector3(0.3, 4.0, -2.0)}.get(a.cam, Vector3.ZERO)
 			if a.cam == "free":
 				eye.global_position = spot + _v3(a.eye)

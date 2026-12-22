@@ -55,6 +55,8 @@ The order follows "Building order" in [`CAMPAIGN.md`](CAMPAIGN.md). Searching, t
 - **Damage** (`swings.gd` SHOT): head 15, body 12, limb 8; close to the chest 1.4 times, on the ground 3.4 times. Fledglings have 34, the Doorman 150.
 - **Mixes** (`_choose()`, `_choose_shot()`): after a cut, close to the chest; after a kick, at the one in the air; after a spin, at the nearest; mid-cut with another beside him, at that one. **On his knees** (a head shot does it): ATTACK takes the head. **On the ground:** ATTACK or GUN with a boot on him. A few steps away, ATTACK runs up first.
 - **Vampires** (`vampire.gd` `hurt()`): give way by zone, direction and weapon; arms and head are knocked aside; to the knees; five ways to end, one without a head. The Doorman only rocks and never kneels.
+- **By the throat** (`hero.gd` `_grab_at()`, `_hold()`; moves `ref_grab_road`, `ref_grab_wall`): ATTACK held on one on his knees drives him down on the road; any attack on one who kneels or reels with a wall within 2 m behind him pins him to it. The left hand stays on the throat and the sword in the chest while he burns. Not the Doorman. A tap on one on his knees in the open is still the beheading.
+- **The burning** starts at the wound, runs outward as glowing cracks under charred skin, and leaves dark ash and smoke that hangs. **After the last one** he stands dead still for about 3 s before he reloads or puts anything away.
 - **Seen from a script:** `tests/act.gd` plays any row of buttons and saves strips, films or a list of jerks.
 - **Weak:** in cuts and hip-height shots the gun is partly behind his own back from the game camera; boots slide a little (up to 0.4 m) while he turns round with the gun up; a boot is beside the one on the ground more than on him.
 

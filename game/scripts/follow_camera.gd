@@ -27,6 +27,8 @@ var gun := false # he aims his pistol: close over the shoulder
 var gun_in := 0.0
 var round_to := 0.0 # radians he is seen round from the side (to his right is +): so that a leg shows, or what is behind him
 var _round := 0.0
+var dip_to := 0.0 # radians it looks further down, at something on the ground
+var _dip := 0.0
 var _knock := Vector3.ZERO # pitch, yaw, roll from the last hit, and how fast it moves
 var _knock_v := Vector3.ZERO
 var yaw := 0.0
@@ -94,6 +96,8 @@ func snap_behind(heading: float) -> void:
 	gun_in = 0.0
 	round_to = 0.0
 	_round = 0.0
+	dip_to = 0.0
+	_dip = 0.0
 	_knock = Vector3.ZERO
 	_knock_v = Vector3.ZERO
 	update_view(0.0)
@@ -118,8 +122,9 @@ func update_view(delta: float) -> void:
 	var h := frame_height(dist)
 	pivot = pivot.lerp(hero.global_position, 1.0 - exp(-delta * 16.0)) if delta > 0.0 else hero.global_position
 	_round = lerpf(_round, round_to, 1.0 - exp(-delta * (9.0 if round_to != 0.0 else 2.6)))
-	var b := Basis.from_euler(Vector3(pitch, yaw + _round, 0))
-	var centre := pivot + Vector3.UP * aim_height(dist)
+	_dip = lerpf(_dip, dip_to, 1.0 - exp(-delta * (7.0 if dip_to != 0.0 else 2.6)))
+	var b := Basis.from_euler(Vector3(maxf(pitch + _dip, minf(pitch, -0.75)), yaw + _round, 0))
+	var centre := pivot + Vector3.UP * (aim_height(dist) + _dip * 1.9)
 	var side := lerpf(lerpf(SIDE, AIM_SIDE, aim), GUN_SIDE, smoothstep(0.0, 1.0, gun_in)) * h
 	# out to the shoulder, then back; a wall stops either part
 	side_now = minf(side, side * _free(centre, b.x * side))

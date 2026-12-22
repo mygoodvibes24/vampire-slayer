@@ -96,7 +96,7 @@ func start() -> void:
 
 
 func play(n: String, at = null, louder := 0.0, pitch := 1.0) -> void:
-	if not on:
+	if not on or DisplayServer.get_name() == "headless": # (the checks: at their speed the engine's mixer thread now and then crashes)
 		return
 	var now := Time.get_ticks_msec()
 	if now - int(_last.get(n, -1000)) < 45:

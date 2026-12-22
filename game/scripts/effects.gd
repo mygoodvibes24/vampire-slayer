@@ -95,7 +95,7 @@ func _ready() -> void:
 		u.scale_amount_curve = _curve([[0, 0.35], [0.4, 1.0], [1, 1.4]])
 		u.color_ramp = _smoke_ramp()
 	for i in 3:
-		var a := _pool(ash, 42, 1.9)
+		var a := _pool(ash, 46, 2.5)
 		a.explosiveness = 0.0
 		a.mesh = _card(0.035)
 		a.material_override = _mat(Color(0.10, 0.092, 0.086, 0.9), soft, false)
@@ -110,10 +110,10 @@ func _ready() -> void:
 		a.scale_amount_min = 0.4
 		a.scale_amount_max = 1.7
 		a.color_ramp = _fade_ramp()
-		var e := _pool(embers, 26, 1.0)
+		var e := _pool(embers, 34, 1.3)
 		e.explosiveness = 0.0
 		e.mesh = _card(0.02)
-		e.material_override = _mat(Color(1.0, 0.42, 0.12), soft, true)
+		e.material_override = _mat(Color(1.0, 0.34, 0.08), soft, true)
 		e.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
 		e.gravity = Vector3(0.15, 0.9, 0.05)
 		e.spread = 70.0
@@ -123,12 +123,12 @@ func _ready() -> void:
 		e.scale_amount_min = 0.5
 		e.scale_amount_max = 1.5
 		e.scale_amount_curve = _curve([[0, 1], [0.6, 0.9], [1, 0]])
-		var k := _pool(smoke, 10, 2.6)
+		var k := _pool(smoke, 12, 3.6)
 		k.explosiveness = 0.35
 		k.mesh = _card(0.62)
 		k.material_override = _mat(Color(0.075, 0.066, 0.062, 0.6), soft, false)
 		k.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
-		k.gravity = Vector3(0.05, 0.22, 0.02)
+		k.gravity = Vector3(0.05, 0.10, 0.02) # (it hangs)
 		k.spread = 80.0
 		k.direction = Vector3.UP
 		k.initial_velocity_min = 0.05
@@ -487,7 +487,7 @@ func _process(d: float) -> void:
 		return
 	var m: Dictionary = hero.Swings.ALL[hero.swing]
 	var t: float = hero.swing_t
-	if m.has("limb") or m.has("fire") or t < m.hit[0] or t > m.hit[1] + TRAIL_TIME:
+	if m.has("limb") or m.has("fire") or m.has("grab") or t < m.hit[0] or t > m.hit[1] + TRAIL_TIME:
 		return
 	var rows := []
 	for i in TRAIL + 1:

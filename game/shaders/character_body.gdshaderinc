@@ -132,7 +132,11 @@ void fragment() {
 #endif
 #ifdef BURNING
 	float soon = burn > 0.001 ? 1.0 - smoothstep(0.0, 0.22, left) : 0.0;
-	col = mix(col, vec3(0.012, 0.010, 0.009), soon * 0.92); // charred just ahead of the fire
+	float ahead = burn > 0.001 ? 1.0 - smoothstep(0.0, 0.34, left) : 0.0;
+	col = mix(col, vec3(0.012, 0.010, 0.009), max(soon * 0.95, ahead * 0.6)); // charred ahead of the fire
+	// and the fire runs under the black skin before it breaks: glowing cracks, thickest where it will go next
+	float crack = 1.0 - smoothstep(0.0, 0.035 + 0.05 * soon, abs(n0 - 0.5));
+	col += vec3(1.9, 0.30, 0.045) * crack * ahead * ahead;
 	float ember = burn > 0.001 ? 1.0 - smoothstep(0.0, 0.05, left) : 0.0;
 	col += vec3(3.2, 0.85, 0.16) * ember * ember;
 #endif

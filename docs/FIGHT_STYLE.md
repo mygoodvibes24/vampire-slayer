@@ -23,7 +23,7 @@ The owner's reference (Dec 21) is the fighting in the Blade films. We match the 
 | The sword stays the main weapon | A cut does 10 and never runs out; a round does 8 to 15 and there are ten |
 
 ## Hand-posed moves
-The cuts, the heavy, the stab behind, the spin, the kicks, the shots, both finishers, and the vampires' reeling, kneeling and dying are posed by hand (`tools/ref_moves.gd`). Still to come: throws, parry.
+The cuts, the heavy, the stab behind, the spin, the kicks, the shots, the finishers, and the vampires' reeling, kneeling and dying are posed by hand (`tools/ref_moves.gd`). Still to come: throws, parry.
 
 ## Checking a move
 Judge it from frames at the game camera, not from the clip alone: `tests/film.gd`, or `tests/act.gd` for a whole row of buttons.
