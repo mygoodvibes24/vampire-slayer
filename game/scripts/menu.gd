@@ -112,8 +112,8 @@ func show_page(p: String) -> void:
 			var row := HBoxContainer.new()
 			row.add_theme_constant_override("separation", 12)
 			col.add_child(row)
-			_button(row, "Options", func(): show_page("options"), false, 219)
-			_button(row, "Controls", func(): show_page("controls"), false, 219)
+			_button(row, "Options", func(): show_page.call_deferred("options"), false, 219)
+			_button(row, "Controls", func(): show_page.call_deferred("controls"), false, 219)
 			if paused:
 				_button(col, "Main menu", func(): to_title.emit())
 		"options":
@@ -138,7 +138,7 @@ func show_page(p: String) -> void:
 			_flag(b, "Screen shake", "shake")
 			_flag(b, "Invert look up and down", "invert_y")
 			_flag(b, "Show frame rate", "show_fps")
-			_button(col, "Back", func(): show_page("main"))
+			_button(col, "Back", func(): show_page.call_deferred("main"))
 		"controls":
 			_heading(col, "Controls", 58)
 			var g := GridContainer.new()
@@ -163,7 +163,7 @@ func show_page(p: String) -> void:
 					l.add_theme_color_override("font_color", BONE if i == 0 or r[0] == "" else DIM)
 					g.add_child(l)
 			_gap(col, 8)
-			first = _button(col, "Back", func(): show_page("main"))
+			first = _button(col, "Back", func(): show_page.call_deferred("main"))
 	if first != null and not Settings.phone_mode:
 		_focus.call_deferred(first)
 
