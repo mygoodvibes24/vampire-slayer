@@ -30,6 +30,8 @@ A dash goes where the stick points, backwards with the stick at rest. The pause 
 
 - Play it here: `godot --path game` (Godot 4.3). Phone Mode is a switch on the main menu.
 - Web version: `tools/build_web.sh` writes `build/web`; publish those files as they are, to the slug in `docs/TASKS.md`. GitHub does the same on every push to `main`, for https://mygoodvibes24.github.io/vampire-slayer/.
+
+**Trailer:** https://mygoodvibes24.github.io/vampire-slayer/trailer/ (page and film in `game/web/trailer`, original score, filmed in the game)
 - Sizes: `godot --headless --path game -s res://tests/scale_checks.gd` measures the built world against `game/scripts/world_scale.gd` and must say ALL GOOD.
 - Story: `godot --headless --fixed-fps 2000 --path game -s res://tests/story_checks.gd` has a scripted player go through the mission from start to end, die at every checkpoint and try the ways to get stuck, at 60 and 30 frames a second (`-- --only=whole --rate=30` for a part of it), and must say ALL GOOD.
 - Sword: `godot --headless --fixed-fps 2000 --path game -s res://tests/combat_checks.gd` plays the swings, kicks, shots, aiming, reloads, mixes, falls, dashes, jumps on to everything that carries him, and random buttons at 60 and 30 frames a second, and must say ALL GOOD (`-- --only=air` for the dashes and jumps alone). `tests/film.gd` makes a strip of frames of any move, `tests/act.gd` of any row of buttons.
