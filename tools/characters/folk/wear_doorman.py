@@ -44,7 +44,7 @@ def dress(fig, arm, C):
     b, _ = border(f2); k = np.zeros(len(v2)); k[b] = 0.55
     near = splits(v2, J); n = vnormals(v2, f2)
     v2 = v2 + n * (0.010 * sstep(-0.030, 0.0, near))[:, None]                      # torn edges stand off
-    m.part("jacket", v2, f2, uv2, W2, T["jacket"], np.maximum(k, 0.5 * sstep(-0.03, 0.0, near)), none, sub=0)
+    m.part("coat", v2, f2, uv2, W2, T["jacket"], np.maximum(k, 0.5 * sstep(-0.03, 0.0, near)), none, sub=0)
     # what shows through: the shirt under it
     a, g, u, w = cut(v, f, uv, W, d + 0.030)
     m.part("under", a - vnormals(a, g) * 0.009, g, u, w, 420, None, none, sub=0)
@@ -84,10 +84,10 @@ def dress(fig, arm, C):
 
     # ---- him
     X, Y, Z = fig.v.T; t, ad = along_arm(fig.v, J); N = J["neck"]
-    sel = [i for i in fig.bodyf if all(Z[j] > N[2] - 0.13 and (Z[j] > N[2] + 0.02 or (np.hypot(X[j], Y[j] - N[1]) < 0.215 and abs(X[j]) < 0.185)) for j in fig.faces[i])]
+    sel = [i for i in fig.bodyf if all(Z[j] > N[2] - 0.13 and (Z[j] > N[2] + 0.02 or (np.hypot(X[j], Y[j] - N[1]) < 0.32 and abs(X[j]) < 0.185)) for j in fig.faces[i])]
     m.head(sel, T["head"])
     for S, x in (("Left", 1), ("Right", -1)):
-        a, g, u, old = fig.take([i for i in fig.bodyf if all(X[j] * x > 0.33 and t[j] > 1.80 and ad[j] < 0.3 and Z[j] > 0.9 for j in fig.faces[i])])
+        a, g, u, old = fig.take([i for i in fig.bodyf if all(X[j] * x > 0.33 and t[j] > 1.80 and X[j] * x > 0.5 for j in fig.faces[i])])
         tip = sstep(0.12, 0.20, np.linalg.norm(a - J["l-hand"] * [x, 1, 1], axis=1))
         m.part("hand" + S, a, g, u, fig.W[old], T["hand"], 0.5 * tip, none, sub=1)
         # a finger of shirt cuff between sleeve and hand
@@ -95,4 +95,4 @@ def dress(fig, arm, C):
         a, g, u, w = cut(a, g, u, fig.W[old], np.minimum(along_arm(a, J)[0] - 1.66, 1.965 - along_arm(a, J)[0]))
         a = a + vnormals(a, g) * 0.007
         m.part("cuff" + S, a, g, u, w, 110, None, none, sub=0)
-    m.eyes(); m.teeth(fang=0.021, wide=0.0062, x=0.0175)
+    m.eyes(); m.teeth(fang=0.026, wide=0.0070, x=0.0175)

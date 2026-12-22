@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://b0q3cverdmu3x"
-path="res://.godot/imported/vampire_orm.jpg-449c5fd990faedc60ccf94c1115aefd7.ctex"
+uid="uid://bvc26rnrchnjl"
+path="res://.godot/imported/doorman_body_normal.jpg-30f7435204376759de406d152fa392b0.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/characters/vampire_orm.jpg"
-dest_files=["res://.godot/imported/vampire_orm.jpg-449c5fd990faedc60ccf94c1115aefd7.ctex"]
+source_file="res://assets/characters/doorman/doorman_body_normal.jpg"
+dest_files=["res://.godot/imported/doorman_body_normal.jpg-30f7435204376759de406d152fa392b0.ctex"]
 
 [params]
 
@@ -19,7 +19,7 @@ compress/mode=1
 compress/high_quality=false
 compress/lossy_quality=0.82
 compress/hdr_compression=1
-compress/normal_map=2
+compress/normal_map=0
 compress/channel_pack=0
 mipmaps/generate=true
 mipmaps/limit=-1

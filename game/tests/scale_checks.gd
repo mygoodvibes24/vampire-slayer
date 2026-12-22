@@ -96,11 +96,21 @@ func _run() -> void:
 	for f in m.folk:
 		var vb := box(skinned(f.node.get_node("Skeleton3D/Mesh")))
 		var c: Dictionary = Characters.ALL[f.node.get_parent().who]
-		if not c.has("body"):
-			near(f.kind + " (%s), as built" % f.node.get_parent().who, f.node.get_node("Skeleton3D/Mesh").mesh.get_aabb().size.y, f.height, 0.03)
+		near(f.kind + " (%s), as built" % f.node.get_parent().who, f.node.get_node("Skeleton3D/Mesh").mesh.get_aabb().size.y, f.height, 0.03)
 		var stands: float = f.height - c.get("stoop", 0.0) # hunched ones are that much lower on their feet
 		check(f.kind + ", standing", vb.size.y, stands - 0.09, stands + 0.03)
 		near(f.kind + "'s soles on the ground", vb.position.y - st.ground_y(f.node.global_position.x, f.node.global_position.z), 0.0, 0.03)
+
+	for v in m.vampires.slice(0, 2): # a driver and a waitress, kicked down: they lie on the street, not in it
+		var deepest := 0.0
+		for t in [0.5, 0.75, 0.95, 1.2, 1.5, 1.8]:
+			v.state = v.KNOCKED
+			v._t = t
+			v._pose(0.0)
+			await process_frame
+			deepest = minf(deepest, box(skinned(v.mesh)).position.y - st.ground_y(v.global_position.x, v.global_position.z))
+		v.reset()
+		check("%s kicked down, deepest in the ground" % v.who, deepest, -0.07, 0.03)
 
 	print("\n-- the frame (16:9)")
 	m.cam.view = 1

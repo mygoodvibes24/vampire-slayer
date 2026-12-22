@@ -94,7 +94,7 @@ ALL = {
             "cheek/*-cheek-bones-incr": 0.6, "cheek/*-cheek-volume-incr": 0.2, "ears/*-ear-scale-decr": 0.4, "ears/*-ear-shape-square": 0.4,
             "mouth/mouth-scale-horiz-incr": 0.7, "mouth/mouth-upperlip-volume-decr": 0.6, "mouth/mouth-lowerlip-volume-decr": 0.4, "mouth/mouth-angles-down": 0.6,
             "asym/asym-nose-1-l": 0.6, "asym/asym-jaw-1-r": 0.4, "asym/asym-brown-1-l": 0.3,
-            "faceunits/jawOpen": 0.16, "faceunits/browDownLeft": 0.8, "faceunits/browDownRight": 0.6, "faceunits/eyeWideLeft": 0.5, "faceunits/eyeWideRight": 0.6, "faceunits/noseSneerLeft": 0.6, "faceunits/noseSneerRight": 0.4,
+            "faceunits/jawOpen": 0.30, "faceunits/browDownLeft": 1.3, "faceunits/browDownRight": 1.1, "faceunits/eyeWideLeft": 0.35, "faceunits/eyeWideRight": 0.45, "faceunits/noseSneerLeft": 1.0, "faceunits/noseSneerRight": 0.7,
             "faceunits/mouthUpperUpLeft": 0.6, "faceunits/mouthUpperUpRight": 0.35, "faceunits/mouthLowerDownLeft": 0.5, "faceunits/mouthLowerDownRight": 0.4,
         },
         "shape": giant,

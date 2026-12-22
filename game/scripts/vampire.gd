@@ -118,10 +118,6 @@ func setup(n: String, w: String, at: Vector3, yaw: float, variant: int, spill: T
 		m.layers = 2 # they stand on the sidewalk: left out of the road's mirror
 		m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_wear(mat)
-	if c.has("body"): # (the old one, stretched)
-		var k := height / mesh.mesh.get_aabb().size.y
-		model.scale = Vector3(k * bulk, k, k * bulk)
-		model.position.y = 0.026 * height
 	model.rotation.y = yaw
 	for s in ["Left", "Right"]:
 		var h := Hands.new()
@@ -141,10 +137,9 @@ func _stuff(shader: String, part: String, spill: Texture2D, wear: Dictionary) ->
 	m.set_shader_parameter("spill_map", spill)
 	for t in ["albedo", "normal", "orm"]:
 		for e in [".jpg", ".png"]:
-			var p: String = (Characters.ALL[who].textures as String) % [Characters.ALL[who].get("body", part), t] + e
+			var p: String = (Characters.ALL[who].textures as String) % [part, t] + e
 			if ResourceLoader.exists(p):
 				m.set_shader_parameter(t + "_tex", load(p))
-	m.set_shader_parameter("tint", wear.get("tint", Color.WHITE))
 	for k in ["skin", "cloth1", "cloth2"]:
 		if wear.has(k):
 			m.set_shader_parameter(k + "_tint", wear[k])
@@ -173,28 +168,54 @@ func standing() -> bool:
 	return state == STAND or state == STAGGER or (state == KNOCKED and _t > UP_AT)
 
 
-## Whether a blade from a to b touches his body: [the point on his skin], or empty.
+## Whether a blade from a to b touches his body: [the point on his skin, the zone (characters.gd "hit")], or empty.
 func touched_by(a: Vector3, b: Vector3) -> Array:
-	if state == KNOCKED and _t > DOWN_AT * 0.8 and _t < UP_AT - 0.3: # down there nothing reaches him
-		return []
-	var mid := middle()
-	if Geometry3D.get_closest_point_to_segment(mid, a, b).distance_squared_to(mid) > height * height * 0.64: # nowhere near him
+	if not _in_reach(a, b):
 		return []
 	var x := model.global_transform
 	var best: Array = []
 	var least := REACH
-	if _limbs.is_empty():
-		for h in Characters.ALL[who].hit:
-			_limbs.append([anim.bone_at(h[0]).origin, anim.bone_at(h[1]) * Vector3(0, h[3] if h.size() > 3 else 0.0, 0), h[2]])
 	for h in _limbs: # the limbs and trunk he is made of, as he stands now
-		var p := Geometry3D.get_closest_points_between_segments(a, b, x * h[0], x * h[1])
-		var gap: float = p[0].distance_to(p[1]) - h[2]
+		var p := Geometry3D.get_closest_points_between_segments(a, b, x * h[1], x * h[2])
+		var gap: float = p[0].distance_to(p[1]) - h[3]
 		if gap < least:
 			least = gap
 			# the wound shows on the side he was struck from
 			var out := (a - p[1]) * Vector3(1, 0, 1)
-			best = [p[1] + (out.normalized() if out.length() > 0.01 else Vector3.BACK) * h[2] * 0.9]
+			best = [p[1] + (out.normalized() if out.length() > 0.01 else Vector3.BACK) * h[3] * 0.9, h[0]]
 	return best
+
+
+## The first of him a straight shot from a to b goes into: [the point on his skin, the zone, metres from a], or
+## empty. For bullets: a blade takes what it cuts deepest, a bullet what is in front.
+func shot_by(a: Vector3, b: Vector3) -> Array:
+	if not _in_reach(a, b):
+		return []
+	var x := model.global_transform
+	var best: Array = []
+	for h in _limbs:
+		var p := Geometry3D.get_closest_points_between_segments(a, b, x * h[1], x * h[2])
+		var off: float = p[0].distance_to(p[1])
+		if off >= h[3]:
+			continue
+		var far: float = maxf(a.distance_to(p[0]) - sqrt(h[3] * h[3] - off * off), 0.0)
+		if best.is_empty() or far < best[2]:
+			best = [a + (b - a).normalized() * far, h[0], far]
+	return best
+
+
+## Near enough to a line from a to b to be worth measuring, and not flat on the ground, where nothing reaches him.
+## Works out where his limbs are, once for every pose.
+func _in_reach(a: Vector3, b: Vector3) -> bool:
+	if state == KNOCKED and _t > DOWN_AT * 0.8 and _t < UP_AT - 0.3:
+		return false
+	var mid := middle()
+	if Geometry3D.get_closest_point_to_segment(mid, a, b).distance_squared_to(mid) > height * height * 0.64:
+		return false
+	if _limbs.is_empty():
+		for h in Characters.ALL[who].hit:
+			_limbs.append([h[0], anim.bone_at(h[1]).origin, anim.bone_at(h[2]) * Vector3(0, h[4] if h.size() > 4 else 0.0, 0), h[3]])
+	return true
 
 
 ## A cut or a kick: `along` is the way it was going, `from` where the one who did it stands, `shove` how

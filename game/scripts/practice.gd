@@ -25,7 +25,7 @@ func setup(m: Node) -> void:
 	var b := _door(Vector3(-13, 0, 28))
 	main.vampire("Fledgling2", "waitress", Vector3(-9.85, 0, b.pos.z + 0.6), 0.55, 0, FLEDGLING_HEALTH)
 	var c: Dictionary = main.street.club_door
-	main.vampire("Doorman", "olddoor", c.pos + c.normal * 0.75 - c.right * 1.55, atan2(c.normal.x, c.normal.z) + 0.25, 0, DOORMAN_HEALTH, true)
+	main.vampire("Doorman", "doorman", c.pos + c.normal * 0.75 - c.right * 1.55, atan2(c.normal.x, c.normal.z) + 0.25, 0, DOORMAN_HEALTH, true)
 	# a few together, to try the moves for a crowd
 	for g in [["Fledgling3", "waitress", 1, Vector3(-1.9, 0, 32.6), 0.25], ["Fledgling4", "driver", 1, Vector3(-0.3, 0, 31.4), -0.1], ["Fledgling5", "waitress", 2, Vector3(1.2, 0, 32.8), -0.4]]:
 		main.vampire(g[0], g[1], g[3], g[4], g[2], FLEDGLING_HEALTH)

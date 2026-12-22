@@ -3,7 +3,7 @@ SKINPIC = "makehuman_system_assets/skins/old_caucasian_male/old_lightskinned_mal
 SUIT = "suits01/clothes/toigo_suit_with_dinner_jacket/SuitDinnerJacket"
 SHOE = "makehuman_system_assets/clothes/shoes04/"
 BLACK = np.array([0.0125, 0.0120, 0.0135]); SATIN = np.array([0.0085, 0.0082, 0.0095]); WHITE = np.array([0.40, 0.385, 0.340])
-DENSITY.update({"head": 1.30, "hand": 0.70, "jacket": 0.50, "under": 0.5, "trousers": 0.38, "shoes": 0.45, "shirt": 0.8, "collar": 0.6, "cuff": 0.4, "bow": 0.6, "eyes": 3.6})
+DENSITY.update({"head": 1.30, "hand": 0.70, "coat": 0.50, "under": 0.5, "trousers": 0.38, "shoes": 0.45, "shirt": 0.8, "collar": 0.6, "cuff": 0.4, "bow": 0.6, "eyes": 3.6})
 TONE = GREY * [0.93, 0.95, 0.97]
 NECK = J["neck"]
 
@@ -23,7 +23,8 @@ def scar(q, a, b, w):
 def paint(part, q, n, cu, br, uv, nl):
     x, y, z = q.T; one = np.ones(len(q)); fr = (y < -0.02) * 1.0
     if part == "head":
-        h, c, r, i, s = face(q, n, uv, br, SKINPIC, TONE, run=0.17, spread=0.042, scalp=SCALP, vein=0.95, mouth_blood=0.95)
+        h, c, r, i, s = face(q, n, uv, br, SKINPIC, TONE, run=0.17, spread=0.052, scalp=SCALP, vein=0.95, mouth_blood=0.95)
+        d = eye_dark(q, 0.034, 0.030); c = c * (1 - 0.80 * d)[:, None]
         e = _EY["Left"]; E2 = _EY["Right"]
         # an old scar through the right brow, folds in the thick neck
         k = scar(q, [E2[0] - 0.012, E2[1] - 0.030, E2[2] + 0.058], [E2[0] + 0.006, E2[1] - 0.030, E2[2] + 0.014], 0.0045)
@@ -62,10 +63,10 @@ def paint(part, q, n, cu, br, uv, nl):
     # black wool; the same cut as the white jacket its picture shows, so only its folds are used
     rel = cloth_relief(SUIT + "-norm.png", uv, n, 0.9)
     d = lum(sample(None, uv, soft(SUIT + ".png", 1.0)))
-    satin = (d < 0.12) * one * (part == "jacket")
+    satin = (d < 0.12) * one * (part == "coat")
     c = mix(np.tile(BLACK, (len(q), 1)), SATIN, satin) * (1 + 0.22 * fbm(q, 0.09, 268))[:, None]; r = 0.86 - 0.42 * satin
     h = 0.00012 * fabric(q, 0.0018) * (1 - satin)
-    if part == "jacket":
+    if part == "coat":
         k = splits(q, J); pull = sstep(-0.16, -0.01, k)   # drawn tight towards every split
         ps = vnoise(np.stack([z * 1.0, (np.abs(x) + y) * 0.16, x * 0], 1), 0.022, 269); h = h + 0.0026 * ps * pull; c = c * (1 + 0.35 * ps * pull)[:, None]
         fray = sstep(-0.012, -0.002, k + 0.004 * vnoise(q, 0.004, 270)); c = mix(c, np.array([0.060, 0.056, 0.054]), 0.7 * fray)

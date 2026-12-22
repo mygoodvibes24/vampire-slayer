@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://r0cvhmr50ocq"
-path="res://.godot/imported/vampire_albedo.jpg-eee552090a6a3d55c90f020c45a5f653.ctex"
+uid="uid://df5pi5ljh8i8d"
+path="res://.godot/imported/doorman_body_orm.jpg-3f6a9082fc7d4762928b7b09b973dd33.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/characters/vampire_albedo.jpg"
-dest_files=["res://.godot/imported/vampire_albedo.jpg-eee552090a6a3d55c90f020c45a5f653.ctex"]
+source_file="res://assets/characters/doorman/doorman_body_orm.jpg"
+dest_files=["res://.godot/imported/doorman_body_orm.jpg-3f6a9082fc7d4762928b7b09b973dd33.ctex"]
 
 [params]
 
@@ -19,7 +19,7 @@ compress/mode=1
 compress/high_quality=false
 compress/lossy_quality=0.82
 compress/hdr_compression=1
-compress/normal_map=2
+compress/normal_map=0
 compress/channel_pack=0
 mipmaps/generate=true
 mipmaps/limit=-1

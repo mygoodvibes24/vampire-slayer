@@ -36,6 +36,34 @@ func check(what: String, got: float, lo: float, hi: float, unit := "") -> void:
 
 
 ## Puts him at a spot facing up the street with vampires at places relative to him (x right, y ahead).
+## Every kind of body, struck in every place by a blade across it and by a straight shot: the right zone answers.
+func _zones() -> void:
+	var seen := {}
+	for v in m.vampires:
+		if seen.has(v.who):
+			continue
+		seen[v.who] = true
+		v.reset()
+		v._pose(0.0)
+		var x: Transform3D = v.model.global_transform
+		var front: Vector3 = x.basis.z.normalized() * 1.2
+		var side: Vector3 = x.basis.x.normalized() * 0.02
+		var wrong := []
+		for z in [["head", "Head", "Head", 0.4], ["body", "Spine01", "Spine01", 0.0], ["left leg", "LeftLeg", "LeftFoot", 0.4], ["right leg", "RightLeg", "RightFoot", 0.4]]:
+			var at: Vector3 = x * (v.anim.bone_at(z[1]).origin as Vector3).lerp(v.anim.bone_at(z[2]).origin, z[3])
+			var cut: Array = v.touched_by(at - side, at + side)
+			var shot: Array = v.shot_by(at + front, at - front)
+			if cut.is_empty() or cut[1] != z[0]:
+				wrong.append("cut " + z[0])
+			if shot.is_empty() or (shot[1] != z[0] and not (z[0] == "body" and String(shot[1]).ends_with("arm"))): # (an arm held before him takes it)
+				wrong.append("shot " + z[0])
+		if not wrong.is_empty():
+			print("      ", v.who, ": ", wrong)
+		check("%s: head, body and each leg answer to blade and shot, wrong ones" % v.who, wrong.size(), 0, 0)
+		var over: Vector3 = v.global_position + Vector3.UP * (v.height + 0.25)
+		check("  a shot over the head, hits", v.shot_by(over + front, over - front).size(), 0, 0)
+
+
 func stage(at_a: Vector2, at_b := Vector2(0, -30), at_d := Vector2(0, -40)) -> void:
 	h.place(Vector3(0, 0, 30), PI)
 	h.stick = Vector2.ZERO
@@ -137,6 +165,7 @@ func _run() -> void:
 	h.struck.connect(func(who, _p, _al, sw): cuts.append([who, clock, sw.damage]))
 	var len: AABB = h.anim.sheath.sword.mesh.get_aabb()
 	check("the sword, pommel to tip", len.size.z * h.model.scale.x, 0.95, 1.05, "m")
+	_zones()
 	for rate in [60, 30]:
 		dt = 1.0 / rate
 		print("\n-- at %d frames a second" % rate)
