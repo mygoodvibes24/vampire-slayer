@@ -73,9 +73,27 @@ Everything is in `tools/characters/look.py`. Then run `tools/characters/build.sh
 
 Colours are linear light, not the numbers a colour picker shows. The bite scar is `BITE` and the lines after it in `paint.py`.
 
-### Lessons for task 6
-- Same skeleton (`export.py`) means fingers, twist bones and moves work at once: an entry in `characters.gd`, `retarget.gd` for the old clips, `bake_moves.gd`, done. The old vampire's clips are in `vampire.scn`: keep it until they are carried over.
-- **Longer legs:** knees bent as much as on the short body make a crouch. `LIFT` and `UPRIGHT` in `retarget.gd` raise him and straighten his back. The Doorman's short legs will need the opposite.
+## The three vampires, as built (task 6)
+In `game/assets/characters/driver/`, `waitress/`, `doorman/`, on Dominic's skeleton (59 bones).
+
+| | Driver | Waitress | Doorman |
+|---|---|---|---|
+| Height as built | 1.78 m | 1.67 m, stands about 1.47 hunched | 2.30 m |
+| Triangles, near / far | 10,076 / 2,647 | 11,912 / 3,169 | 12,358 / 3,256 |
+| Draw calls | 2: all of him, hair | 2 | 1 |
+| Colours in Practice | 3 sets | 3 sets | 1 |
+
+- **Pictures:** one 1024 set each for everything (colour, relief, shade/roughness/part) and a 512 for hair. The lighter copy takes over at 15 m, 8 m in Phone Mode (`NEAR` in `vampire.gd`).
+- **A crowd without twins:** `wear` in `characters.gd` is a list of colour sets over the same pictures: skin, first cloth, second cloth, hair. The blue channel of the `orm` picture says which is which (nothing on them is metal); 1 is the eyes, which throw light back. `main.vampire(name, who, at, yaw, variant, health, tough)` picks one.
+- **Hit zones:** `hit` in `characters.gd`: "head", "body", "left arm", "right arm", "left leg", "right leg", capsules that follow the pose. `vampire.touched_by(a, b)` gives `[point, zone]` for a blade, `vampire.shot_by(a, b)` gives `[point, zone, metres]` for a bullet: the first part a straight shot goes into. Nothing reacts to the zone yet: task 7.
+- **Stance:** `ref_idle_driver`, `ref_idle_waitress`, `ref_idle_doorman` in `tools/ref_moves.gd`. `twitch` makes her go through hers in snatches. The jaw drops when they are hurt.
+- **Kicked:** `ref_knocked`: folds, lands on his seat, rolls up over his shoulders, drops crooked on one side, gets up. The Doorman is never knocked down.
+- **Rebuild:** `tools/characters/folk/build.sh driver` (needs `CHAR_WORK` and `PY`). `people.py`: figure, face, triangles. `wear_<who>.py`: clothes and hair. `paint_<who>.py`: colours, blood, badges. Then import, `tools/retarget.gd` if the figure changed, `tools/bake_moves.gd -- --who=driver`.
+- **Weak spots:** the waitress's locks are flat strips, a little like dreadlocks up close; stagger and death are still the old clips; badge and name tag are only readable close up; the Doorman's death puts a hand through the road for a moment while he burns.
+
+### Lessons for the next body
+- Same skeleton (`export.py`) means fingers, twist bones and moves work at once: an entry in `characters.gd`, `retarget.gd` for the old clips, `bake_moves.gd`, done. The vampires' stagger and death now live in `driver/clips.res`: `--from=res://assets/characters/driver/driver.glb --from-clips=res://assets/characters/driver/clips.res`.
+- **Longer legs:** knees bent as much as on the short body make a crouch. `LIFT` and `UPRIGHT` in `retarget.gd` raise him and straighten his back. The Doorman's short legs needed nothing: his stagger and death fit as they are.
 - **Feet:** measure the new gait with `tests/gait_probe.gd` and copy its numbers into `CLIPS` in `hero_anim.gd`, or the feet slide.
 - **Sword arm:** the way the old bones roll is not carried over. `tools/wrist.gd` picks elbow and grip so that forearm and wrist stay human.
 - The jacket and hair must be judged in the street, not in Blender: painted pale wear on edges showed as a ragged fringe there.

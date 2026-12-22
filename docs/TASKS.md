@@ -10,8 +10,8 @@ One at a time, in order. **Play link:** https://mygoodvibes24.github.io/vampire-
 - [x] **4. Sword moves posed by hand, and the KICK button**, from [`MOVES_FROM_VIDEO.md`](MOVES_FROM_VIDEO.md) (test only, named `ref_*`). Details below.
 - [x] 5A. **Dominic's new body, made in Blender**: modelled, rigged, pose-tested and seen in the street, not in the live game ([`CHARACTERS.md`](CHARACTERS.md))
 - [x] 5B. **Dominic is in the game** in place of Sol, with every move, real fists and fingers, sword on the back. As built: [`CHARACTERS.md`](CHARACTERS.md). Not yet played on a real phone
-- [ ] 6. **Next: the driver, the waitress and the Doorman**, made in Blender, replacing the shared vampire
-- [ ] 7. **Animations, and sword + kick + gun as one fight** (owner's priority, Dec 22). Details below.
+- [x] 6. **The driver, the waitress and the Doorman**, made in Blender; the shared vampire is gone. In Practice: two drivers, three waitresses, no two alike, and the Doorman at the door of The Lantern. Each has his own stance, hit zones and a lighter copy for distance; a kicked fledgling tumbles and gets up. As built: [`CHARACTERS.md`](CHARACTERS.md). Not yet played on a real phone
+- [ ] 7. **Next: animations, and sword + kick + gun as one fight** (owner's priority, Dec 22). Details below.
 - [ ] 8. **Jump and dash** (owner, Dec 21). Details below.
 - [ ] 9. Fledglings that wake, chase and attack; the hero's health, death and retry
 - [ ] 10. **Prologue part 1** (beats 1-3): Story on the main menu, objectives, radio lines with subtitles, checkpoints
@@ -41,7 +41,7 @@ The order follows "Building order" in [`CAMPAIGN.md`](CAMPAIGN.md). Searching, t
 - Practice has three more fledglings on the road ahead of the start.
 - **Where it is:** `tools/ref_moves.gd` (the poses), `tools/bake_moves.gd` (how a pose is written; run it after a change), `swings.gd` (timing, damage, reach). A pistol shot would be another word in `hero.gd` `_choose()`.
 - **Buttons:** `touch_controls.gd` `THUMB` already has places for JUMP and GUN; add them to `SHOWN`. Free for them: Space, gamepad A, LB, LT.
-- **Not done yet:** the heavy cut on a single vampire is still an older clip; the kicked vampire falls flat, he does not roll; a second kick passes over one who is already lying down; a cut chain goes for the nearest one each time, not a new one on purpose; not yet played on a real phone.
+- **Not done yet:** the heavy cut on a single vampire is still an older clip; a second kick passes over one who is already lying down; a cut chain goes for the nearest one each time, not a new one on purpose; not yet played on a real phone.
 
 ## Jump and dash (task 8), what to build
 - **JUMP** button on the phone (Space, gamepad A). A real, weighty jump: about 1 m standing, further with a run. No double jump for now. He can land on car bonnets and roofs, the bus and low walls, and drop off them; he still cannot leave the street.
