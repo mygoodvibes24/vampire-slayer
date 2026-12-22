@@ -4,6 +4,7 @@ extends SceneTree
 ## (the parked cars are only measured with a real renderer: xvfb-run godot --rendering-driver opengl3 ...)
 ## Exits 1 if anything is off.
 
+const Characters = preload("res://scripts/characters.gd")
 const WS = preload("res://scripts/world_scale.gd")
 const HeroAnim = preload("res://scripts/hero_anim.gd")
 
@@ -94,7 +95,11 @@ func _run() -> void:
 	near("hero's soles on the ground", box(hero).position.y - m.hero.global_position.y, 0.0, 0.04)
 	for f in m.folk:
 		var vb := box(skinned(f.node.get_node("Skeleton3D/Mesh")))
-		check(f.kind + ", standing", vb.size.y, f.height - 0.09, f.height + 0.03)
+		var c: Dictionary = Characters.ALL[f.node.get_parent().who]
+		if not c.has("body"):
+			near(f.kind + " (%s), as built" % f.node.get_parent().who, f.node.get_node("Skeleton3D/Mesh").mesh.get_aabb().size.y, f.height, 0.03)
+		var stands: float = f.height - c.get("stoop", 0.0) # hunched ones are that much lower on their feet
+		check(f.kind + ", standing", vb.size.y, stands - 0.09, stands + 0.03)
 		near(f.kind + "'s soles on the ground", vb.position.y - st.ground_y(f.node.global_position.x, f.node.global_position.z), 0.0, 0.03)
 
 	print("\n-- the frame (16:9)")

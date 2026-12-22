@@ -133,7 +133,7 @@ def paint_shine(q, n, cu, br, uv, nl, iris=(0.62, 0.50, 0.22)):
     red = line(vnoise(np.stack([a * 0.9, d * 0.012, d * 0], 1), 0.17, 240), 0.10) * sstep(26, 50, d); w = mix(w, np.array([0.10, 0.008, 0.008]), 0.7 * red)
     i_ = np.array(iris) * (0.75 + 0.35 * np.cos(a * 23 + 3 * np.sin(a * 5)) * sstep(8, 24, d))[:, None]
     on = sstep(25.5, 22.5, d); c = mix(w, i_, on)
-    c = mix(c, np.array([0.01, 0.006, 0.004]), np.maximum(line(d - 24.5, 2.4) * 0.85, sstep(8.0, 5.5, d)))
+    c = mix(c, np.array([0.01, 0.006, 0.004]), np.maximum(line(d - 24.5, 2.4) * 0.85, sstep(9.0, 4.0, d) * 0.9))
     return np.zeros(len(q)), c, np.full(len(q), 0.12), np.full(len(q), SHINE), np.ones(len(q))
 
 

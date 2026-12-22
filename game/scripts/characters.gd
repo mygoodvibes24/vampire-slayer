@@ -18,6 +18,7 @@ extends RefCounted
 ##   idle    his own stance, one of the hand-posed moves
 ##   claws   how far his fingers are bent, 0 to 1
 ##   hang    radians his head hangs in that stance: he lifts it that much to look at the hero
+##   stoop   metres his stance takes off his height
 ##   twitch  seconds: he goes through his stance in snatches this long
 ##   hit     where a blade or boot finds him: [joint, joint, radius (, metres on along the second)]
 ##   wear    the colours he comes in, over his pictures: skin, cloth1, cloth2, hair
@@ -59,6 +60,25 @@ const ALL := {
 		"wear": [{},
 			{"skin": Color(0.80, 0.74, 0.70), "cloth1": Color(0.92, 0.80, 0.62), "cloth2": Color(1.9, 1.5, 1.1), "hair": Color(2.6, 2.4, 2.2)},
 			{"skin": Color(0.55, 0.47, 0.43), "cloth1": Color(0.62, 0.72, 0.70), "cloth2": Color(1.0, 1.5, 1.3), "hair": Color(0.45, 0.45, 0.45)}],
+	},
+	"waitress": {
+		"scene": "res://assets/characters/waitress/waitress.glb",
+		"clips": "res://assets/characters/waitress/clips.res",
+		"moves": "res://assets/characters/waitress/moves.res",
+		"rig": "vampire",
+		"textures": "res://assets/characters/waitress/waitress_%s_%s",
+		"height": WS.WAITRESS_H,
+		"bulk": 0.9,
+		"idle": "ref_idle_waitress",
+		"claws": 0.24,
+		"hang": 0.05,
+		"twitch": 0.55,
+		"stoop": 0.21,
+		"hit": [["Hips", "Spine01", 0.145], ["Spine01", "Spine", 0.13], ["neck", "Head", 0.09, 0.10], ["LeftArm", "LeftForeArm", 0.045], ["RightArm", "RightForeArm", 0.045],
+			["LeftForeArm", "LeftHand", 0.04], ["RightForeArm", "RightHand", 0.04], ["LeftUpLeg", "LeftLeg", 0.10], ["RightUpLeg", "RightLeg", 0.10], ["LeftLeg", "LeftFoot", 0.05], ["RightLeg", "RightFoot", 0.05]],
+		"wear": [{},
+			{"skin": Color(0.84, 0.78, 0.70), "cloth1": Color(1.5, 2.3, 2.5), "cloth2": Color(0.92, 0.90, 0.80), "hair": Color(0.35, 0.40, 0.50)},
+			{"skin": Color(0.52, 0.44, 0.40), "cloth1": Color(3.4, 1.0, 1.1), "cloth2": Color(0.82, 0.86, 0.90), "hair": Color(0.22, 0.24, 0.28)}],
 	},
 	"old": {
 		"scene": "res://assets/characters/vampire.scn",

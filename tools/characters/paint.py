@@ -521,7 +521,10 @@ def _bite():
     return list(h[0])
 
 
-BITE = _bite()
+try:
+    BITE = _bite()
+except TypeError:  # a neck of another size has no such place (folk/)
+    BITE = [9.0, 9.0, 9.0]
 print("bite at", np.round(BITE, 3))
 _HAIRS = {"beard": canvas(curls(26000, 0.0045, 2)), "brow": canvas(brows)} if "head" in os.environ.get("SHEETS", "head") else {}
 

@@ -45,6 +45,7 @@ var mat: ShaderMaterial
 var burn_mat: ShaderMaterial
 var hair_mat: ShaderMaterial
 var jaw := -1
+var _limbs := [] # where he can be hit, in his own space, for the pose he is in
 var _gape := 0.0 # his mouth, wider than it hangs
 var mesh: MeshInstance3D
 var far_mesh: MeshInstance3D
@@ -176,11 +177,17 @@ func standing() -> bool:
 func touched_by(a: Vector3, b: Vector3) -> Array:
 	if state == KNOCKED and _t > DOWN_AT * 0.8 and _t < UP_AT - 0.3: # down there nothing reaches him
 		return []
+	var mid := middle()
+	if Geometry3D.get_closest_point_to_segment(mid, a, b).distance_squared_to(mid) > height * height * 0.64: # nowhere near him
+		return []
 	var x := model.global_transform
 	var best: Array = []
 	var least := REACH
-	for h in Characters.ALL[who].hit: # the limbs and trunk he is made of, as he stands now
-		var p := Geometry3D.get_closest_points_between_segments(a, b, x * anim.bone_at(h[0]).origin, x * (anim.bone_at(h[1]) * Vector3(0, h[3] if h.size() > 3 else 0.0, 0)))
+	if _limbs.is_empty():
+		for h in Characters.ALL[who].hit:
+			_limbs.append([anim.bone_at(h[0]).origin, anim.bone_at(h[1]) * Vector3(0, h[3] if h.size() > 3 else 0.0, 0), h[2]])
+	for h in _limbs: # the limbs and trunk he is made of, as he stands now
+		var p := Geometry3D.get_closest_points_between_segments(a, b, x * h[0], x * h[1])
 		var gap: float = p[0].distance_to(p[1]) - h[2]
 		if gap < least:
 			least = gap
@@ -516,6 +523,7 @@ func reset() -> void:
 
 # ---------------------------------------------------------------- his body
 func _pose(delta: float) -> void:
+	_limbs.clear()
 	var c: Dictionary = anim.clips.idle
 	anim.mix(c, fposmod(_idle_at(), c.len))
 	match state:

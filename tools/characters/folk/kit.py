@@ -156,6 +156,32 @@ class Garment:
         return s.v[used].copy(), [tuple(int(r[j]) for j in f) for f in fs], uv, s.W[used]
 
 
+def cut(v, f, uv, W, d):
+    """Keeps the side where d (per vertex) >= 0, cut clean along the line, with picture places and weights."""
+    V, WW, F, U, at, o = list(v), list(W), [], [], {}, 0
+    for x in f:
+        u = uv[o:o + len(x)]; o += len(x); q, w = [], []
+        for i in range(len(x)):
+            a, b = x[i], x[(i + 1) % len(x)]; ua, ub = u[i], u[(i + 1) % len(x)]
+            if d[a] >= 0:
+                q.append(a); w.append(ua)
+            if (d[a] < 0) != (d[b] < 0) and d[a] != 0 and d[b] != 0:
+                t = d[a] / (d[a] - d[b]); k = (min(a, b), max(a, b))
+                if k not in at:
+                    at[k] = len(V); V.append(v[a] + (v[b] - v[a]) * t); WW.append(W[a] + (W[b] - W[a]) * t)
+                q.append(at[k]); w.append(ua + (ub - ua) * t)
+        if len(q) > 2:
+            F.append(tuple(q)); U += w
+    used = np.unique(np.concatenate([np.array(x) for x in F])); r = np.full(len(V), -1); r[used] = np.arange(len(used))
+    return np.array(V)[used], [tuple(int(r[j]) for j in x) for x in F], np.array(U), np.array(WW)[used]
+
+
+def biggest(v, f, uv, W):
+    """Only the largest loose piece."""
+    c = components(len(v), f); n = np.bincount(c).argmax(); d = np.where(c == n, 1.0, -1.0)
+    return cut(v, f, uv, W, d)
+
+
 def components(n, f):
     """Loose pieces: a number per vertex."""
     par = np.arange(n)

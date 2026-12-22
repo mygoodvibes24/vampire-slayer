@@ -135,6 +135,19 @@ const MOVES := {
 		"left": [["on", 0, 5.2, 0.125, 0.10, 12]],
 		"right": [["on", 0, 5.2, -0.165, 0.02, -26]]},
 
+	# The waitress: folded over herself on bent knees, head thrust out, claws up before her
+	"ref_idle_waitress": {"rig": "waitress", "len": 4.4, "lag": 0.0, "loop": true,
+		"keys": [
+			[0.0, {"hip": [0.012, -0.100, -0.030], "pel": [10, 16, 0], "chest": [14, 40, -6], "look": [-6, -4, -14], "r": [-4, -14, 0.60], "l": [14, -40, 0.70], "re": [-0.55, -0.9, -0.3], "le": [0.55, -0.9, -0.3]}],
+			[0.5, {"hip": [0.020, -0.108, -0.030], "chest": [10, 42, -2], "look": [16, 2, 10], "r": [2, -8, 0.56], "l": [10, -44, 0.72]}],
+			[1.1, {"hip": [0.016, -0.100, -0.026], "chest": [12, 38, -5], "look": [14, -2, 14], "r": [-6, -20, 0.64], "l": [16, -34, 0.66]}],
+			[1.7, {"hip": [-0.010, -0.112, -0.034], "pel": [4, 17, 0], "chest": [2, 44, 4], "look": [-18, 4, 6], "r": [-12, -24, 0.66], "l": [4, -26, 0.60]}],
+			[2.3, {"hip": [-0.006, -0.104, -0.030], "chest": [4, 40, 2], "look": [-22, -4, -8], "r": [-4, -12, 0.58], "l": [10, -32, 0.66]}],
+			[3.3, {"hip": [0.004, -0.114, -0.030], "pel": [8, 18, 0], "chest": [12, 45, -4], "look": [2, 6, -20], "r": [4, -6, 0.54], "l": [16, -40, 0.70]}],
+			[4.4, {"hip": [0.012, -0.100, -0.030], "pel": [10, 16, 0], "chest": [14, 40, -6], "look": [-6, -4, -14], "r": [-4, -14, 0.60], "l": [14, -40, 0.70]}]],
+		"left": [["on", 0, 4.4, 0.095, 0.10, 4]],
+		"right": [["on", 0, 4.4, -0.115, -0.10, -20]]},
+
 	# ---- a vampire kicked off his feet: folds over the boot, comes down on his seat, is rolled up over his
 	# shoulders by the push, legs in the air, drops back crooked on his right side, drags himself up
 	"ref_knocked": {"rig": "vampire", "len": 2.5, "lag": 0.0,

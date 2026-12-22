@@ -28,3 +28,10 @@ Built by the scripts in `tools/characters/folk/`. Everything outside those scrip
 - Base body, shape targets and weights: MakeHuman, as for Dominic, with the same `hands01` fingers and knuckles
 - From MakeHuman's own system assets (released as CC0, September 2020): `male_casualsuit01` (cut into a shirt and trousers), `shoes04`, `short04` hair (cut down to a fringe), and the fine detail of the skin `old_caucasian_male`
 - Tie, teeth, eyes, badge, patches, blood and all colours: modelled and painted by the scripts
+
+## The waitress (`characters/waitress/`), made here in Blender, 2026-12
+Built by the same scripts. From outside them, all CC0:
+- Base body, shape targets and weights as for the driver
+- From MakeHuman's own system assets (CC0): `ponytail01` hair, and the fine detail of the skin `young_caucasian_female`
+- From the community pack `shoes01` (CC0): ballet flats (MRT)
+- Dress, apron, collar, tights, name tag, loose locks and all colours: modelled and painted by the scripts
