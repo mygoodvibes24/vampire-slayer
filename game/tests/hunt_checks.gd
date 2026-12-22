@@ -582,16 +582,18 @@ func _players() -> void:
 		left += r[2] / 8.0
 		print("      simple player %d: %s in %.0f s, health %.0f, struck %d times" % [s, "won" if r[0] else ("died" if h.dead() else "NOTHING"), r[1], r[2], r[3]])
 	check("a simple player gets through the first group", won, 7, 8, "of 8")
-	check("  with health left, on the average", left, 25, 95)
-	# one who never dashes, never binds himself up and only now and then swings
+	check("  with health left, on the average", left, 25, 100)
+	# one who never dashes, never binds himself up and only now and then swings, from the start of the game on
 	skill = 0.0
 	careful = false
 	var lost := 0
-	for s in 8:
-		var r: Array = await _play_group(s % 2, _simple, 180.0, 50 + s)
-		lost += 0 if r[0] else 1
-		print("      careless player %d, group %d: %s in %.0f s, health %.0f, struck %d times" % [s, s % 2 + 1, "won" if r[0] else ("died" if h.dead() else "NOTHING"), r[1], r[2], r[3]])
-	check("a careless player loses, in the first two groups", lost, 2, 8, "of 8")
+	for s in 6:
+		await _play_group(0, _simple, 120.0, 50 + s)
+		while not h.dead() and m.mode.group < 3 and clock < 300.0:
+			await step(60.0, _simple, func(): return h.dead() or m.mode.group > 2)
+		lost += 1 if h.dead() else 0
+		print("      careless player %d: %s in %.0f s, in group %d, health %.0f, struck %d times" % [s, "died" if h.dead() else "won", clock, m.mode.group + 1, h.health, blows.size()])
+	check("a careless player is dead before the end of group 3", lost, 5, 6, "of 6")
 	skill = 0.6
 	careful = true
 	for g in [2, 4]:

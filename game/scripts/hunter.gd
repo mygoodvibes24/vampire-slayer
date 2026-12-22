@@ -300,6 +300,7 @@ func _go(goal: Vector3, near: float, slow: bool, delta: float) -> void:
 			d = maxf(d, near + 0.6)
 	# the others
 	var push := Vector3.ZERO
+	var close: Array[Vector3] = [] # the way to each one he would soon run into
 	for o in pack.folk:
 		if o == v or not o.alive() or absf(o.global_position.y - here.y) > 1.2:
 			continue
@@ -307,6 +308,8 @@ func _go(goal: Vector3, near: float, slow: bool, delta: float) -> void:
 		var room: float = 0.65 + 0.32 * (v.bulk + o.bulk)
 		if off.length() < room and off.length() > 0.001:
 			push += off.normalized() * (room - off.length()) / room
+			if off.length() < room - 0.18:
+				close.append(-off.normalized())
 	var most: float = w.prowl if slow else w.run
 	if v.tough:
 		_running = false
@@ -322,6 +325,10 @@ func _go(goal: Vector3, near: float, slow: bool, delta: float) -> void:
 	if push.length() > 0.05:
 		dir = (dir + push * 2.6).normalized() if want > 0.0 else push.normalized()
 		want = maxf(want, minf(push.length() * 3.0, w.prowl)) if want <= 0.0 and push.length() > 0.25 else want
+	for c in close: # (past him, not on into him)
+		if dir.dot(c) > 0.0:
+			dir = dir.slide(c) + c.cross(Vector3.UP) * 0.15
+	dir = dir.normalized()
 	if want <= 0.05:
 		_speed = move_toward(_speed, 0.0, w.push * 1.2 * delta)
 		_stuck = 0.0

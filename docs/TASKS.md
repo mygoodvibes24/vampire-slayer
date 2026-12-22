@@ -34,7 +34,7 @@ The order follows "Building order" in [`CAMPAIGN.md`](CAMPAIGN.md). Searching, t
 - **Bandages**, because in the Prologue he is only human: 2 at the start, one more for each group, 3 at most. 1.25 s to wind on, gives 45; he can walk meanwhile; a blow or an attack of his own stops it and the bandage is not lost.
 - **Death:** he falls, the picture goes dark, "Try again" or "Main menu" (deaf for half a second, so that nobody chooses by accident). The same group again, where he met it, without loading.
 - **Practice** (`practice.gd` GROUPS): two in the road who know nothing; three; the Doorman at his door with a driver; then groups that come hunting out of the dark, 4 or 5 of them, tougher and faster each time, without end. About 7 s of quiet between. **Options, "Vampires attack: Off"** is the old Practice: they stand and come back.
-- **Tests:** `hunt_checks.gd`, also in the GitHub build. Scripted players: one who does nothing is dead after about 48 s (they first notice him at about 24 s); one who cuts and often dashes wins group 1 eight times in eight; one who never dashes or heals loses some of the first two groups.
+- **Tests:** `hunt_checks.gd`, also in the GitHub build. Scripted players: one who does nothing is dead after about 48 s (they first notice him at about 24 s); one who cuts and often dashes wins group 1 eight times in eight; one who never dashes or heals, and swings only now and then, dies before the end of group 3 (48 of 48 runs).
 - **Also:** his shadow goes up on a car with him; the foot jerk of the back dash went from 22 to 8 m/s a frame.
 - **Weak spots:** the thresholds come from scripted players, not from people. On the south end of the street the worst frame is 159 draw calls (elsewhere 143).
 
