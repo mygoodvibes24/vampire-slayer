@@ -85,22 +85,29 @@ class Figure:
         s.lift = {}
         red = np.zeros(len(s.v))   # the red of the lips: what a target that swells them moves
         for t in ("mouth-upperlip-volume-incr", "mouth-lowerlip-volume-incr"):
-            i, x = read_target(os.path.join(data, "mouth", t + ".target.gz")); n = np.linalg.norm(x, axis=1); red[i] = np.maximum(red[i], n / np.percentile(n, 95))
+            i, x = read_target(os.path.join(data, "mouth", t + ".target.gz")); n = np.linalg.norm(x, axis=1); s.lipv = getattr(s, "lipv", {}); s.lipv["upper" if "upper" in t else "lower"] = np.zeros(len(s.v)); s.lipv["upper" if "upper" in t else "lower"][i] = n; red[i] = np.maximum(red[i], n / np.percentile(n, 95))
         s.red = np.clip(red, 0, 1)
         for bone, ts in (("Lip", ("mouthUpperUp", "noseSneer")), ("Brow", ("browDown",))):
+            old = np.zeros(len(s.v))
             for S in ("Left", "Right"):
                 d = np.zeros((len(s.v), 3))
                 for t in ts:
                     i, x = read_target(glob.glob(os.path.join(PACKS, "*", "targets", "*", t + S + ".target"))[0]); d[i] += x
                 n = np.linalg.norm(d, axis=1); k = np.clip(n / np.percentile(n[n > 0], 97), 0, 1)
-                if bone == "Lip":  # the lip goes up over the fangs, less in the middle
-                    k = k * (0.87 + 0.13 * sstep(0.004, 0.015, np.abs(s.v[:, 0])))
+                if bone == "Lip":  # the whole upper lip in one smooth line, its corners as high as the rest: a snarl
+                    up, low = ((lambda n: s.v[n > np.percentile(n[n > 0], 80)])(s.lipv[t]) for t in ("upper", "lower"))
+                    zu, zl = np.median(up[:, 2]), np.median(low[:, 2]); line_ = 0.55 * zu + 0.45 * zl; x = s.v[:, 0] * (1 if S == "Left" else -1); ax = np.abs(x); q = s.v[:, 2] - line_
+                    nu, nl = s.lipv["upper"], s.lipv["lower"]; lips = nu + nl > 0.08 * max(nu.max(), nl.max())
+                    k = np.where(lips, sstep(0.20, 0.50, nu / (nu + nl + 1e-9)), sstep(-0.0005, 0.0030, q)) * sstep(0.022, 0.0085, q) * (1.12 - 0.12 * sstep(0.0, 0.014, ax)) * sstep(0.043, 0.024, ax) * sstep(-0.005, 0.005, x) * (s.v[:, 1] < np.median(up[:, 1]) + 0.026)
                 k[13380:] = 0
+                if bone == "Lip" and S == "Left":  # what is above the line between the lips does not go down with the jaw
+                    u = np.where(lips, sstep(0.20, 0.50, nu / (nu + nl + 1e-9)), sstep(-0.0005, 0.0030, q)) * sstep(0.034, 0.022, ax) * sstep(0.05, 0.03, q) * (s.v[:, 1] < np.median(up[:, 1]) + 0.026); u[13380:] = 0
+                    a_, b_ = s.names.index("Jaw"), s.names.index("Head"); s.W[:, b_] += s.W[:, a_] * u; s.W[:, a_] *= 1 - u
                 at = (s.v * k[:, None]).sum(0) / k.sum()
                 s.bone(bone + S, "Head", at + [0, 0.02, 0], at + [0, -0.01, 0])
                 c = s.names.index(bone + S)
                 s.lift[bone + S] = (d * k[:, None]).sum(0) / k.sum()
-                s.W *= (1 - k)[:, None]; s.W[:, c] = k; s.lift[bone] = k
+                s.W *= np.where(old + k < 1, (1 - old - k) / np.maximum(1 - old, 1e-6), 0)[:, None]; s.W[:, c] = k; s.W[:, s.names.index(bone + "Left")] = old if S == "Right" else k; old = k if S == "Left" else old; s.lift[bone] = k
 
     def joints(s):
         s.J = {n[6:]: s.v[ix].mean(0) for n, ix in s.grp.items() if n.startswith("joint-")}

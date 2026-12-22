@@ -23,6 +23,32 @@ def ring(S, z, ang, cy, start=0.30):
     return np.interp(i, i[ok], r[ok])
 
 
+def tailored(m, v, W, wide=0.026, high=0.046, neck=0.085, sleeve=0.056, inset=0.0, hold=0.35, limit=0.012):
+    """Shoulders cut by a tailor. A garment fitted to a body with its arms out keeps the bulge of the raised arm when the
+    arm comes down: rounded, padded shoulders. So the cloth is laid on the hanging arm, given a straight line from the
+    collar to the seam and a slim sleeve there, and turned back: wide, high: the seam point from the joint; m at 1.8."""
+    J = m.fig.J; H = m.fig.C["height"] / 1.8; v = v.copy(); names = m.names
+    for S, s in (("Left", 1), ("Right", -1)):
+        B = m.arm.data.bones; h, a, e = (np.array(B[S + n].head_local) for n in ("Shoulder", "Arm", "ForeArm"))
+        rot = lambda d: (lambda c, q: np.array([[c, 0, q], [0, 1, 0], [-q, 0, c]]))(math.cos(math.radians(d)), math.sin(math.radians(d)))
+        dn = math.degrees(math.atan2(e[2] - a[2], abs(e[0] - a[0]))); R1 = rot(6 * s); t1 = h - R1 @ h; a1 = R1 @ a + t1
+        R2 = rot((90 + dn - 8) * s) @ R1; t2 = a1 - R2 @ a; ax = R2 @ (e - a); L = np.linalg.norm(ax); ax /= L
+        w1 = W[:, names.index(S + "Shoulder")]; w2 = W[:, [i for i, n in enumerate(names) if n.startswith((S + "Arm", S + "ForeArm", S + "Hand"))]].sum(1)
+        M = np.eye(3)[None] * (1 - w1 - w2)[:, None, None] + R1[None] * w1[:, None, None] + R2[None] * w2[:, None, None]; T = w1[:, None] * t1 + w2[:, None] * t2
+        p = np.einsum("nij,nj->ni", M, v) + T; x = p[:, 0] * s; on = v[:, 0] * s > 0.02
+        # the sleeve: pulled in to its own width round the arm
+        d = p - a1; al = d @ ax; r = d - al[:, None] * ax; n = np.linalg.norm(r, axis=1); r0 = (sleeve - 0.010 * np.clip(al / L, 0, 1)) * H - inset
+        k = w2 * sstep(-0.09 * H, 0.0, al) * sstep(L * 1.25, L * 0.75, al) * on; n2 = np.where(n > r0, r0 + (n - r0) * hold, n); p = p + r * ((n2 / np.maximum(n, 1e-6) - 1) * k)[:, None]
+        # the line of the shoulder, and the sleeve's head falling from its end
+        x = p[:, 0] * s; xt, zt = abs(a1[0]) + wide * H, a1[2] + high * H; xs = neck * H; q = (np.abs(x - xs) < 0.02 * H) & on
+        zs = p[q, 2].max() if q.any() else zt + 0.06 * H; line_ = np.where(x < xt, zs + (zt - zs) * np.clip((x - xs) / (xt - xs), 0, 1), zt - (np.maximum(x - xt, 0) / (0.020 * H)) ** 2 * 0.030 * H) - inset
+        g = 0.005 * H; z = p[:, 2]; low = -g * np.logaddexp(-z / g, -line_ / g); p[:, 2] = np.where(on & (x > xs), z + (low - z) * sstep(xs, xs + 0.03 * H, x), z)
+        xo = xt + limit * H - inset; x = p[:, 0] * s; lim = -g * np.logaddexp(-x / g, -xo / g); near = on * sstep(a1[2] - 0.20 * H, a1[2] - 0.08 * H, p[:, 2]) * w2
+        p[:, 0] += (lim - x) * near * s
+        v = np.where(on[:, None], np.linalg.solve(M, (p - T)[..., None])[..., 0], v)
+    return v
+
+
 class Tails:
     """The coat below the waist: a left and a right panel, open in front and slit behind, outside and lining."""
     def __init__(s, fig, z0, z1, cy, wide):
@@ -244,25 +270,21 @@ def fall(m, path, wide, thick, W, name, sides=14, cut=0.5, wave=0.05, squash=lam
     return ob
 
 
-def lay_on(ob, sides, names, gap=0.004):
-    """Hair that would sink into the coat is lifted ring by ring until it lies on it."""
-    from mathutils.bvhtree import BVHTree
-    trees = [BVHTree.FromPolygons(coords(o.data).tolist(), [tuple(q.vertices) for q in o.data.polygons]) for o in (bpy.data.objects["P_" + n] for n in names)]
-    V = coords(ob.data); n = len(V) // sides
-    for _ in range(3):
-        push = np.zeros((n, 3))
-        for i in range(n):
-            for v in V[i * sides:(i + 1) * sides]:
-                for t in trees:
-                    c, no, _f, d = t.find_nearest(Vector(v), 0.06)
-                    if c is not None:
-                        k = gap - (Vector(v) - c).dot(no)
-                        if k > np.linalg.norm(push[i]):
-                            push[i] = np.array(no) * k
-        for _s in range(2):
-            push[1:-1] = np.where(np.linalg.norm(push[1:-1], axis=1)[:, None] > 1e-5, push[1:-1], 0.5 * (push[:-2] + push[2:]) * 0.8)
-        V = V + np.repeat(push, sides, 0)
-    set_coords(ob.data, V)
+def lay_on(ob, sides, names, dirs, gap=0.004):
+    """Hair that would sink into the coat is lifted off it, ring by ring, the way each ring faces."""
+    trees = [Surface(coords(o.data), [tuple(q.vertices) for q in o.data.polygons]).tree for o in (bpy.data.objects["P_" + n] for n in names)]
+    V = coords(ob.data); n = len(V) // sides; push = np.zeros(n); D = np.array(dirs, float); D /= np.linalg.norm(D, axis=1)[:, None]
+    for i in range(n):
+        d = Vector(D[i])
+        for v in V[i * sides:(i + 1) * sides]:
+            for t in trees:
+                h = t.ray_cast(Vector(v) + d * 0.20, -d, 0.20 + gap)[0]
+                if h is not None:
+                    push[i] = max(push[i], (h - Vector(v)).dot(d) + gap)
+    push = np.minimum(push, 0.09)
+    for _ in range(2):
+        push = np.maximum(push, np.convolve(np.r_[push[0], push, push[-1]], [0.3, 0.4, 0.3], "valid"))
+    set_coords(ob.data, V + np.repeat(push[:, None] * D, sides, 0))
 
 
 # ------------------------------------------------------------------------------------------------ him or her
@@ -298,11 +320,22 @@ def row_of_teeth(m, fx):
         m.part(nm, P, F, np.array([U[i] for f in F for i in f]), m.solid(bone, len(P)))
 
 
-def upper(m, piece, z0, target, arms=0.33, keep=0.5, gap=0.0):
+def slim(m, v, k=0.80):
+    """Trousers under a long coat are cut close, so that a stride does not push them through it."""
+    J = m.fig.J; v = v.copy()
+    for s, a in ((1, "l"), (-1, "r")):
+        h, n = J[a + "-upper-leg"] * 1.0, J[a + "-knee"] * 1.0; d = n - h; L = np.linalg.norm(d); d /= L; r = v - h; al = r @ d; r = r - al[:, None] * d; on = v[:, 0] * s > 0
+        q = (1 - k) * sstep(0.98 * L, 0.72 * L, al) * on * np.clip(sstep(-0.02, 0.03, r[:, 0] * s) + sstep(-0.01, 0.04, r[:, 1]), 0, 1); v = v - r * q[:, None]
+    return v
+
+
+def upper(m, piece, z0, target, arms=0.33, keep=0.5, gap=0.0, cut_=None):
     """The top of a bought jacket, cut off level at the waist. Returns its surface and weights before thinning."""
     v, f, uv, W = piece[1:]
     if gap:
         v = v + vnormals(v, f) * gap
+    if cut_ is not None:
+        v = tailored(m, v, W, **cut_)
     v, f, uv, W = cut(v, f, uv, W, np.maximum(v[:, 2] - z0, np.abs(v[:, 0]) - arms))
     b, _ = border(f); k = np.zeros(len(v)); k[b] = keep
     m.part("coat", v, f, uv, W, target, k, lambda a, n: np.zeros(len(a)), sub=0)

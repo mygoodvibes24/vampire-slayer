@@ -9,6 +9,7 @@ var a # body_anim.gd
 var skel: Skeleton3D
 var _coat := [] # [upper bone, lower bone, thigh, shin, front, side, rest way of the thigh]
 var _hair := PackedInt32Array()
+var _front := -1 # her hair over her shoulders: it lies on her breast
 var _hips := -1
 var _head := -1
 var _rest := {} # bone -> its turn at rest, in skeleton space
@@ -29,6 +30,7 @@ func setup(anim) -> void:
 			var th: int = a.joint(p[1] + "UpLeg")
 			var way := (skel.get_bone_global_rest(a.joint(p[1] + "Leg")).origin - skel.get_bone_global_rest(th).origin).normalized()
 			_coat.append([u, skel.find_bone("Coat%s2" % p[0]), p[1] + "UpLeg", p[1] + "Leg", p[2], 1.0 if p[1] == "Left" else -1.0, way])
+	_front = skel.find_bone("HairF")
 	for n in ["Hair1", "Hair2"]:
 		if skel.find_bone(n) >= 0:
 			_hair.append(skel.find_bone(n))
@@ -67,14 +69,19 @@ func update(delta: float, go: Vector3) -> void:
 			var up: float
 			var low: float
 			if c[4]:
-				up = clampf(maxf(thigh * 1.06, minf(hang.x, 0.25)), -0.10, 1.75)
+				up = clampf(maxf(thigh + 0.07 * smoothstep(0.1, 0.5, thigh), minf(hang.x, 0.25)), -0.10, 1.75)
 				low = clampf(maxf(shin, lerpf(up, hang.x, 0.75)), -0.30, 1.6)
 			else:
-				up = clampf(minf(thigh * 1.06, hang.x), -1.5, 0.10)
+				up = clampf(minf(thigh - 0.07 * smoothstep(0.1, 0.5, -thigh), hang.x), -1.5, 0.10)
 				low = clampf(minf(shin, lerpf(up, hang.x, 0.6)), -1.7, 0.25)
 			var t1 := _turn(up, side)
 			_put(c[0], _hips, t1)
 			_put(c[1], c[0], t1.inverse() * _turn(low, side * 0.8))
+	if _front >= 0:
+		var chest: Transform3D = a.bone_at("Spine") * skel.get_bone_global_rest(a.joint("Spine")).affine_inverse() * skel.get_bone_global_rest(_front)
+		var on: Transform3D = a.bone_at("Head").affine_inverse() * chest
+		skel.set_bone_pose_position(_front, on.origin)
+		skel.set_bone_pose_rotation(_front, on.basis.get_rotation_quaternion())
 	if _hair.size() > 1:
 		var head: Quaternion = (a.bone_at("Head").basis.get_rotation_quaternion() * (_rest[_head] as Quaternion).inverse()).normalized()
 		var d := head.inverse() * Vector3.DOWN

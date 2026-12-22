@@ -107,6 +107,11 @@ void fragment() {
 	vec4 sp = spill_at(wp);
 	float low = smoothstep(-0.1, 0.9, wp.y);
 	vec3 light = diff + ambient(n) * (1.25 + 1.3 * lift) + spill_light(wp, n, sp);
+#ifdef PARTS
+	// marble: skin takes more of a little light, cool, and never more than so much of a lamp's
+	vec3 cool = light * vec3(1.62, 1.80, 2.05) + vec3(0.010, 0.013, 0.018);
+	light = mix(light, cool / (1.0 + dot(cool, vec3(0.3, 0.5, 0.2)) * 1.05), is.x);
+#endif
 	vec3 col = alb * light * ao * mix(0.55, 1.0, low);
 	float nv = dot(n, v);
 	float f = nv > 0.0 ? pow(1.0 - min(nv, 1.0), 4.0) : 0.0; // folds that face away get no rim

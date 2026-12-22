@@ -12,16 +12,18 @@ def side_bones(fig):
     fig.bone("Hair1", "Head", [0, e[1] + 0.165, e[2] - 0.06], [0, e[1] + 0.175, e[2] - 0.25]); fig.bone("Hair2", "Hair1", [0, e[1] + 0.175, e[2] - 0.25], [0, e[1] + 0.18, e[2] - 0.46])
 
 
+    fig.bone("HairF", "Head", [0, e[1] + 0.05, e[2] - 0.10], [0, e[1] - 0.03, e[2] - 0.36])
+
+
 def dress(fig, arm, C):
     m = Maker(fig, arm); J = fig.J; T = C["tris"]; N = J["neck"]; X, Y, Z = fig.v.T; t, ad = along_arm(fig.v, J)
     S = suit(fig, SUIT)
     big = next(p for p in S if p[0] == 1694)
-    top, topW = upper(m, big, T_.z0, T["coat"], gap=0.001)
+    top, topW = upper(m, big, T_.z0, T["coat"], gap=0.001, cut_={"sleeve": 0.052, "hold": 0.5, "wide": 0.020, "high": 0.040, "limit": 0.010})
     T_.make(m, top, topW, lambda d, sd: 2.0 + 24 * d ** 0.9, vent=0.25, flare=0.085, folds=0.012, rows=7, seed=2.1)
-    stand(m, top, topW, N, 0.070, start=52, rx=0.066, ry=0.068, lean=0.026, peak=0.55)
     y = belt(m, top, topW, T_.z0 + 0.012, 0.019, 0.0, 0.005)
     box(m, "buckle", [0, y - 0.004, T_.z0 + 0.012], (0.024, 0.005, 0.021), top.interp([0, -0.1, T_.z0 + 0.012], topW))
-    body = [i for i in fig.bodyf if all(Z[j] < N[2] + 0.02 and abs(X[j]) < 0.20 for j in fig.faces[i])]
+    body = [i for i in fig.bodyf if all(Z[j] < N[2] + 0.02 and abs(X[j]) < 0.115 for j in fig.faces[i])]
     neckline = N[2] - 0.085 + 0.35 * (np.abs(X)) - 0.012 * np.cos(X * 40)
     shell(m, "under", body, 0.0035, T["under"], np.minimum(neckline - Z, Z - N[2] + 0.30))
     legs = [i for i in fig.bodyf if all(Z[j] < T_.z0 - 0.02 and abs(X[j]) < 0.34 and not (ad[j] < 0.09 and t[j] > 0.8 and abs(X[j]) > 0.25) for j in fig.faces[i])]
@@ -38,12 +40,18 @@ def dress(fig, arm, C):
     def W(p):
         a = sstep(e[2] - 0.045, e[2] - 0.13, p[:, 2]); b = sstep(e[2] - 0.17, e[2] - 0.31, p[:, 2]); w = np.zeros((len(p), len(m.names)))
         w[:, hd] = 1 - a; w[:, h1] = a * (1 - b); w[:, h2] = a * b; return w
+    chest = m.names.index("HairF")
+
+    def Wf(p):  # (in front it lies on her breast: a bone of her head that tails.gd keeps to her chest)
+        a = sstep(e[2] - 0.10, e[2] - 0.20, p[:, 2]); w = np.zeros((len(p), len(m.names))); w[:, hd] = 1 - a; w[:, chest] = a; return w
     y0 = e[1]
-    # down her back
-    fall(m, [(0, y0 + 0.132, e[2] + 0.040), (0, y0 + 0.158, e[2] - 0.012), (0, y0 + 0.166, e[2] - 0.080), (0, y0 + 0.172, e[2] - 0.150), (0, y0 + 0.192, e[2] - 0.220), (0, y0 + 0.203, e[2] - 0.300), (0, y0 + 0.200, e[2] - 0.390), (0, y0 + 0.192, e[2] - 0.470)],
-         lambda t: 0.052 + 0.036 * float(sstep(0, 0.45, t)) - 0.010 * float(sstep(0.6, 1, t)), lambda t: 0.030 - 0.014 * float(sstep(0.0, 0.9, t)), W, "maneback", 18, wave=0.035)
-    # and over each shoulder, from behind the ear
+    # down her back, from ear to ear
+    fall(m, [(0, y0 + 0.118, e[2] + 0.046), (0, y0 + 0.142, e[2] - 0.004), (0, y0 + 0.146, e[2] - 0.060), (0, y0 + 0.146, e[2] - 0.115), (0, y0 + 0.158, e[2] - 0.170), (0, y0 + 0.180, e[2] - 0.230), (0, y0 + 0.194, e[2] - 0.310), (0, y0 + 0.194, e[2] - 0.390), (0, y0 + 0.186, e[2] - 0.475)],
+         lambda t: 0.058 + 0.044 * float(sstep(0, 0.40, t)) - 0.022 * float(sstep(0.62, 1, t)), lambda t: 0.036 - 0.020 * float(sstep(0.0, 0.8, t)), W, "maneback", 20, wave=0.03)
+    # and over each shoulder on to her breast: broad and heavy, close to the neck
     for s in (1, -1):
-        lock = fall(m, [(s * 0.062, y0 + 0.118, e[2] + 0.000), (s * 0.088, y0 + 0.108, e[2] - 0.050), (s * 0.110, y0 + 0.084, e[2] - 0.105), (s * 0.122, y0 + 0.048, e[2] - 0.155), (s * 0.120, y0 + 0.008, e[2] - 0.195), (s * 0.112, y0 - 0.020, e[2] - 0.250), (s * 0.100, y0 - 0.026, e[2] - 0.320), (s * 0.096, y0 - 0.028, e[2] - 0.390)],
-             lambda t: 0.010 + 0.022 * math.sin(math.pi * min(t * 1.0, 1)) ** 0.7 - 0.016 * float(sstep(0.75, 1, t)), lambda t: 0.006 + 0.007 * min(t * 4, 1) - 0.006 * t, W, "maneside" + "LR"[s < 0], 10, wave=0.05, dirs=[(s * 0.8, 0.4, 0), (s, 0.2, 0), (s, 0, 0.1), (s * .8, -.2, .5), (s * .4, -.6, .6), (s * .2, -1, .2), (s * .15, -1, 0), (s * .1, -1, 0)])
-        lay_on(lock, 10, ["coat"])
+        D = [(s, 0.2, 0), (s, 0.1, 0), (s, 0, 0.1), (s, -.1, .3), (s * .8, -.4, .6), (s * .5, -.8, .4), (s * .3, -1, .15), (s * .2, -1, 0), (s * .15, -1, 0)]
+        lock = fall(m, [(s * 0.060, y0 + 0.112, e[2] + 0.004), (s * 0.071, y0 + 0.108, e[2] - 0.045), (s * 0.077, y0 + 0.096, e[2] - 0.092), (s * 0.085, y0 + 0.076, e[2] - 0.135), (s * 0.096, y0 + 0.046, e[2] - 0.172), (s * 0.101, y0 + 0.002, e[2] - 0.212), (s * 0.099, y0 - 0.042, e[2] - 0.268), (s * 0.094, y0 - 0.078, e[2] - 0.330), (s * 0.088, y0 - 0.092, e[2] - 0.395)],
+             lambda t: 0.020 + 0.024 * float(sstep(0, 0.35, t)) - 0.026 * float(sstep(0.62, 1, t)), lambda t: 0.012 + 0.006 * min(t * 4, 1) - 0.010 * t, Wf, "maneside" + "LR"[s < 0], 14, wave=0.03,
+             dirs=D)
+        lay_on(lock, 14, ["coat"], D)

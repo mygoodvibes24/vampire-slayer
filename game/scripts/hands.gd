@@ -46,7 +46,7 @@ func _add(bone: String, axis: Vector3, open: float, closed: float) -> void:
 
 
 ## 0 open and easy .. 1 a fist.
-## `trigger`: how straight the first finger stays, whatever the others do.
-func pose(close: float, trigger := 0.0) -> void:
+## `trigger`: how straight the first finger stays, whatever the others do. `thumb`: the thumb's own, below 0 held away.
+func pose(close: float, trigger := 0.0, thumb := INF) -> void:
 	for i in bones.size():
-		skel.set_bone_pose_rotation(bones[i], easy[i].slerp(shut[i], close * (1.0 - trigger) if i < 3 else close))
+		skel.set_bone_pose_rotation(bones[i], easy[i].slerp(shut[i], close * (1.0 - trigger) if i < 3 else thumb if i > 11 and thumb != INF else close))

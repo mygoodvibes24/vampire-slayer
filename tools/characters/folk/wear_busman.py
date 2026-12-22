@@ -48,9 +48,9 @@ def cap(m, S, c, H):
 
 def dress(fig, arm, C):
     m = Maker(fig, arm); J = fig.J; T = C["tris"]; N = J["neck"]; S = suit(fig, SUIT); by = lambda n: next(p for p in S if p[0] == n)
-    top, topW = upper(m, by(1694), T_.z0, T["coat"], gap=0.002)
+    top, topW = upper(m, by(1694), T_.z0, T["coat"], gap=0.002, cut_={"neck": 0.105})
     out = T_.make(m, top, topW, lambda d, sd: (-6.0 if sd > 0 else 4.0) + 10 * max(0, d - 0.3), vent=0.40, flare=0.075, folds=0.010, rows=7, seed=0.2)
-    v, f, uv, W = by(1717)[1:]; m.part("trousers", v, f, uv, W, T["trousers"], None, lambda a, n: np.zeros(len(a)), sub=0)
+    v, f, uv, W = by(1717)[1:]; v = slim(m, v); m.part("trousers", v, f, uv, W, T["trousers"], None, lambda a, n: np.zeros(len(a)), sub=0)
     v, f, uv, W = by(130)[1:]; v = v + vnormals(v, f) * 0.001; m.part("shirt", v, f, uv, W, None, None, lambda a, n: np.zeros(len(a)), sub=0)
     v, f, uv, W = by(480)[1:]; m.part("tie", v, f, uv, W, T["tie"], None, lambda a, n: np.zeros(len(a)), sub=0)
     z = T_.z0

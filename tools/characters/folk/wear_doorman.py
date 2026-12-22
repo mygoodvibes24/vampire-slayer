@@ -11,9 +11,9 @@ def side_bones(fig):
 
 def dress(fig, arm, C):
     m = Maker(fig, arm); J = fig.J; T = C["tris"]; N = J["neck"]; S = suit(fig, SUIT); by = lambda n: next(p for p in S if p[0] == n)
-    top, topW = upper(m, by(1694), T_.z0, T["coat"], arms=0.45, gap=0.003)
+    top, topW = upper(m, by(1694), T_.z0, T["coat"], arms=0.45, gap=0.003, cut_={"sleeve": 0.066, "wide": 0.030, "high": 0.052, "limit": 0.016, "neck": 0.115})
     out = T_.make(m, top, topW, lambda d, sd: (-7.0 if sd > 0 else 4.0) + 12 * max(0, d - 0.35) ** 1.3, vent=0.35, flare=0.09, folds=0.014, rows=8, cols=12, seed=1.2)
-    v, f, uv, W = by(1717)[1:]; m.part("trousers", v, f, uv, W, T["trousers"], None, lambda a, n: np.zeros(len(a)), sub=0)
+    v, f, uv, W = by(1717)[1:]; v = slim(m, v); m.part("trousers", v, f, uv, W, T["trousers"], None, lambda a, n: np.zeros(len(a)), sub=0)
     v, f, uv, W = by(130)[1:]; v = v + vnormals(v, f) * 0.002; m.part("shirt", v, f, uv, W, None, None, lambda a, n: np.zeros(len(a)), sub=0)
     v, f, uv, W = by(480)[1:]; m.part("tie", v, f, uv, W, T["tie"], None, lambda a, n: np.zeros(len(a)), sub=0)
     z = T_.z0

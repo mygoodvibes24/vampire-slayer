@@ -66,7 +66,7 @@ def night_face(q, n, uv, br):
     lp = np.array(sc["lips"]).reshape(-1, 4); dd, ii = cKDTree(lp[:, :3]).query(q, 6); ww = 1 / (dd + 0.0004) ** 2; l = (lp[ii, 3] * ww).sum(1) / ww.sum(1)
     l = sstep(0.36, 0.58, l) * (dd[:, 0] < 0.02 * H) * near
     c = mix(c, np.array(LOOK["lip"]) * (1 + 0.25 * vnoise(q * [1, 1, 0.15], 0.0016, 246))[:, None], 0.92 * l); r = r * (1 - l) + 0.27 * l
-    inside = (y > MOUTH[1] + (0.0045 + 0.011 * (ax / (0.025 * H)) ** 2) * H) & (ax < 0.028 * H) & (np.abs(z - mz) < 0.024 * H) & (y < e[1]) & (n[:, 1] > -0.45)
+    inside = (y > MOUTH[1] + (0.0045 + 0.011 * (ax / (0.025 * H)) ** 2) * H) & (ax < 0.028 * H) & (np.abs(z - mz) < 0.024 * H) & (y < e[1]) & (n[:, 1] > -0.45) & (dd[:, 0] < 0.007 * H) & (np.abs(z - mz) < 0.013 * H)
     c = np.where(inside[:, None], np.array([0.010, 0.0015, 0.002]), c); r = np.where(inside, 0.35, r)
     if LOOK["blood"] > 0:  # one thin line from the corner of the mouth
         s = z - mz; ln = LOOK["blood"]; path = 0.0215 * H + 0.0022 * np.sin(s * 160) - 0.10 * s
@@ -107,7 +107,7 @@ def night_eye(uv):
 
 def night_hair(part, uv, q):
     """Combed: strands along the second way of its own picture places, locks of different depth between them."""
-    wide, long = (0.30, 0.30) if part == "mane" else (0.26, 0.50) if part == "maneback" else (0.09, 0.40)
+    wide, long = (0.30, 0.30) if part == "mane" else (0.42, 0.52) if part == "maneback" else (0.20, 0.42)
     u, w = uv[:, 0] * wide, uv[:, 1] * long; drift = 0.0025 * np.sin(w * 14 + u * 40)
     f = lambda s, k, seed: vnoise(np.stack([(u + drift) , w * k, u * 0], 1), s, seed)
     lock = f(0.0100, 0.05, 301); mid = f(0.0034, 0.05, 302); fine_ = f(0.0014, 0.03, 303)

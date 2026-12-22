@@ -68,6 +68,9 @@ var burn_mat: ShaderMaterial
 var hair_mat: ShaderMaterial
 var jaw := -1
 var tails := Tails.new() # his coat, her hair
+var _hands: Array[Hands] = []
+var _claws := 0.0 # his fingers: 0 hanging easy .. 1 bent to strike
+var _claws_shown := 0.0
 var _snarl := [] # lips and brows: [bone, where it is at rest, how far it goes when he bares his teeth]
 var _eye_at := []
 var _eye_way := Vector3.BACK
@@ -187,7 +190,8 @@ func setup(n: String, w: String, at: Vector3, yaw: float, variant: int, spill: T
 	for s in ["Left", "Right"]:
 		var h := Hands.new()
 		if h.setup(model.get_node("Skeleton3D"), s):
-			h.pose(c.get("claws", 0.1))
+			h.pose(-0.2, 0.0, -0.7)
+			_hands.append(h)
 	var mine := ["ref_claw", "ref_claw_left", "ref_pounce", "ref_bite", OWN[kin].climb, OWN[kin].wake[0], OWN[kin].prowl]
 	if OWN[kin].run != OWN[kin].prowl:
 		mine.append(OWN[kin].run)
@@ -640,6 +644,7 @@ func _cut_head(along: Vector3) -> void:
 	_head_v = along * Vector3(1, 0, 1) * 1.5 + Vector3.UP * 2.3
 	_head_w = Vector3.UP.cross(along) * 5.0 + Vector3.UP * 3.0
 	anim.skel.set_bone_pose_scale(i, Vector3.ONE * 0.001)
+	anim.skel.set_bone_pose_position(i, anim.skel.get_bone_rest(i).origin * 0.35) # (the neck closes flat, not to a point)
 
 
 ## All of him that hangs on the head bone, in that bone's space.
@@ -728,6 +733,7 @@ func _no_head() -> void:
 		_head.queue_free()
 		_head = null
 	anim.skel.set_bone_pose_scale(anim.joint("Head"), Vector3.ONE)
+	anim.skel.set_bone_pose_position(anim.joint("Head"), anim.skel.get_bone_rest(anim.joint("Head")).origin)
 
 
 func _process(delta: float) -> void:
@@ -921,7 +927,7 @@ func _eyes(delta: float) -> void:
 	if hero != null and (state == STAND or state == STAGGER or state >= WAKE and state != BITE and _t > 0.1 or (state == KNEEL and _t > 1.2)) and hero.global_position.distance_to(global_position) < (30.0 if knows else WATCH) and much > 0.0:
 		var to := hero.global_position + Vector3.UP * 1.65 - global_position - Vector3.UP * height * 0.92
 		want.x = clampf(wrapf(atan2(to.x, to.z) - model.rotation.y, -PI, PI), -1.1, 1.1)
-		want.y = clampf(atan2(to.y, Vector2(to.x, to.z).length()), -0.5, 0.4) + Characters.ALL[who].get("hang", 0.0)
+		want.y = clampf(atan2(to.y, Vector2(to.x, to.z).length()), -0.5, 0.4)
 		if _gait_speed > 0.2 or state == ATTACK: # (those clips already look ahead)
 			want.y *= 0.4
 		want *= much
@@ -1291,11 +1297,17 @@ func _pose(delta: float) -> void:
 			anim.q[i] = (parent.inverse() * Quaternion(axis, turn.length() * b[1]) * g).normalized()
 	_eyes(delta)
 	if jaw >= 0:
-		var wide := 1.0 if state in [STAGGER, KNEEL, HELD, DYING, BURNING, BITE, CLIMB] or (state == WAKE and _t > 0.2) or (state == ATTACK and _clip_t() < _blow.hit[1] + 0.2) or (state == KNOCKED and _t < 0.9) or since_hit < 0.45 else 0.0
+		var wide := 1.0 if state in [STAGGER, KNEEL, HELD, DYING, BURNING, BITE, CLIMB] or (state == WAKE and _clip_t() > OWN[kin].wake[1] * 0.50) or (state == ATTACK and _clip_t() < _blow.hit[1] + 0.2) or (state == KNOCKED and _t < 0.9) or since_hit < 0.45 else 0.0
 		_gape = move_toward(_gape, wide, delta * (9.0 if wide > _gape else 2.5))
 		anim.q[jaw] = anim.rest_q[jaw] * Quaternion(anim.skel.get_bone_global_rest(jaw).basis.inverse() * Vector3.RIGHT, _gape * 0.23)
 		for f in _snarl:
 			anim.skel.set_bone_pose_position(f[0], f[1] + f[2] * _gape)
+	var bent := 1.0 if state in [ATTACK, BITE, CLIMB] or (state == WAKE and _clip_t() > OWN[kin].wake[1] * 0.45) or (state == STAND and _gait == OWN[kin].run and not tough) else 0.45 if mind.awake else 0.0
+	_claws = move_toward(_claws, bent, delta * 7.0)
+	if absf(_claws - _claws_shown) > 0.03 or (_claws != _claws_shown and _claws == bent):
+		_claws_shown = _claws
+		for h in _hands:
+			h.pose(_claws * (Characters.ALL[who].claws + 0.2) - 0.2, 0.0, -0.7)
 	anim.fade_in(delta)
 	anim.show_pose()
 	if delta > 0.0:
