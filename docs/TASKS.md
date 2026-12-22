@@ -8,9 +8,9 @@ One at a time, in order. **Play link:** https://mygoodvibes24.github.io/vampire-
 - [x] **2. Owner's size check.** Approved Dec 21, exactly as built: no size, lens or normal camera distance changes without the owner. All three CAM distances stay.
 - [x] **3. Sword: quick swing and heavy swing, on vampires that react.** Details below.
 - [x] **4. Sword moves posed by hand, and the KICK button**, from [`MOVES_FROM_VIDEO.md`](MOVES_FROM_VIDEO.md) (test only, named `ref_*`). Details below.
-- [ ] 5. **Next: jump and dash** (owner, Dec 21). Details below.
-- [ ] 6. **Dominic's new body, made in Blender** ([`CHARACTERS.md`](CHARACTERS.md)), replacing Sol
-- [ ] 7. **The driver, the waitress and the Doorman**, made in Blender, replacing the shared vampire
+- [ ] 5. **Next, the owner's priority: Dominic's new body, made in Blender** ([`CHARACTERS.md`](CHARACTERS.md)), replacing Sol
+- [ ] 6. **The driver, the waitress and the Doorman**, made in Blender, replacing the shared vampire
+- [ ] 7. **Jump and dash** (owner, Dec 21). Details below.
 - [ ] 8. Pistol, and sword, kick and gun as one fighting style (same file)
 - [ ] 9. Fledglings that wake, chase and attack; the hero's health, death and retry
 - [ ] 10. **Prologue part 1** (beats 1-3): Story on the main menu, objectives, radio lines with subtitles, checkpoints
@@ -41,7 +41,7 @@ The order follows "Building order" in [`CAMPAIGN.md`](CAMPAIGN.md). Searching, t
 - **Where it is:** `tools/ref_moves.gd` (the poses), `tools/bake_moves.gd` (how a pose is written; run it after a change), `swings.gd` (timing, damage, reach). A pistol shot would be another word in `hero.gd` `_choose()`.
 - **Buttons:** `touch_controls.gd` `THUMB` already has places for JUMP and GUN; add them to `SHOWN`. Free for them: Space, gamepad A, LB, LT.
 
-## Jump and dash (task 5), what to build
+## Jump and dash (task 7), what to build
 - **JUMP** button on the phone (Space, gamepad A). A real, weighty jump: about 1 m standing, further with a run. No double jump for now. He can land on car bonnets and roofs, the bus and low walls, and drop off them; he still cannot leave the street.
 - **Dash** by tapping RUN; holding RUN still runs (PC: tap or hold Shift; gamepad B or LB, whichever is free). About 3 m, quick, in the stick's direction, backwards with no direction. It gets him out of the way of a blow, passes between vampires but never through walls or cars, and cannot be spammed.
 - **In a fight:** jump + ATTACK is a falling overhead cut, jump + KICK a flying kick, dash + ATTACK a fast lunge. Dash cuts the late part of any swing short.
