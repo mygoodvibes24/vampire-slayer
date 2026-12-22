@@ -432,6 +432,18 @@ func _leaves() -> void:
 	yes("left for the menu twelve times: no scene, no line, no prompt is left", m.state == m.TITLE and not n.scene and not n.hud.visible and not n.lines.busy() and m.touch.show_me == "")
 	yes("  Dominic is to be seen", h.model.visible)
 	yes("  and the street is as it was", not n.things.visible and m.street.laundry.leaf[0].transform.is_equal_approx(Transform3D()))
+	# while he has the pole in his hand
+	await from(2)
+	await step(200.0, true, func(): return n.beat == "fight")
+	p.peace = true
+	p.goal = h.global_position
+	await step(20.0, true, func(): return n.knock[2].armed != null)
+	yes("the third one has the pole", n.knock[2].armed != null)
+	m._title()
+	await step(0.5, false)
+	await from(2)
+	await step(0.5)
+	yes("  left for the menu and in again: it is by the wall, and all that lies about is there", n.knock[2].armed == null and is_instance_valid(n.things) and n.things.visible and n.pipe.get_parent() == n.things and n.pipe.global_position.distance_to(n.PIPE) < 0.4)
 	# the death page's own way out
 	await from(2)
 	h.struck_by(300.0, h.global_position + Vector3(1, 0, 0), "claw")

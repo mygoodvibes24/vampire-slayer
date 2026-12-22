@@ -152,6 +152,8 @@ func _payphone(k: RefCounted) -> void:
 
 
 func _pipe_back() -> void:
+	for v in main.vampires:
+		v.drop()
 	if pipe.get_parent() != things:
 		pipe.get_parent().remove_child(pipe)
 		things.add_child(pipe)
