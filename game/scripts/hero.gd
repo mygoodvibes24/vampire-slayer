@@ -13,11 +13,14 @@ signal struck(who: Node, point: Vector3, along: Vector3, swing: Dictionary) # it
 signal footstep(loud: float)
 signal drew # the sword leaves its scabbard
 signal sheathed # and goes home
+signal shot(from: Vector3, to: Vector3, who: Node, zone: String, normal: Vector3) # who: null when it met a wall or nothing
+signal clicked # an empty gun
 
 const WS = preload("res://scripts/world_scale.gd")
 const HeroAnim = preload("res://scripts/hero_anim.gd")
 const Swings = preload("res://scripts/swings.gd")
 const Sheath = preload("res://scripts/sheath.gd")
+const Pistol = preload("res://scripts/pistol.gd")
 const Characters = preload("res://scripts/characters.gd")
 const Street = preload("res://scripts/street.gd")
 
@@ -57,7 +60,7 @@ var target: Node3D
 var freeze := 0.0 # hit-stop: seconds both blade and wound stand still
 var hits := {} # who this swing has already cut
 var _press := -1.0 # seconds the button has been down, -1 when up
-var _queue: Array = [] # [what, seconds it has waited]: "quick", "heavy" or "kick"; two at most
+var _queue: Array = [] # [what, seconds it has waited]: "quick", "heavy", "kick" or "shot"; two at most
 var _row := 0 # quick swings so far in this row
 var _kicks := 0 # and kicks
 var _since := 9.0 # seconds since the last swing ended
@@ -68,6 +71,17 @@ var _real := 0.0 # seconds since it began, by the clock on the wall
 var _dir := 1.0 # -1: this one goes out behind him
 var _aim_yaw := 0.0
 var _foot_low := {}
+
+var pistol: Pistol
+var aiming := false # GUN is held: over the shoulder, and he goes sideways and back with his eyes on it
+var aim_at = null # what the middle of the picture lies on (main.gd), while he aims
+var _gun := -1.0 # seconds GUN has been down, -1 when up
+var _shot_since := false # this hold has already fired, so letting go does not
+var _pull := 0 # shots asked for while aiming
+var _stay := 0.0 # seconds the aim stays up after GUN is let go
+var _since_shot := 9.0
+var _hip := {} # a quick shot on the move or standing: {who, t, done}
+var _back := false # he walks backwards
 
 
 func _init() -> void:
@@ -88,8 +102,9 @@ func _init() -> void:
 func setup(spill: Texture2D) -> void:
 	model = Characters.make("hero")
 	add_child(model)
-	anim.setup(model)
+	anim.setup(model, spill)
 	mats = Characters.dress(model, "hero", spill)
+	pistol = anim.pistol
 	anim.sheath.drew.connect(func(): drew.emit())
 	anim.sheath.sheathed.connect(func(): sheathed.emit())
 	anim.update(0.0, 0.0)
@@ -110,6 +125,9 @@ func posed_height() -> float:
 
 # ---------------------------------------------------------------- the buttons
 func attack_down() -> void:
+	if aiming: # the gun is up: this is the trigger
+		_pull = mini(_pull + 1, 2)
+		return
 	_press = 0.0
 
 
@@ -120,18 +138,58 @@ func attack_up() -> void:
 
 
 func kick_down() -> void:
+	_lower()
 	_ask("kick")
+
+
+## GUN: a tap fires at once at whoever is before him, whatever he is doing; held, he aims, and letting go fires.
+func gun_down() -> void:
+	_gun = 0.0
+	_shot_since = false
+
+
+func gun_up() -> void:
+	if _gun < 0.0:
+		return
+	if aiming:
+		if not _shot_since:
+			_pull = mini(_pull + 1, 2)
+		_stay = 0.9
+	else:
+		_ask("shot")
+	_gun = -1.0
+
+
+func reload_down() -> void:
+	if state == MOVE and pistol.reload < 0.0 and pistol.rounds < Pistol.ROUNDS:
+		_hip.clear()
+		calm = 0.0
+		if pistol.mode == Pistol.HAND:
+			pistol.begin_reload()
+		else:
+			pistol.draw()
+
+
+## The gun comes down (another button, a menu).
+func _lower() -> void:
+	aiming = false
+	_gun = -1.0
+	_stay = 0.0
+	_pull = 0
 
 
 ## Forgets the buttons and anything waiting (pause, menu, focus lost).
 func attack_clear() -> void:
 	_press = -1.0
 	_queue.clear()
+	_lower()
 
 
 ## The same button twice is asked for once; two different ones follow each other.
 func _ask(what: String) -> void:
-	if not _queue.is_empty() and _queue[-1][0] == what:
+	if what == "shot" and pistol.rounds > 0 and pistol.reload < 0.0: # his hand goes to it at once, whatever the rest of him is doing
+		pistol.draw()
+	if not _queue.is_empty() and _queue[-1][0] == what and (what != "shot" or _queue.size() > 1):
 		_queue[-1][1] = 0.0
 		return
 	if _queue.size() > 1:
@@ -140,7 +198,7 @@ func _ask(what: String) -> void:
 
 
 func attacking() -> bool:
-	return state == SWING or _press >= 0.0 or not _queue.is_empty()
+	return state == SWING or _press >= 0.0 or not _queue.is_empty() or aiming or not _hip.is_empty()
 
 
 func _button(delta: float) -> void:
@@ -149,6 +207,20 @@ func _button(delta: float) -> void:
 		if _press >= Swings.HOLD:
 			_press = -1.0
 			_ask("heavy")
+	if _gun >= 0.0:
+		_gun += delta
+		if _gun > Swings.TAP and not aiming and (state == MOVE or swing_r >= Swings.ALL[swing].chain):
+			aiming = true
+			_pull = 0
+			_hip.clear()
+			_queue.clear()
+			_press = -1.0
+			if state == SWING:
+				_stop_swing(0.3)
+	elif aiming:
+		_stay -= delta
+		if _stay <= 0.0 and _pull == 0:
+			_lower()
 	if not _queue.is_empty():
 		_queue[0][1] += delta
 		if _queue[0][1] > BUFFER:
@@ -169,8 +241,12 @@ func _process(delta: float) -> void:
 		_drag -= delta
 		delta *= 0.45
 	_since += delta
-	if state == MOVE and not _queue.is_empty():
-		_begin(_choose())
+	_since_shot += delta
+	if state == MOVE and not _queue.is_empty() and (_hip.is_empty() or _hip.done):
+		var n := _choose()
+		if n != "":
+			_begin(n)
+	_gunwork(delta)
 	_watch()
 	if state == SWING:
 		_swing(delta)
@@ -187,6 +263,15 @@ func _choose() -> String:
 		_row = 0
 		_kicks = 0
 	target = null
+	if what == "shot":
+		return _choose_shot(flowing)
+	if what != "kick": # someone at his mercy comes first
+		var low := _at_mercy()
+		if low != null:
+			target = low
+			_row = 0
+			_kicks = 0
+			return "ref_behead" if low.kneeling() else "ref_stab_pin"
 	if what == "kick":
 		_row = 0
 		if state == MOVE and sprint and pace > Swings.SPRINT_KICK:
@@ -214,6 +299,201 @@ func _choose() -> String:
 		return "ref_stab_back"
 	target = find_target(flowing)
 	return n
+
+
+## One on his knees or on the ground right before him, with nobody on his feet nearer.
+func _at_mercy() -> Node3D:
+	var up := find_target(false)
+	var most := _flat(up.global_position - global_position) + 0.1 if up != null else 9.0
+	var best: Node3D = null
+	for v in folk:
+		if not (v.kneeling() or v.lying()):
+			continue
+		var to: Vector3 = v.global_position - global_position
+		var d := _flat(to)
+		if d < minf(most, Swings.NECK if v.kneeling() else Swings.PIN) and absf(wrapf(atan2(to.x, to.z) - heading, -PI, PI)) < 1.9:
+			best = v
+			most = d
+	return best
+
+
+## A press of GUN: which shot, and at whom. "" is the quick one over whatever his legs are doing.
+func _choose_shot(flowing: bool) -> String:
+	var was := swing if flowing else ""
+	_row = 0
+	_kicks = 0
+	if pistol.rounds <= 0:
+		if pistol.reload < 0.0:
+			clicked.emit()
+			pistol.draw()
+		return ""
+	pistol.end_reload()
+	target = null
+	var cutting: bool = was != "" and not Swings.ALL[was].has("limb") and not Swings.ALL[was].has("fire")
+	if was in ["ref_kick", "ref_kick_again", "ref_kick_fly"]:
+		for v in hits: # the one he has just kicked, before he lands
+			if v.alive():
+				target = v
+		if target == null:
+			target = gun_target()
+		return "ref_shot_air"
+	if was == "ref_spin":
+		target = gun_target(true)
+		return "ref_shot_spin"
+	var low := _at_mercy()
+	if low != null and low.lying():
+		target = low
+		return "ref_shot_pin"
+	if cutting: # the blade in one, the gun on another beside or behind him
+		for v in folk:
+			var to: Vector3 = v.global_position - global_position
+			if v.standing() and not hits.has(v) and _flat(to) < Swings.BESIDE and absf(wrapf(atan2(to.x, to.z) - heading, -PI, PI)) > 0.8:
+				if target == null or _flat(to) < _flat(target.global_position - global_position):
+					target = v
+		if target != null:
+			return "ref_shot_side"
+	target = gun_target()
+	if target != null and _flat(target.global_position - global_position) < Swings.REACH and (flowing or stick.length() < 0.3):
+		return "ref_shot_close" if flowing or _since < CHAIN_KEEP else "ref_shot"
+	if flowing and stick.length() < 0.3:
+		return "ref_shot"
+	_hip = {"who": target, "t": 0.0, "done": false, "yaw": _stick_yaw() if stick.length() > 0.3 else (cam_yaw + PI)}
+	if state == SWING:
+		_stop_swing(0.25)
+	return ""
+
+
+## Who a quick shot goes to: the best mix of near and straight ahead (of the stick, him or the camera) that he can
+## see; `any`: all round him.
+func gun_target(any := false) -> Node3D:
+	var face := _stick_yaw() if stick.length() > 0.3 else heading
+	var best: Node3D = null
+	var least := 99.0
+	for v in folk:
+		if not v.alive():
+			continue
+		var to: Vector3 = v.global_position - global_position
+		var d := _flat(to)
+		var yaw := atan2(to.x, to.z)
+		var off := minf(absf(wrapf(yaw - face, -PI, PI)), absf(wrapf(yaw - cam_yaw - PI, -PI, PI)) + 0.05)
+		if d > Swings.GUN_REACH or (off > Swings.GUN_CONE and not any and d > 1.6):
+			continue
+		var score := d * (1.0 if v.standing() else 1.5) + off * (3.0 if any else 9.0)
+		if score < least and _sees(v):
+			best = v
+			least = score
+	return best
+
+
+func _sees(v: Node3D) -> bool:
+	var q := PhysicsRayQueryParameters3D.create(global_position + Vector3.UP * 1.45, v.chest_at(), 3)
+	return get_world_3d().direct_space_state.intersect_ray(q).is_empty()
+
+
+## The pistol's part of a frame outside the moves: up when he aims or a quick shot is due, its trigger, the reload,
+## and away when the fight is over.
+func _gunwork(delta: float) -> void:
+	if state == SWING:
+		return
+	pistol.want_up = false
+	if aiming:
+		calm = 0.0
+		pistol.draw()
+		if pistol.reload < 0.0 and pistol.rounds > 0:
+			pistol.style = "eye"
+			pistol.point = aim_at if aim_at != null else global_position + Vector3.UP * 1.5 + Vector3(sin(cam_yaw + PI), 0, cos(cam_yaw + PI)) * 20.0
+			pistol.want_up = true
+		if _pull > 0:
+			if pistol.rounds <= 0:
+				_pull = 0
+				_shot_since = true
+				if pistol.reload < 0.0:
+					clicked.emit()
+					pistol.begin_reload()
+			elif pistol.ready() and _since_shot > Swings.SHOT_EVERY and pistol.strain < 0.10:
+				_pull -= 1
+				_shot_since = true
+				if _gun < 0.0:
+					_stay = 0.9
+				shoot(1.0)
+	elif not _hip.is_empty():
+		calm = 0.0
+		_hip.t += delta
+		pistol.draw()
+		pistol.style = "hip"
+		if _hip.who != null and (_hip.who.alive() or _hip.done):
+			pistol.point = _hip.who.chest_at()
+		elif not _hip.done or pistol.point == null:
+			pistol.point = global_position + Vector3.UP * 1.35 + Vector3(sin(_hip.yaw), 0, cos(_hip.yaw)) * 14.0
+		pistol.want_up = true
+		if not _hip.done and pistol.ready() and _since_shot > Swings.SHOT_EVERY and pistol.strain < 0.12:
+			_hip.done = true
+			_hip.t = 0.0
+			shoot(1.0)
+		if (_hip.done and _hip.t > 0.42) or _hip.t > 1.2:
+			_hip.clear()
+	if pistol.mode != Pistol.HAND or aiming and pistol.rounds > 0 or not _hip.is_empty():
+		return
+	if pistol.rounds == 0 and _since_shot > 0.45:
+		pistol.begin_reload()
+	elif pistol.rounds < Pistol.ROUNDS and _since_shot > 1.7 and calm > 1.2 and not _someone(2.8):
+		pistol.begin_reload()
+	elif calm > CALM * 0.8 and pistol.reload < 0.0 and not _someone(NEAR):
+		pistol.stow()
+
+
+func _someone(near: float) -> bool:
+	for v in folk:
+		if v.alive() and v.global_position.distance_to(global_position) < near:
+			return true
+	return false
+
+
+## The gun goes off now, along its barrel to what it is laid on.
+func shoot(more: float) -> void:
+	if pistol.rounds <= 0:
+		clicked.emit()
+		return
+	var from := pistol.muzzle()
+	var d := ((pistol.point as Vector3) - from).normalized()
+	if ((pistol.point as Vector3) - from).length() < 0.06:
+		d = (pistol.gun.global_transform.basis.z).normalized()
+	var shoulder := global_position + Vector3.UP * 1.42
+	var space := get_world_3d().direct_space_state
+	# (from behind the muzzle, so that a wall or a man it is held against is not missed)
+	var start := from - d * minf(0.35, Vector2(from.x - shoulder.x, from.z - shoulder.z).length())
+	var end := start + d * 90.0
+	var wall := space.intersect_ray(PhysicsRayQueryParameters3D.create(start, end, 3))
+	var normal := Vector3.ZERO
+	if not wall.is_empty():
+		end = wall.position
+		normal = wall.normal
+	var who: Node = null
+	var zone := ""
+	for v in folk:
+		if not v.alive():
+			continue
+		var s: Array = v.shot_by(start, end)
+		if not s.is_empty():
+			end = s[0]
+			zone = s[1]
+			who = v
+			normal = -d
+	pistol.fired()
+	_since_shot = 0.0
+	calm = 0.0
+	if who != null:
+		who.hurt(Swings.SHOT[zone] * more, false, end, d, global_position, 0.0, zone, "shot")
+	shot.emit(from, end, who, zone, normal)
+
+
+## Out of a move before its end.
+func _stop_swing(secs: float) -> void:
+	state = MOVE
+	_since = 0.0
+	swing = ""
+	pistol.want_up = false
+	anim.ease_from_here(secs)
 
 
 func _crowd(near: float) -> int:
@@ -249,7 +529,13 @@ func _flat(v: Vector3) -> float:
 ## and never to the one he stabs behind him.
 func _watch() -> void:
 	anim.watch = null
-	if not anim.sheath.armed() or (state == SWING and (swing == "ref_stab_back" or swing_t < Swings.ALL[swing].hit[1] + 0.06)):
+	if aiming or not _hip.is_empty():
+		anim.watch = pistol.point
+		return
+	if state == SWING and Swings.ALL[swing].has("fire"):
+		anim.watch = pistol.point if swing_t < Swings.ALL[swing].fire + 0.12 else null
+		return
+	if not (anim.sheath.armed() or pistol.out()) or (state == SWING and (swing == "ref_stab_back" or swing_t < Swings.ALL[swing].hit[1] + 0.06)):
 		return
 	var best_d := SEES
 	for v in folk:
@@ -270,6 +556,10 @@ func _move(delta: float) -> void:
 	var up := clampf((_press - 0.06) / (Swings.HOLD - 0.06), 0.0, 1.0) if _press >= 0.0 else 0.0
 	anim.raise = move_toward(anim.raise, up, delta * (4.5 if up > anim.raise else 5.0))
 	_carry(delta)
+	if aiming or not _hip.is_empty():
+		_side_on(delta, tilt)
+		return
+	anim.backwards = false
 	if tilt > 0.08:
 		var target_pace := HeroAnim.SPRINT if sprint else (lerpf(0.7, HeroAnim.WALK, clampf(tilt / 0.5, 0, 1)) if tilt < STICK_WALK else HeroAnim.RUN)
 		if _press > 0.12: # winding up a heavy swing slows him to a walk
@@ -297,6 +587,42 @@ func _move(delta: float) -> void:
 	if model != null:
 		model.rotation.y = heading
 		anim.update(delta, ground_speed)
+
+
+## With his gun on something: his feet go where he is told, forwards, across or back, and as much of him as can
+## stays turned to it. He never turns his back on it: past a quarter turn he walks backwards.
+func _side_on(delta: float, tilt: float) -> void:
+	var to: Vector3 = ((pistol.point if pistol.point != null else global_position + Vector3(sin(heading), 0, cos(heading))) as Vector3) - global_position
+	var face := atan2(to.x, to.z)
+	var way := _stick_yaw() if tilt > 0.08 else face
+	var rel := wrapf(way - face, -PI, PI)
+	var most := HeroAnim.WALK * 1.15
+	if tilt > 0.08:
+		if _back:
+			_back = not (rel > -1.7 and rel < 0.9)
+		else:
+			_back = rel < -2.0 or rel > 1.25
+		if not aiming and not _back and tilt >= STICK_WALK: # a quick shot does not slow a run
+			most = HeroAnim.SPRINT if sprint else HeroAnim.RUN
+		elif _back:
+			most = HeroAnim.WALK
+	var legs := wrapf(rel + PI, -PI, PI) if _back else rel
+	if tilt <= 0.08:
+		legs = -0.45 if aiming else clampf(wrapf(heading - face, -PI, PI), -1.3, 0.5)
+	var to_yaw := face + clampf(legs, -1.75, 1.1)
+	_turn(to_yaw, delta)
+	most *= clampf(cos(wrapf(to_yaw - heading, -PI, PI) * 1.4), 0.12, 1.0) # (his feet have to come round first)
+	pace = move_toward(pace, most * minf(tilt * 1.4, 1.0) if tilt > 0.08 else 0.0, (7.0 if tilt > 0.08 else 8.0) * delta)
+	velocity = Vector3(sin(way), 0, cos(way)) * pace if tilt > 0.08 else velocity.normalized() * pace
+	var from := global_position
+	_slide(velocity * delta)
+	var step := (global_position - from) * Vector3(1, 0, 1)
+	ground_speed = lerpf(ground_speed, step.length() / maxf(delta, 0.001), 1.0 - exp(-14.0 * delta)) if pace > 0.02 else 0.0
+	anim.push = Vector2.ZERO
+	anim.lead = 0.0
+	anim.backwards = _back
+	model.rotation.y = heading
+	anim.update(delta, ground_speed)
 
 
 ## Round to `yaw`: a turn has to get going and has to be stopped again.
@@ -375,10 +701,20 @@ func _begin(n: String) -> void:
 	# a sword still on his back: he is already stepping in while his hand goes for it
 	var at := Swings.strike(m)
 	_lead = 0.0
-	if not m.has("limb"): # (a kick leaves it where it is)
+	if m.has("fire"):
+		_lead = maxf(pistol.lead() - (at - swing_r), 0.0)
+		pistol.draw()
+	elif not m.has("limb"): # (a kick leaves it where it is)
 		_lead = maxf(anim.sheath.lead() - (at - swing_r), 0.0)
 		anim.sheath.draw()
 	calm = 0.0
+	aiming = false
+	_hip.clear()
+	pistol.end_reload()
+	pistol.want_up = false
+	anim.backwards = false
+	if m.has("down") and target != null:
+		target.held = 1.1
 	hits.clear()
 	_gone = 0.0
 	anim.begin(0.15 if m.heavy else 0.12)
@@ -416,6 +752,9 @@ func _begin(n: String) -> void:
 func _aim() -> void:
 	var to := target.global_position - global_position
 	_aim_yaw = atan2(to.x, to.z) + (PI if _dir < 0.0 else 0.0) - anim.moves[swing].aim
+	if swing in ["ref_shot_side", "ref_shot_spin"]: # no more of a turn than his arm needs
+		var off := wrapf(_aim_yaw - heading, -PI, PI)
+		_aim_yaw = heading + (0.0 if swing == "ref_shot_side" and off < 1.9 and off > -1.15 else off - clampf(off, -1.0, 1.7))
 
 
 func _root_z(n: String, time: float) -> float:
@@ -460,19 +799,46 @@ func _swing(delta: float) -> void:
 		if now < 0.72 and now < before:
 			global_position = from
 	anim.swing(swing, swing_t, _k, _extra / scl, _gone / scl, _dir, delta)
-	_cut(m, was, swing_t)
+	if m.has("fire"):
+		_shot_move(m, was)
+	else:
+		_cut(m, was, swing_t)
 	ground_speed = 0.0
-	if swing_r >= m.chain and not _queue.is_empty() and (_press < 0.0 or _queue[0][0] == "kick"):
-		_begin(_choose())
-		return
+	var next: float = m.chain
+	if not _queue.is_empty() and _queue[0][0] == "shot":
+		next = m.get("shot", m.chain)
+	if swing_r >= next and not _queue.is_empty() and (_press < 0.0 or _queue[0][0] != "quick"):
+		var n := _choose()
+		if n != "":
+			_begin(n)
+		if n != "" or state == MOVE:
+			return
 	var walk := stick.length() > 0.3
 	if (swing_r >= m.cancel and walk and _queue.is_empty() and _press < 0.0) or swing_r >= m.play[-1][0]:
 		var ran := swing == "ref_kick_fly" and sprint
 		state = MOVE
 		_since = 0.0
 		swing = ""
+		pistol.want_up = false
 		anim.ease_from_here(0.24 if walk else 0.4)
 		pace = (HeroAnim.RUN if ran else HeroAnim.WALK) if walk else 0.0
+
+
+## The gun in a move: on its target from the start, off at its moment, down again soon after.
+func _shot_move(m: Dictionary, was: float) -> void:
+	pistol.style = "close" if swing in ["ref_shot_close", "ref_shot_pin"] else "hip"
+	if target != null and (target.alive() or was < m.fire):
+		pistol.point = target.chest_at()
+	elif was < 0.02 or pistol.point == null:
+		pistol.point = global_position + Vector3.UP * 1.35 + Vector3(sin(heading), 0, cos(heading)) * 14.0
+	pistol.want_up = swing_t < m.fire + 0.24
+	if was < m.fire and swing_t >= m.fire:
+		if pistol.up < 0.9: # (the arm is not there yet: hold everything until it is)
+			swing_r -= swing_t - was
+			swing_t = was
+			return
+		shoot(m.get("more", 1.0))
+		freeze = m.stop
 
 
 func _spacing() -> float:
@@ -504,12 +870,12 @@ func _cut(m: Dictionary, was: float, now: float) -> void:
 		for v in folk:
 			if hits.has(v) or not v.alive():
 				continue
-			var c: Array = v.touched_by(e[0], e[1])
+			var c: Array = v.touched_by(e[0], e[1], m.has("down"))
 			if c.is_empty():
 				continue
 			hits[v] = true
 			var along: Vector3 = (e[1] - last[1]).normalized()
-			v.hurt(m.damage, m.heavy, c[0], along, global_position, m.get("shove", 0.0))
+			v.hurt(m.damage, m.heavy, c[0], along, global_position, m.get("shove", 0.0), c[1], "head off" if swing == "ref_behead" else ("kick" if m.has("limb") else "blade"))
 			freeze = m.stop
 			_drag = m.get("drag", 0.07)
 			v.freeze = m.stop
@@ -546,6 +912,12 @@ func place(p: Vector3, yaw: float) -> void:
 	anim._fade = 0.0
 	anim.raise = 0.0
 	anim.sheath.reset()
+	pistol.reset()
+	_hip.clear()
+	_back = false
+	_since_shot = 9.0
+	anim.backwards = false
+	aim_at = null
 	anim.ready = 0.0
 	calm = 0.0
 	if model != null:

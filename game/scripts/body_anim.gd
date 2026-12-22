@@ -147,14 +147,14 @@ func _start_fade() -> void:
 		var x := d.get_angle()
 		if x < 0.002:
 			continue
-		var axis := d.get_axis()
+		var axis := d.get_axis().normalized()
 		var v := 0.0
 		if _shown_dt > 0.0:
 			var w := (_shown[i] * _shown_was[i].inverse()).normalized()
 			if w.w < 0.0:
 				w = -w
 			if w.get_angle() > 0.0005:
-				v = w.get_axis().dot(axis) * w.get_angle() / _shown_dt
+				v = w.get_axis().normalized().dot(axis) * w.get_angle() / _shown_dt
 		_off[i] = [axis, _die(x, v, _fade_len)]
 	_off_hips = _shown_hips - hips
 

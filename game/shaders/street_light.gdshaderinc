@@ -17,6 +17,9 @@ uniform float lamp_power = 95.0;
 
 uniform float exposure = 1.0;
 
+// a shot going off: where, and how bright (0: none). One light for the whole street, put there by effects.gd
+global uniform vec4 flash;
+
 // The Compatibility renderer hands textures over as stored (sRGB) and turns ALBEDO from sRGB to linear
 // after this code, with a cubic that crushes the darks. The street's light is worked out in linear, so
 // pictures go through lin() on the way in and every result through show() on the way out: a soft
@@ -95,6 +98,15 @@ void lamp_light(vec3 p, vec3 n, vec3 v, float gloss, vec4 who, out vec3 diff, ou
 	}
 	diff = LAMP_COL * d * lamp_power;
 	spec = LAMP_COL * s * lamp_power;
+	if (flash.w > 0.0) {
+		vec3 l = flash.xyz - p;
+		float d2 = dot(l, l) + 0.10;
+		l /= sqrt(d2);
+		float att = flash.w / d2;
+		vec3 hv = normalize(l + v);
+		diff += vec3(1.0, 0.70, 0.40) * att * (max(dot(n, l), 0.0) * 0.9 + 0.1);
+		spec += vec3(1.0, 0.75, 0.45) * att * pow(max(dot(n, hv), 0.0001), shin) * norm * 0.7;
+	}
 }
 
 // The dim light from everywhere: sky above, wet street below, glowing haze from the street's ends.

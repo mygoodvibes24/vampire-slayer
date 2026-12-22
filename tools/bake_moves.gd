@@ -29,6 +29,7 @@ extends SceneTree
 ##           ground's own axes; where the knee points; toes pulled up (-) or stretched (+)
 ##     Two "on" rows with nothing between them make a step; "lift" (metres) sets how high.
 ##   "len" seconds;  "lag" seconds the chest follows the hips, and again the arms the chest
+##   "mirror": another move's name, to have it with left and right changed over
 ##   "bare": true: no sword in the right hand;  "rig": "hero" (the default), "vampire" (all of them) or one of them;  "loop": true for a stance
 
 const BodyAnim = preload("res://scripts/body_anim.gd")
@@ -83,12 +84,42 @@ func _initialize() -> void:
 		print("\n%s: legs %.3f" % [who, leg_len("Left")])
 		var lib := AnimationLibrary.new()
 		for n in data.MOVES:
-			var rig: String = data.MOVES[n].get("rig", "hero")
+			var src: Dictionary = data.MOVES[n]
+			if src.has("mirror"):
+				src = mirrored(data.MOVES[src.mirror])
+			var rig: String = src.get("rig", "hero")
 			if rig == who or (rig == "vampire" and c.rig == "vampire"):
-				lib.add_animation(n, bake(n, data.MOVES[n]))
+				lib.add_animation(n, bake(n, src))
 		print("saved ", ResourceSaver.save(lib, c.moves, ResourceSaver.FLAG_COMPRESS))
 		model.free()
 	quit()
+
+
+## The same move with left and right changed over ("mirror": its name). Not for the sword's.
+func mirrored(src: Dictionary) -> Dictionary:
+	var m := src.duplicate(true)
+	var swap := {"r": "l", "l": "r", "re": "le", "le": "re"}
+	m["keys"] = (src["keys"] as Array).map(func(row):
+		var o := {}
+		for c in row[1]:
+			var v: Array = row[1][c].duplicate()
+			v[0] = -v[0] # (the turn, or the place across)
+			if c in ["pel", "chest", "look"]:
+				for i in range(2, v.size()):
+					v[i] = -v[i]
+			o[swap.get(c, c)] = v
+		return [row[0], o])
+	for s in [["left", "right"], ["right", "left"]]:
+		m[s[0]] = (src[s[1]] as Array).map(func(r):
+			var o: Array = r.duplicate(true)
+			if o[0] == "on":
+				for i in [3] + range(5, o.size()):
+					o[i] = -o[i]
+			else:
+				o[2] = -o[2]
+				o[5][0] = -o[5][0]
+			return o)
+	return m
 
 
 # ---------------------------------------------------------------- numbers through time

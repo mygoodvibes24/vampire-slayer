@@ -12,6 +12,7 @@ extends "res://scripts/body_anim.gd"
 
 const Swings = preload("res://scripts/swings.gd")
 const Sheath = preload("res://scripts/sheath.gd")
+const Pistol = preload("res://scripts/pistol.gd")
 const WALK := 1.3
 const RUN := 3.4
 const SPRINT := 5.0
@@ -31,6 +32,8 @@ var model: Node3D
 var idle: Dictionary
 var gaits: Array = []
 var sheath := Sheath.new()
+var pistol := Pistol.new()
+var backwards := false # he walks back or sideways with his eyes on something: the steps run the other way round
 var back: Array = [] # per gait: metres (at his size) the planted boot goes back per step cycle, by clip share
 var clock := 0.0 # step cycles
 var t := 0.0
@@ -59,9 +62,9 @@ var _slack := {} # foot -> how far it still is from where the walk has it
 var _step := {} # foot -> [from, seconds into the step]
 
 
-func setup(m: Node3D) -> void:
+func setup(m: Node3D, spill: Texture2D) -> void:
 	model = m
-	setup_clips(m, ["ref_idle", "walk", "run", "sprint", "walk_sword", "run_sword", "sprint_sword", "ref_stance"] + Swings.ALL.keys())
+	setup_clips(m, ["ref_idle", "walk", "run", "sprint", "walk_sword", "run_sword", "sprint_sword", "ref_stance", "ref_aim"] + Swings.ALL.keys())
 	upper.resize(skel.get_bone_count())
 	for j in UPPER:
 		upper[joint(j)] = UPPER[j]
@@ -73,9 +76,13 @@ func setup(m: Node3D) -> void:
 	for c in CLIPS:
 		gaits.append(clips[c[0]])
 	sheath.setup(m, self)
+	pistol.setup(m, self, spill)
 	var grip := sheath.grip
 	for n in Swings.ALL:
 		var on: Array = Swings.ALL[n].hit
+		if Swings.ALL[n].has("fire"):
+			moves[n] = {"st": steps(clips[n], "ToeBase"), "path": {}, "aim": 0.0}
+			continue
 		moves[n] = {"st": steps(clips[n], "ToeBase"), "path": blade_path(clips[n], on[0], on[1], grip, BLADE[0], BLADE[1], Swings.ALL[n].get("limb", []))}
 		moves[n].aim = _line(moves[n].path, Swings.ALL[n], m.scale.x)
 
@@ -145,13 +152,13 @@ func update(delta: float, v: float) -> void:
 		w = smoothstep(0.0, 1.0, clampf(v / WALK, 0.0, 1.0))
 		if v > 0.05:
 			for i in parts:
-				clock += dt * clampf(v / maxf(w * _back(0), 0.05), 0.55, 1.6)
+				clock += dt * clampf(v / maxf(w * _back(0), 0.05), 0.55, 1.6) * (-1.0 if backwards else 1.0)
 		tb = _when(0)
 	else:
 		var i := 0 if v < RUN else 1
 		w = clampf((v - CLIPS[i][1]) / (CLIPS[i + 1][1] - CLIPS[i][1]), 0.0, 1.0)
 		for k in parts:
-			clock += dt * v / lerpf(_back(i), _back(i + 1), w)
+			clock += dt * v / lerpf(_back(i), _back(i + 1), w) * (-1.0 if backwards else 1.0)
 		a = gaits[i]
 		b = gaits[i + 1]
 		ta = _when(i)
@@ -160,6 +167,8 @@ func update(delta: float, v: float) -> void:
 	ready = move_toward(ready, 1.0 if sheath.armed() else 0.0, delta * 3.0)
 	if a == idle:
 		mix(clips.ref_stance, fposmod(t, clips.ref_stance.len), smoothstep(0.0, 1.0, ready))
+		if pistol.up > 0.0:
+			mix(clips.ref_aim, fposmod(t, clips.ref_aim.len), smoothstep(0.0, 1.0, pistol.up))
 	mix(b, tb, w)
 	if sheath.armed() and a != idle:
 		mix(clips[_name(a) + "_sword"], ta)
@@ -200,11 +209,14 @@ func _name(c: Dictionary) -> String:
 
 
 func _finish(delta: float) -> void:
+	pistol.twist(delta)
 	_eyes(delta)
 	_live(delta)
 	sheath.update(delta)
+	pistol.arm(delta)
 	show_pose()
 	sheath.place(delta)
+	pistol.place(delta)
 
 
 ## He breathes, faster after a run or a fight, and blinks.

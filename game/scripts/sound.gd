@@ -15,6 +15,14 @@ const CLIPS := {
 	"step": [["step_wet_1", "step_wet_2"], -17.0],
 	"draw": [["sword_draw"], -11.0],
 	"sheathe": [["sword_sheathe"], -12.0],
+	"shot": [["pistol_shot_1", "pistol_shot_2"], -1.0],
+	"empty": [["pistol_empty"], -9.0],
+	"load": [["pistol_load"], -9.0],
+	"slide": [["pistol_slide"], -10.0],
+	"holster": [["holster"], -14.0],
+	"case": [["case_drop"], -17.0],
+	"ricochet": [["ricochet"], -9.0],
+	"silver": [["silver_burn"], -11.0],
 }
 const BEDS := {"street": -13.0, "rain_patter": -20.0}
 const FAR := [["siren_far", -25.0], ["wind_gust_1", -22.0], ["wind_gust_2", -23.0]]

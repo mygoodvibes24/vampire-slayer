@@ -14,6 +14,7 @@ const Vampire = preload("res://scripts/vampire.gd")
 const Effects = preload("res://scripts/effects.gd")
 const Sound = preload("res://scripts/sound.gd")
 const HealthBars = preload("res://scripts/health_bars.gd")
+const GunHud = preload("res://scripts/gun_hud.gd")
 
 enum { TITLE, PLAY, PAUSE }
 
@@ -40,6 +41,11 @@ var vampires: Array = []
 var effects: Effects
 var sound: Sound
 var bars: HealthBars
+var gun_hud: GunHud
+var _aimed := false
+var _on_him: Node # the vampire the sight lies on, or nearly
+var _swing_to := Vector3.ZERO # what is left of the turn to a target as the gun comes up: yaw, pitch, seconds
+var _aim_moved := 0.0 # seconds since the finger last moved the sight
 var _toast_t := 0.0
 var _locked := false
 var _quiet := 0.0 # seconds left of ignoring the mouse: taking hold of it makes it jump
@@ -68,8 +74,16 @@ func _ready() -> void:
 	add_child(effects)
 	sound = Sound.new()
 	add_child(sound)
-	hero.swung.connect(func(move): sound.play("swing_heavy" if move.heavy or move.has("limb") else "swing", null, -4.0 if move.has("limb") else 0.0))
+	hero.swung.connect(func(move): if not move.has("fire"): sound.play("swing_heavy" if move.heavy or move.has("limb") else "swing", null, -4.0 if move.has("limb") else 0.0))
 	hero.struck.connect(_struck)
+	hero.shot.connect(_shot)
+	hero.clicked.connect(func(): sound.play("empty"))
+	hero.pistol.drew.connect(func(): sound.play("holster"))
+	hero.pistol.holstered.connect(func(): sound.play("holster", null, -3.0, 0.9))
+	hero.pistol.loaded.connect(func(): sound.play("load"))
+	hero.pistol.racked.connect(func(): sound.play("slide"))
+	hero.pistol.dropped.connect(func(at): effects.throw(hero.pistol.mag_mesh, hero.pistol.mat, at, at.basis.y * -1.2, 3.0))
+	effects.rang.connect(func(at): sound.play("case", at))
 	hero.drew.connect(func(): sound.play("draw"))
 	hero.sheathed.connect(func(): sound.play("sheathe"))
 	hero.footstep.connect(func(loud): sound.play("step", null, linear_to_db(loud) * 0.5))
@@ -104,13 +118,13 @@ func _ready() -> void:
 
 
 func _actions() -> void:
-	var keys := {"left": [KEY_A, KEY_LEFT], "right": [KEY_D, KEY_RIGHT], "forward": [KEY_W, KEY_UP], "back": [KEY_S, KEY_DOWN], "sprint": [KEY_SHIFT], "cam": [KEY_C], "pause": [KEY_ESCAPE, KEY_P], "attack": [], "kick": [KEY_F]}
+	var keys := {"left": [KEY_A, KEY_LEFT], "right": [KEY_D, KEY_RIGHT], "forward": [KEY_W, KEY_UP], "back": [KEY_S, KEY_DOWN], "sprint": [KEY_SHIFT], "cam": [KEY_C], "pause": [KEY_ESCAPE, KEY_P], "attack": [], "kick": [KEY_F], "gun": [KEY_G], "reload": [KEY_R]}
 	var axes := {"left": [JOY_AXIS_LEFT_X, -1.0], "right": [JOY_AXIS_LEFT_X, 1.0], "forward": [JOY_AXIS_LEFT_Y, -1.0], "back": [JOY_AXIS_LEFT_Y, 1.0],
-		"attack": [JOY_AXIS_TRIGGER_RIGHT, 1.0], "look_left": [JOY_AXIS_RIGHT_X, -1.0], "look_right": [JOY_AXIS_RIGHT_X, 1.0], "look_up": [JOY_AXIS_RIGHT_Y, -1.0], "look_down": [JOY_AXIS_RIGHT_Y, 1.0]}
-	# (Space and gamepad A are kept for jump, LB for the dash, LT for the pistol)
-	var pads := {"sprint": [JOY_BUTTON_LEFT_STICK], "kick": [JOY_BUTTON_B, JOY_BUTTON_RIGHT_SHOULDER], "cam": [JOY_BUTTON_Y], "pause": [JOY_BUTTON_START], "attack": [JOY_BUTTON_X]}
-	for n in ["left", "right", "forward", "back", "sprint", "cam", "pause", "attack", "kick", "look_left", "look_right", "look_up", "look_down"]:
-		InputMap.add_action(n, 0.18 if n != "attack" else 0.4)
+		"attack": [JOY_AXIS_TRIGGER_RIGHT, 1.0], "gun": [JOY_AXIS_TRIGGER_LEFT, 1.0], "look_left": [JOY_AXIS_RIGHT_X, -1.0], "look_right": [JOY_AXIS_RIGHT_X, 1.0], "look_up": [JOY_AXIS_RIGHT_Y, -1.0], "look_down": [JOY_AXIS_RIGHT_Y, 1.0]}
+	# (Space and gamepad A are kept for jump, LB for the dash)
+	var pads := {"sprint": [JOY_BUTTON_LEFT_STICK], "kick": [JOY_BUTTON_B, JOY_BUTTON_RIGHT_SHOULDER], "cam": [JOY_BUTTON_Y], "pause": [JOY_BUTTON_START], "attack": [JOY_BUTTON_X], "reload": [JOY_BUTTON_DPAD_DOWN]}
+	for n in ["left", "right", "forward", "back", "sprint", "cam", "pause", "attack", "kick", "gun", "reload", "look_left", "look_right", "look_up", "look_down"]:
+		InputMap.add_action(n, 0.18 if not n in ["attack", "gun"] else 0.4)
 		for k in keys.get(n, []):
 			var e := InputEventKey.new()
 			e.physical_keycode = k
@@ -175,6 +189,25 @@ func _struck(who: Vampire, point: Vector3, along: Vector3, swing: Dictionary) ->
 		sound.play("hiss", point, 2.0 if swing.heavy else -2.0, 0.85 if who.tough else 1.05)
 
 
+## The pistol went off: flash and smoke at the muzzle, a case out of its side, and whatever the round met.
+func _shot(from: Vector3, to: Vector3, who: Node, zone: String, normal: Vector3) -> void:
+	var g: Transform3D = hero.pistol.gun.global_transform
+	var d := (to - from).normalized()
+	effects.shot(from, d, to, g * hero.pistol.PORT, -g.basis.x.normalized())
+	effects.throw(hero.pistol.case_mesh, hero.pistol.mat, Transform3D(g.basis, g * hero.pistol.PORT), (g.basis.x * -1.0 + Vector3.UP * 1.5 + g.basis.z * -0.3).normalized() * randf_range(1.7, 2.4), 1.6)
+	sound.play("shot")
+	cam.knock(Vector3.UP * 0.9 + g.basis.x * randf_range(-0.3, 0.3), 0.75)
+	if who != null:
+		effects.hit(to, d * 0.7, -d, false)
+		effects.sizzle(to, who)
+		sound.play("flesh", to, 2.0, 1.1)
+		sound.play("silver", to)
+		sound.play("hiss", to, 3.0 if zone == "head" else 0.0, 0.85 if who.tough else 1.05)
+	elif normal != Vector3.ZERO:
+		effects.spark(to, normal, d)
+		sound.play("ricochet", to, 0.0, randf_range(0.85, 1.15))
+
+
 ## The shadows people throw on the wet ground: none for one who is ash.
 func _shadows() -> void:
 	var l := []
@@ -207,6 +240,12 @@ func _ui() -> void:
 	touch.attack_down.connect(hero.attack_down)
 	touch.attack_up.connect(hero.attack_up)
 	touch.kick_down.connect(hero.kick_down)
+	touch.gun_down.connect(hero.gun_down)
+	touch.gun_up.connect(hero.gun_up)
+	gun_hud = GunHud.new()
+	gun_hud.hero = hero
+	hud.add_child(gun_hud)
+	hud.move_child(gun_hud, 0)
 	toast = Label.new()
 	toast.set_anchors_preset(Control.PRESET_CENTER_TOP)
 	toast.grow_horizontal = Control.GROW_DIRECTION_BOTH
@@ -237,6 +276,8 @@ func _apply() -> void:
 
 func _layout() -> void:
 	touch.margins = Settings.safe_margins()
+	gun_hud.margins = touch.margins
+	gun_hud.phone = Settings.phone_mode
 	fps.position = Vector2(20 + touch.margins.x, 14 + touch.margins.y)
 	touch.visible = state == PLAY and Settings.phone_mode
 	touch.queue_redraw()
@@ -267,7 +308,7 @@ func _play() -> void:
 	touch.reset()
 	_layout()
 	_grab_mouse()
-	_say(mode.TITLE if Settings.phone_mode else mode.TITLE + "\nW A S D to walk,  Shift to sprint,  C for camera distance\nClick to swing the sword,  hold to swing heavy,  right click or F to kick", 4.0)
+	_say(mode.TITLE if Settings.phone_mode else mode.TITLE + "\nW A S D to walk,  Shift to sprint,  C for camera distance\nClick to swing the sword,  hold to swing heavy,  right click or F to kick\nG or middle click to shoot,  hold to aim,  R to reload", 4.0)
 
 
 func _pause() -> void:
@@ -331,7 +372,16 @@ func _unhandled_input(e: InputEvent) -> void:
 	elif e.is_action_released("attack"):
 		hero.attack_up()
 	elif e.is_action_pressed("kick") and not e.is_echo():
-		hero.kick_down()
+		if hero.aiming and e is InputEventJoypadButton and e.button_index == JOY_BUTTON_RIGHT_SHOULDER:
+			hero.attack_down() # (LT held, RB fires)
+		else:
+			hero.kick_down()
+	elif e.is_action_pressed("gun") and not e.is_echo():
+		hero.gun_down()
+	elif e.is_action_released("gun"):
+		hero.gun_up()
+	elif e.is_action_pressed("reload") and not e.is_echo():
+		hero.reload_down()
 	elif not Settings.phone_mode:
 		if e is InputEventMouseButton:
 			if e.button_index == MOUSE_BUTTON_LEFT:
@@ -351,12 +401,83 @@ func _unhandled_input(e: InputEvent) -> void:
 				if Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
 					_grab_mouse()
 				hero.kick_down()
+			elif e.button_index == MOUSE_BUTTON_MIDDLE:
+				if e.pressed:
+					if Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
+						_grab_mouse()
+					hero.gun_down()
+				else:
+					hero.gun_up()
 		elif e is InputEventMouseMotion and (Input.mouse_mode == Input.MOUSE_MODE_CAPTURED or e.button_mask != 0):
 			if _quiet <= 0.0:
 				_look((e.relative as Vector2).limit_length(160.0) * MOUSE_LOOK) # (a page that refuses the pointer lock still turns by dragging)
 
 
+## What the middle of the picture lies on while he aims, and the help a thumb needs: as the gun comes up the
+## picture turns to the nearest one ahead; near a vampire the sight moves slower, and once let be it settles on him.
+## With a mouse he aims by himself.
+func _aim(delta: float) -> void:
+	cam.gun = hero.aiming
+	if not hero.aiming:
+		_aimed = false
+		hero.aim_at = null
+		_on_him = null
+		gun_hud.on_someone = false
+		return
+	var from := cam.global_position
+	var ahead := -cam.global_basis.z
+	var thumbs: bool = Settings.phone_mode or not Input.get_connected_joypads().is_empty()
+	if not _aimed:
+		_aimed = true
+		_aim_moved = 9.0
+		var first: Node3D = hero.gun_target()
+		if first != null and thumbs:
+			var to: Vector3 = first.chest_at() + Vector3.UP * 0.12 - from
+			var turn := wrapf(atan2(-to.x, -to.z) - cam.yaw, -PI, PI)
+			if absf(turn) < 0.8:
+				_swing_to = Vector3(turn, atan2(to.y, Vector2(to.x, to.z).length()) - cam.pitch, 0.22)
+	_aim_moved += delta
+	if _swing_to.z > 0.0:
+		var s := minf(delta, _swing_to.z) / 0.22
+		cam.look(Vector2(-_swing_to.x, -_swing_to.y) * s)
+		_swing_to.z -= delta
+	var end := from + ahead * 90.0
+	var wall := get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(from, end, 3))
+	if not wall.is_empty():
+		end = wall.position
+	_on_him = null
+	gun_hud.on_someone = false
+	var near := 0.09 # radians off the middle that still count as nearly
+	var pull := Vector2.ZERO
+	for v in vampires:
+		if not v.alive():
+			continue
+		var s: Array = v.shot_by(from, end)
+		if not s.is_empty() and from.distance_to(s[0]) > cam.arm * 0.7:
+			end = s[0]
+			gun_hud.on_someone = true
+		var c: Vector3 = v.chest_at()
+		var head: Vector3 = v.model.global_transform * (v.anim.bone_at("Head") as Transform3D).origin + Vector3.UP * 0.08
+		var l := cam.global_transform.affine_inverse() * Geometry3D.get_closest_points_between_segments(from, from + ahead * 60.0, c + Vector3.DOWN * 0.25, head)[1]
+		var off := Vector2(atan2(l.x, -l.z), atan2(l.y, Vector2(l.x, l.z).length()))
+		if l.z < -cam.arm and off.length() < near:
+			near = off.length()
+			_on_him = v
+			pull = off
+	if thumbs and _on_him != null and _swing_to.z <= 0.0:
+		var much := (1.0 - exp(-delta * (4.5 if _aim_moved > 0.12 else 1.2)))
+		cam.look(Vector2(pull.x, -pull.y) * much)
+	hero.aim_at = end
+
+
 func _look(d: Vector2) -> void:
+	if hero.aiming:
+		if d.length() > 0.0005:
+			_aim_moved = 0.0
+			_swing_to.z = 0.0
+		d *= 0.75 if Settings.phone_mode else 0.65
+		if _on_him != null and Settings.phone_mode:
+			d *= 0.6
 	d *= Settings.look_speed
 	if Settings.invert_y:
 		d.y = -d.y
@@ -393,6 +514,7 @@ func _process(delta: float) -> void:
 			cam.fight = near or hero.attacking()
 			cam.round_to = hero.Swings.ALL[hero.swing].get("round", 0.0) if hero.state == hero.SWING and hero.swing_r < 0.75 else 0.0
 			cam.update_view(delta)
+			_aim(delta)
 			# the browser's own Esc frees the mouse without a key event: treat it as pause
 			if not Settings.phone_mode:
 				if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:

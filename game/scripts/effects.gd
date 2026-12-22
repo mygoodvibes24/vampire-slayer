@@ -3,7 +3,10 @@ extends Node3D
 ## embers, ash and hanging smoke a vampire goes up in, the dust of a fall, and the faint streak the blade leaves in the wet air. All cheap: at most a few
 ## draw calls, and only while they last.
 
+signal rang(at: Vector3) # a spent case on the street
+
 const HeroAnim = preload("res://scripts/hero_anim.gd")
+const Street = preload("res://scripts/street.gd")
 const TRAIL := 9 # pieces of the blade's streak
 const TRAIL_TIME := 0.075 # seconds of the swing it covers
 
@@ -21,6 +24,19 @@ var streak := MeshInstance3D.new()
 var _im := ImmediateMesh.new()
 var _next := 0
 var _next_fire := 0
+var _flash_t := 9.0
+var _flash_at := Vector3.ZERO
+var _blaze := MeshInstance3D.new() # the flash itself: a few crossed cards of fire
+var _blaze_mat: StandardMaterial3D
+var _line := MeshInstance3D.new() # the round's way through the wet air
+var _line_im := ImmediateMesh.new()
+var _line_ends := [Vector3.ZERO, Vector3.ZERO]
+var gunsmoke: Array[CPUParticles3D] = []
+var grit: Array[CPUParticles3D] = []
+var _next_smoke := 0
+var _next_grit := 0
+var _things: Array = [] # thrown about: {node, v, w, t, life, rang}
+var _burns: Array = [] # silver at work: [pool, who, place in his chest's space, seconds]
 
 
 func _init() -> void:
@@ -123,6 +139,45 @@ func _ready() -> void:
 		k.scale_amount_max = 1.5
 		k.scale_amount_curve = _curve([[0, 0.35], [0.35, 1.0], [1, 1.4]])
 		k.color_ramp = _smoke_ramp()
+	for i in 3: # from the muzzle, and from the wounds silver makes
+		var k := _pool(gunsmoke, 7, 1.1)
+		k.explosiveness = 0.6
+		k.mesh = _card(0.20)
+		k.material_override = _mat(Color(0.46, 0.44, 0.42, 0.34), soft, false)
+		k.gravity = Vector3(0.05, 0.35, 0)
+		k.spread = 14.0
+		k.initial_velocity_min = 0.3
+		k.initial_velocity_max = 2.6
+		k.damping_min = 3.0
+		k.damping_max = 5.0
+		k.scale_amount_min = 0.5
+		k.scale_amount_max = 1.4
+		k.scale_amount_curve = _curve([[0, 0.25], [0.3, 0.9], [1, 1.5]])
+		k.color_ramp = _smoke_ramp()
+	for i in 2: # stone, glass, metal
+		var g := _pool(grit, 16, 0.5)
+		g.mesh = _drop()
+		g.material_override = _mat(Color(1.0, 0.72, 0.38), null, true)
+		g.particle_flag_align_y = true
+		g.gravity = Vector3(0, -9.0, 0)
+		g.spread = 42.0
+		g.initial_velocity_min = 1.5
+		g.initial_velocity_max = 6.5
+		g.scale_amount_min = 0.4
+		g.scale_amount_max = 1.1
+		g.scale_amount_curve = _curve([[0, 1], [1, 0]])
+	_blaze.mesh = _star()
+	_blaze_mat = _mat(Color(1.0, 0.74, 0.40), null, true)
+	_blaze_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	_blaze.material_override = _blaze_mat
+	_line.mesh = _line_im
+	_line.material_override = _blaze_mat
+	for n in [_blaze, _line]:
+		n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		n.layers = 2
+		n.visible = false
+		n.extra_cull_margin = 2.0
+		add_child(n)
 	streak.mesh = _im
 	streak.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	streak.layers = 2
@@ -163,6 +218,25 @@ func _mat(c: Color, tex: Texture2D, add: bool) -> StandardMaterial3D:
 	if add:
 		m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
 	return m
+
+
+## The flash: a white-hot heart and tongues of fire ahead (+Z) and to the sides, fading to nothing at their tips.
+func _star() -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var hot := Color(1, 1, 1, 0.95)
+	var out := Color(0.9, 0.35, 0.08, 0.0)
+	for k in 4:
+		var side := Vector3(cos(PI * k / 4.0), sin(PI * k / 4.0), 0)
+		for l in [[Vector3(0, 0, 0.34), side * 0.032], [side * 0.13 + Vector3(0, 0, 0.09), side.cross(Vector3.BACK) * 0.020 + Vector3(0, 0, 0.012)], [side * -0.13 + Vector3(0, 0, 0.09), side.cross(Vector3.BACK) * 0.020 + Vector3(0, 0, 0.012)]]:
+			for s in [1.0, -1.0]:
+				st.set_color(hot)
+				st.add_vertex(Vector3(0, 0, -0.01))
+				st.set_color(Color(1, 0.75, 0.4, 0.6))
+				st.add_vertex((l[0] as Vector3) * 0.3 + (l[1] as Vector3) * s)
+				st.set_color(out)
+				st.add_vertex(l[0])
+	return st.commit()
 
 
 ## A thin drop of blood, eight faces, long along Y.
@@ -234,6 +308,91 @@ func hit(point: Vector3, along: Vector3, back: Vector3, heavy: bool) -> void:
 	blood[i].initial_velocity_max = 5.6 if heavy else 4.4
 
 
+## The pistol goes off: fire at the muzzle lights the street for a moment, smoke hangs after it.
+func shot(from: Vector3, d: Vector3, to: Vector3, port: Vector3, side: Vector3) -> void:
+	_flash_t = 0.0
+	_flash_at = from + d * 0.18
+	_blaze.global_transform = Transform3D(Basis.looking_at(-d, Vector3.UP if absf(d.y) < 0.95 else Vector3.RIGHT) * Basis(Vector3.BACK, randf() * TAU), from)
+	_blaze.scale = Vector3.ONE * randf_range(0.85, 1.15)
+	_blaze.visible = true
+	_line_ends = [from + d * 0.3, to]
+	_smoke_from(from, d, 2.6)
+	_smoke_from(port, side + Vector3.UP, 1.0)
+
+
+func _smoke_from(at: Vector3, d: Vector3, fast: float) -> void:
+	var k := gunsmoke[_next_smoke]
+	_next_smoke = (_next_smoke + 1) % gunsmoke.size()
+	k.global_position = at
+	k.direction = d
+	k.initial_velocity_max = fast
+	k.restart()
+	k.emitting = true
+
+
+## The round met something hard.
+func spark(at: Vector3, normal: Vector3, d: Vector3) -> void:
+	var g := grit[_next_grit]
+	_next_grit = (_next_grit + 1) % grit.size()
+	g.global_position = at + normal * 0.02
+	g.direction = (d.bounce(normal) + normal * 0.8).normalized()
+	g.restart()
+	g.emitting = true
+	puff(at + normal * 0.05, 0.22)
+
+
+## Silver in him: it goes on glowing and smoking where it went in, wherever he moves.
+func sizzle(at: Vector3, who: Node3D) -> void:
+	var i := _next_fire
+	_next_fire = (_next_fire + 1) % embers.size()
+	_burns = _burns.filter(func(b): return b[0] != i)
+	_burns.append([i, who, (who._chest() as Transform3D).affine_inverse() * at, 0.0])
+	embers[i].emission_box_extents = Vector3.ONE * 0.05
+	embers[i].global_position = at
+	embers[i].restart()
+	embers[i].emitting = true
+	_smoke_from(at, Vector3.UP, 0.5)
+
+
+## A small thing thrown through the air to bounce and lie on the street: a spent case, an empty magazine.
+func throw(mesh: Mesh, mat: Material, at: Transform3D, v: Vector3, life: float) -> void:
+	var n: MeshInstance3D
+	if _things.size() >= 6:
+		n = _things.pop_front().node
+	else:
+		n = MeshInstance3D.new()
+		n.layers = 2
+		n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(n)
+	n.mesh = mesh
+	n.material_override = mat
+	n.global_transform = at.orthonormalized()
+	n.visible = true
+	_things.append({"node": n, "v": v, "w": Vector3(randf_range(-1, 1), randf_range(-1, 1), randf_range(-1, 1)).normalized() * randf_range(9.0, 20.0), "t": 0.0, "life": life, "rang": false})
+
+
+func _fly(d: float) -> void:
+	for o in _things:
+		o.t += d
+		var n: MeshInstance3D = o.node
+		if not n.visible:
+			continue
+		if o.t > o.life:
+			n.visible = false
+			continue
+		o.v.y -= 9.8 * d
+		n.global_position += o.v * d
+		n.global_basis = (Basis((o.w as Vector3).normalized(), minf((o.w as Vector3).length() * d, 1.0)) * n.global_basis).orthonormalized() if (o.w as Vector3).length() > 0.1 else n.global_basis
+		var low := Street.ground_y(n.global_position.x, n.global_position.z) + 0.012
+		if n.global_position.y < low:
+			n.global_position.y = low
+			if not o.rang:
+				o.rang = true
+				rang.emit(n.global_position)
+			o.v = Vector3(o.v.x * 0.5, -o.v.y * 0.35 if o.v.y < -0.6 else 0.0, o.v.z * 0.5)
+			o.w *= 0.45
+
+
 ## A puff where a boot lands (small) or a body falls (`wide` metres across).
 func puff(at: Vector3, wide: float) -> void:
 	var p := dust[_next_dust]
@@ -273,6 +432,10 @@ func _feed(f: Array) -> void:
 func warm(at: Vector3) -> void:
 	hit(at, Vector3.UP, Vector3.UP, false)
 	puff(at, 0.1)
+	shot(at, Vector3.UP, at + Vector3.UP * 0.02, at, Vector3.UP)
+	_blaze.scale = Vector3.ONE * 0.01
+	spark(at, Vector3.UP, Vector3.DOWN)
+	throw(hero.pistol.case_mesh, hero.pistol.mat, Transform3D(Basis(), at), Vector3.ZERO, 0.2)
 	for p in [ash[0], embers[0], smoke[0]]:
 		p.global_position = at
 		p.restart()
@@ -281,7 +444,10 @@ func warm(at: Vector3) -> void:
 
 
 func clear() -> void:
-	for l in [blood, mist, sparks, ash, embers, smoke, dust]:
+	_flash_t = 9.0
+	for o in _things:
+		o.node.visible = false
+	for l in [blood, mist, sparks, ash, embers, smoke, dust, gunsmoke, grit]:
 		for p in l:
 			p.restart()
 			p.emitting = false
@@ -289,6 +455,29 @@ func clear() -> void:
 
 
 func _process(d: float) -> void:
+	_flash_t += d
+	var glow := exp(-_flash_t * 34.0) * 5.5 if _flash_t < 0.16 else 0.0
+	RenderingServer.global_shader_parameter_set("flash", Vector4(_flash_at.x, _flash_at.y, _flash_at.z, glow))
+	_blaze.visible = _flash_t < 0.045
+	_line.visible = _flash_t < 0.05
+	_line_im.clear_surfaces()
+	if _line.visible:
+		var a := 1.0 - _flash_t / 0.05
+		var cam := get_viewport().get_camera_3d()
+		var along: Vector3 = (_line_ends[1] - _line_ends[0]).normalized()
+		var side := along.cross((_line_ends[0] as Vector3) - (cam.global_position if cam != null else Vector3.UP * 9.0)).normalized() * 0.006
+		_line_im.surface_begin(Mesh.PRIMITIVE_TRIANGLE_STRIP)
+		for e in [[_line_ends[0], 0.0], [(_line_ends[0] as Vector3).lerp(_line_ends[1], 0.4), 0.30 * a], [_line_ends[1], 0.45 * a]]:
+			for s in [1.0, -1.0]:
+				_line_im.surface_set_color(Color(1, 1, 1, e[1]))
+				_line_im.surface_add_vertex(e[0] + side * s)
+		_line_im.surface_end()
+	_fly(d)
+	for b in _burns:
+		b[3] += d
+		if b[1].alive():
+			embers[b[0]].global_position = b[1]._chest() * b[2]
+	_burns = _burns.filter(func(b): return b[3] < 0.9)
 	for f in _fires:
 		f[2] += d
 		_feed(f)
@@ -298,7 +487,7 @@ func _process(d: float) -> void:
 		return
 	var m: Dictionary = hero.Swings.ALL[hero.swing]
 	var t: float = hero.swing_t
-	if m.has("limb") or t < m.hit[0] or t > m.hit[1] + TRAIL_TIME:
+	if m.has("limb") or m.has("fire") or t < m.hit[0] or t > m.hit[1] + TRAIL_TIME:
 		return
 	var rows := []
 	for i in TRAIL + 1:

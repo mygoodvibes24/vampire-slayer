@@ -1,5 +1,5 @@
 extends RefCounted
-## His moves as data: the sword's swings and the kicks. `play` is a move's rhythm: [seconds since it began,
+## His moves as data: the sword's swings, the kicks and the shots. `play` is a move's rhythm: [seconds since it began,
 ## seconds into the clip] marks, even speed between them. The ref_* clips are posed at their real speed
 ## (tools/ref_moves.gd: a short wind-up, a fast cut, the end pose held), so theirs is one to one.
 ##   hit     [on, off] in clip seconds: it can hurt between these
@@ -12,7 +12,8 @@ extends RefCounted
 ##   shove   metres a second a vampire is thrown back      dir  -1: it goes out behind him
 ##   round   radians the camera comes round him for it (+ to his right)     drag  seconds the blade labours after the stop
 ##   over    the foot he stands on throughout: his body stays over it     reach  farther than REACH
-## A pistol shot is one more kind here: another word for hero.gd `_ask()` and another branch in `_choose()`.
+##   fire    the pistol goes off at this moment of the clip (its `hit` is the same moment)     more  its damage times this
+##   shot    a press of GUN may break in this soon (since it began)     down  it is meant for one lying on the street
 
 const HOLD := 0.35 # the button held this long swings heavy, by itself
 const WIND := [0.0, 0.26] # the heavy clip's coil, shown while the button is down
@@ -24,6 +25,14 @@ const CROWD := 1.72 # two or more this near and the heavy swing goes all the way
 const SPRINT_KICK := 3.0 # m/s and more: KICK leaves the ground
 
 const QUICK := ["ref_cut_down", "ref_cut_low", "ref_cut_rise"]
+const NECK := 2.5 # metres: one on his knees this near loses his head to the next cut
+const PIN := 2.4 # and one on the ground gets the boot
+const TAP := 0.20 # GUN held longer than this is aiming
+const SHOT_EVERY := 0.24 # seconds between two shots
+const SHOT := {"head": 15.0, "body": 12.0, "left arm": 8.0, "right arm": 8.0, "left leg": 8.0, "right leg": 8.0}
+const GUN_REACH := 24.0 # metres: a quick shot finds its own target this far
+const GUN_CONE := 0.75 # radians to either side
+const BESIDE := 2.6 # metres: one this near may be shot out of the middle of a cut, wherever he stands
 const KICKS := ["ref_kick", "ref_kick_again", "ref_kick_again"]
 const ALL := {
 	# over his head and down through them, a long step in
@@ -43,12 +52,24 @@ const ALL := {
 	"ref_heavy": {"play": [[0.0, 0.26], [1.02, 1.28]],
 		"pre": [0.24, 0.0], "hit": [0.355, 0.47], "chain": 0.46, "cancel": 0.50, "ideal": 1.05,
 		"extra": 0.75, "damage": 27.0, "heavy": true, "stop": 0.10, "drag": 0.12, "kick": 1.4},
+	# one on his knees loses his head
+	"ref_behead": {"play": [[0.0, 0.0], [1.20, 1.20]], "hit": [0.17, 0.30], "chain": 0.52, "shot": 0.40, "cancel": 0.60, "ideal": 1.02,
+		"extra": 1.0, "damage": 40.0, "heavy": true, "stop": 0.12, "drag": 0.14, "kick": 1.2},
+	"ref_stab_pin": {"play": [[0.0, 0.0], [1.02, 1.02]], "hit": [0.19, 0.30], "chain": 0.56, "cancel": 0.60, "ideal": 0.72, "down": true,
+		"extra": 1.2, "less": -0.8, "damage": 40.0, "heavy": true, "stop": 0.12, "kick": 1.0},
+	# the pistol out of the middle of a fight (hero.gd _choose() picks by what went before and where they are)
+	"ref_shot": {"play": [[0.0, 0.0], [0.66, 0.66]], "hit": [0.14, 0.14], "fire": 0.14, "chain": 0.27, "cancel": 0.32, "ideal": 0.0, "extra": 0.0, "stop": 0.0, "heavy": false, "damage": 0.0, "kick": 0.5},
+	"ref_shot_close": {"play": [[0.0, 0.0], [0.72, 0.72]], "hit": [0.135, 0.135], "fire": 0.135, "more": 1.4, "chain": 0.28, "cancel": 0.36, "ideal": 0.98, "extra": 1.0, "less": -0.5, "stop": 0.06, "heavy": false, "damage": 0.0, "kick": 0.9},
+	"ref_shot_air": {"play": [[0.0, 0.0], [0.78, 0.78]], "hit": [0.10, 0.10], "fire": 0.10, "chain": 0.30, "cancel": 0.38, "ideal": 0.0, "extra": 0.0, "stop": 0.0, "heavy": false, "damage": 0.0, "kick": 0.6, "round": 0.20},
+	"ref_shot_side": {"play": [[0.0, 0.0], [0.80, 0.80]], "hit": [0.14, 0.14], "fire": 0.14, "chain": 0.28, "cancel": 0.38, "ideal": 0.0, "extra": 0.0, "stop": 0.0, "heavy": false, "damage": 0.0, "kick": 0.5},
+	"ref_shot_spin": {"play": [[0.0, 0.0], [0.84, 0.84]], "hit": [0.17, 0.17], "fire": 0.17, "chain": 0.34, "cancel": 0.42, "ideal": 0.0, "extra": 0.0, "stop": 0.0, "heavy": false, "damage": 0.0, "kick": 0.6},
+	"ref_shot_pin": {"play": [[0.0, 0.0], [0.90, 0.90]], "hit": [0.215, 0.215], "fire": 0.215, "more": 3.4, "down": true, "chain": 0.42, "cancel": 0.50, "ideal": 0.72, "extra": 1.2, "less": -0.8, "stop": 0.05, "heavy": false, "damage": 0.0, "kick": 0.8},
 	# side kick to the chest, the leg left out there a moment; pressed again it goes out again from the knee
-	"ref_kick": {"round": 0.34, "play": [[0.0, 0.0], [0.94, 0.94]], "hit": [0.165, 0.28], "chain": 0.40, "cancel": 0.62, "limb": ["RightLeg", "RightToeBase"],
+	"ref_kick": {"shot": 0.27, "round": 0.34, "play": [[0.0, 0.0], [0.94, 0.94]], "hit": [0.165, 0.28], "chain": 0.40, "cancel": 0.62, "limb": ["RightLeg", "RightToeBase"],
 		"ideal": 1.12, "extra": 1.15, "less": -0.35, "reach": 2.6, "shove": 5.2, "over": "Left", "damage": 6.0, "heavy": false, "stop": 0.07, "kick": 0.9},
-	"ref_kick_again": {"round": 0.34, "play": [[0.0, 0.0], [0.94, 0.94]], "hit": [0.095, 0.22], "chain": 0.36, "cancel": 0.62, "limb": ["RightLeg", "RightToeBase"],
+	"ref_kick_again": {"shot": 0.22, "round": 0.34, "play": [[0.0, 0.0], [0.94, 0.94]], "hit": [0.095, 0.22], "chain": 0.36, "cancel": 0.62, "limb": ["RightLeg", "RightToeBase"],
 		"ideal": 1.0, "extra": 1.1, "less": -0.35, "reach": 2.3, "shove": 5.6, "over": "Left", "damage": 6.0, "heavy": false, "stop": 0.07, "kick": 0.9},
-	"ref_kick_fly": {"round": 0.34, "play": [[0.0, 0.0], [1.16, 1.16]], "hit": [0.335, 0.52], "chain": 0.80, "cancel": 0.78, "limb": ["LeftLeg", "LeftToeBase"],
+	"ref_kick_fly": {"shot": 0.70, "round": 0.34, "play": [[0.0, 0.0], [1.16, 1.16]], "hit": [0.335, 0.52], "chain": 0.80, "cancel": 0.78, "limb": ["LeftLeg", "LeftToeBase"],
 		"ideal": 1.15, "extra": 1.6, "reach": 4.6, "shove": 7.4, "damage": 14.0, "heavy": true, "stop": 0.09, "kick": 1.4},
 }
 

@@ -6,6 +6,8 @@ extends SceneTree
 const Vampire = preload("res://scripts/vampire.gd")
 const Hero = preload("res://scripts/hero.gd")
 const Sheath = preload("res://scripts/sheath.gd")
+const Pistol = preload("res://scripts/pistol.gd")
+const Swings = preload("res://scripts/swings.gd")
 
 var bad := 0
 var m: Node
@@ -22,6 +24,8 @@ var skate := 0.0 # metres slid with no boot standing firm
 var _last := {}
 var cuts: Array = [] # [who, time, damage]
 var clock := 0.0
+var shots: Array = [] # [who, zone, time, radians the barrel was off, the move]
+var grip_off := 0.0 # the farthest his left hand was from the gun it should hold
 
 
 func _initialize() -> void:
@@ -68,6 +72,11 @@ func stage(at_a: Vector2, at_b := Vector2(0, -30), at_d := Vector2(0, -40)) -> v
 	h.place(Vector3(0, 0, 30), PI)
 	h.stick = Vector2.ZERO
 	h.sprint = false
+	h.aim_at = null
+	h.gun_up()
+	h._lower()
+	h._queue.clear()
+	h.pistol.rounds = Pistol.ROUNDS
 	h.cam_yaw = 0.0
 	h._since = 9.0
 	h._row = 0
@@ -81,6 +90,8 @@ func stage(at_a: Vector2, at_b := Vector2(0, -30), at_d := Vector2(0, -40)) -> v
 		h._process(dt)
 	h._since = 9.0
 	cuts.clear()
+	shots.clear()
+	grip_off = 0.0
 	_last.clear()
 	closest = 9.0
 	jump = 0.0
@@ -110,6 +121,8 @@ func _watch() -> void:
 		jump = maxf(jump, guard.distance_to(_last.guard))
 	_last.guard = guard
 	reach_off = maxf(reach_off, h.anim.sheath.off)
+	if h.pistol.mode == Pistol.HAND:
+		grip_off = maxf(grip_off, h.pistol.off)
 	var least := 9.0
 	for s in ["LeftToeBase", "RightToeBase"]: # the ball of a boot that bears weight
 		var p: Vector3 = sk.global_transform * h.anim.bone_at(s).origin
@@ -163,6 +176,7 @@ func _run() -> void:
 		more[i].home = Vector3(3 * i, 0, -60)
 		more[i].reset()
 	h.struck.connect(func(who, _p, _al, sw): cuts.append([who, clock, sw.damage]))
+	h.shot.connect(func(_f, _t, who, zone, _n): shots.append([who, zone, clock, h.pistol.strain, h.swing, a._t]))
 	var len: AABB = h.anim.sheath.sword.mesh.get_aabb()
 	check("the sword, pommel to tip", len.size.z * h.model.scale.x, 0.95, 1.05, "m")
 	_zones()
@@ -178,6 +192,12 @@ func _run() -> void:
 		await _behind()
 		await _spin()
 		await _flow()
+		await _gun()
+		await _aim()
+		await _mixes()
+		await _wounds()
+		await _cover()
+		await _mash()
 		await _walls()
 	print("\n%s" % ("ALL GOOD" if bad == 0 else "%d CHECKS FAILED" % bad))
 	quit(1 if bad > 0 else 0)
@@ -422,6 +442,270 @@ func _flow() -> void:
 		check("  standing idle in between", idle[0], 0, 0, "s")
 		check("  hand on hilt within", reach_off, 0.0, 0.03, "m")
 	d.health = d.health_max
+
+
+func press() -> void:
+	h.gun_down()
+	h.gun_up()
+
+
+func _worst_aim() -> float:
+	var w := 0.0
+	for s in shots:
+		w = maxf(w, s[3])
+	return w
+
+
+## Quick shots: how soon, ten of them, the click, the reload, and the gun back in its holster.
+func _gun() -> void:
+	for far in [1.5, 5.0, 12.0]:
+		await stage(Vector2(0.4, far))
+		press()
+		await step(0.6)
+		check("GUN tapped, one at %.1f m: hits him" % far, 1.0 if shots.size() == 1 and shots[0][0] == a else 0.0, 1, 1)
+		check("  this soon out of the holster", shots[0][2] if shots.size() > 0 else 9.0, 0.1, 0.42, "s")
+		check("  the barrel off the line", _worst_aim(), 0.0, 0.12, "rad")
+		check("  rounds left", h.pistol.rounds, 9, 9)
+		check("  he staggers", a.state, Vampire.STAGGER, Vampire.STAGGER)
+	await stage(Vector2(0, 5))
+	a.health = 900.0
+	var t := 0.0
+	while t < 5.0 and shots.size() < 10:
+		if fmod(t, 0.2) < dt:
+			press()
+		await step(dt)
+		t += dt
+	check("tapped five times a second: ten shots take", t, 1.8, 3.6, "s")
+	check("  all hit", shots.filter(func(s): return s[0] == a).size(), 10, 10)
+	press()
+	await step(0.3)
+	check("  then none", shots.size(), 10, 10)
+	await step(2.0)
+	check("  and it has loaded itself", h.pistol.rounds, 10, 10)
+	check("  his hand stayed on it within", grip_off, 0.0, 0.03, "m")
+	await stage(Vector2(0, 9))
+	press()
+	await step(0.5)
+	h.stick = Vector2(0, -1)
+	h.reload_down()
+	var from := h.global_position
+	await step(1.3)
+	check("R while walking: loaded", h.pistol.rounds, 10, 10)
+	check("  and he walked on", h.global_position.distance_to(from), 1.2, 6.0, "m")
+	h.stick = Vector2.ZERO
+	a.home = Vector3(0, 0, -30)
+	a.reset()
+	await step(7.0)
+	check("nobody near: the gun goes home", h.pistol.mode, Pistol.HOLSTER, Pistol.HOLSTER)
+	# on the run, straight past one
+	await stage(Vector2(2.5, 9))
+	h.stick = Vector2(0, 1)
+	h.sprint = true
+	await step(0.7)
+	press()
+	await step(0.4)
+	check("a shot on the run hits", shots.filter(func(s): return s[0] == a).size(), 1, 1)
+	check("  and does not slow him", h.ground_speed, 3.6, 6.0, "m/s")
+
+
+## Held: over the shoulder, sideways and back with his eyes on them, let go or pull the trigger to fire.
+func _aim() -> void:
+	await stage(Vector2(0, 7))
+	h.gun_down()
+	await step(0.6)
+	check("GUN held: he aims", 1.0 if h.aiming else 0.0, 1, 1)
+	h.aim_at = a.chest_at()
+	await step(0.3)
+	check("  the barrel is on the spot", h.pistol.strain, 0.0, 0.02, "rad")
+	for way in [Vector2(1, 0), Vector2(-1, 0), Vector2(0, -1), Vector2(0, 1), Vector2(-0.7, -0.7)]:
+		h.stick = way
+		skate = 0.0
+		var from := h.global_position
+		var worst := 0.0
+		var turning := 0.0
+		for i in int(0.9 / dt):
+			h.aim_at = a.chest_at()
+			await step(dt)
+			if i == int(0.4 / dt):
+				turning = skate
+				skate = 0.0
+			if i > int(0.45 / dt):
+				worst = maxf(worst, h.pistol.strain)
+		var went := h.global_position - from
+		check("  walks %s with it: metres" % way, went.dot(Vector3(way.x, 0, -way.y).normalized()), 0.6, 1.9, "m")
+		check("    still on the spot", worst, 0.0, 0.05, "rad")
+		check("    slid while his feet came round", turning, 0.0, 0.33, "m")
+		check("    and in the half second after", skate, 0.0, 0.15, "m")
+	h.stick = Vector2.ZERO
+	h.gun_up()
+	await step(0.3)
+	check("  let go: one shot, and it hits", shots.filter(func(s): return s[0] == a).size(), 1, 1)
+	await step(1.2)
+	check("  then he lowers it", 1.0 if h.aiming else 0.0, 0, 0)
+	await stage(Vector2(0, 7))
+	h.gun_down()
+	await step(0.6)
+	h.aim_at = a.model.global_transform * a.anim.bone_at("Head").origin + Vector3.UP * 0.09
+	await step(0.3)
+	h.attack_down()
+	h.attack_up()
+	await step(0.45)
+	check("  ATTACK while aiming fires, no swing", shots.size() + cuts.size() * 10, 1, 1)
+	check("    a shot in the head brings him to his knees", a.state, Vampire.KNEEL, Vampire.KNEEL)
+	h.gun_up()
+	await step(0.3)
+	check("    letting go after it does not fire again", shots.size(), 1, 1)
+
+
+func _row_of(row: String) -> Array:
+	var seen := []
+	for c in row:
+		match c:
+			"a": tap()
+			"k": h.kick_down()
+			"g": press()
+			"h": h._ask("heavy")
+		var left := {"a": 0.40, "k": 0.36, "g": 0.32, "h": 0.6}[c] as float
+		while left > 0.0:
+			await step(dt)
+			left -= dt
+			if h.state == Hero.SWING and (seen.is_empty() or seen[-1] != h.swing):
+				seen.append(h.swing)
+	await step(0.5)
+	return seen
+
+
+## Sword, boot and gun in one breath, in any order.
+func _mixes() -> void:
+	for row in ["aag", "gaa", "aaga", "kg", "kga", "gkg", "agkg", "hg", "gg", "gak", "aakkgg"]:
+		await stage(Vector2(0, -30), Vector2(0, -40), Vector2(0, 1.5))
+		d.health = 900.0
+		var seen: Array = await _row_of(row)
+		check("%s on the Doorman: %s: hits" % [row, " ".join(seen)], _hits(d) + shots.filter(func(s): return s[0] == d).size(), row.length(), row.length())
+		check("  the barrel off the line", _worst_aim(), 0.0, 0.14, "rad")
+		check("  hands on hilt and grip within", maxf(reach_off, grip_off), 0.0, 0.03, "m")
+	d.health = d.health_max
+	await stage(Vector2(0, 1.4))
+	a.health = 60.0
+	h.kick_down()
+	await step(0.2)
+	press()
+	await step(0.45)
+	check("kicked, then shot before he lands: he has flown for", shots[0][5] if shots.size() > 0 and shots[0][0] == a else 9.0, 0.0, Vampire.DOWN_AT, "s")
+	await stage(Vector2(0, 2.0))
+	a._act("ref_kneel", Vampire.KNEEL, 0.0, 1.0)
+	await step(0.45)
+	tap()
+	await step(0.55)
+	check("on his knees, ATTACK: his head", 1.0 if a._clip == "ref_die_headless" and not a.alive() else 0.0, 1, 1)
+	for what in ["a", "g"]:
+		await stage(Vector2(0, 1.5))
+		a._knock(Vector3(0, 0, -1), 1.2)
+		await step(0.62)
+		if what == "a":
+			tap()
+		else:
+			press()
+		await step(0.62)
+		check("on the ground, %s: finished there" % ("ATTACK" if what == "a" else "GUN"), 0.0 if a.alive() else 1.0, 1, 1)
+	await stage(Vector2(0, 1.4), Vector2(1.6, -0.1))
+	tap()
+	await step(0.3)
+	press()
+	await step(0.4)
+	check("cuts one, shoots the other beside him", 1.0 if _hits(a) == 1 and shots.size() == 1 and shots[0][0] == b else 0.0, 1, 1)
+	check("  the barrel off the line", _worst_aim(), 0.0, 0.14, "rad")
+
+
+## What each kind of body does when it is struck in each place.
+func _wounds() -> void:
+	for v in m.vampires:
+		if v.who == "doorman" and v != d or v.who != "doorman" and v != a and v.who == a.who:
+			continue
+		for z in ["head", "body", "left arm", "right arm", "left leg", "right leg"]:
+			await stage(Vector2(0, -30))
+			v.home = Vector3(0, 0, 26)
+			v.home_yaw = 0.0
+			v.reset()
+			v.hurt(1.0, false, v.global_position + Vector3.UP, Vector3(0, 0, -1), Vector3(0, 0, 30), 0.0, z, "shot")
+			await step(0.4)
+			var want: int = Vampire.STAND if v.tough else (Vampire.KNEEL if z == "head" else Vampire.STAGGER)
+			if v.state != want:
+				print("      ", v.who, " ", z, " ", v.state)
+			check("%s shot in the %s: does what he should" % [v.who, z], 1.0 if v.state == want else 0.0, 1, 1)
+		v.home = Vector3(0, 0, -50)
+		v.reset()
+
+
+## Walls and cars stop a round.
+func _cover() -> void:
+	var tried := 0
+	var through := 0
+	for c in m.street.cars:
+		var at: Vector3 = c[1]
+		if at.z < -60 or at.z > 60 or tried >= 6:
+			continue
+		var side := -signf(at.x) if absf(at.x) > 0.5 else 1.0
+		await stage(Vector2(0, -30))
+		h.place(Vector3(at.x + side * 2.2, 0, at.z), PI * 0.5 * -side)
+		a.home = Vector3(at.x - side * 1.9, m.street.ground_y(at.x - side * 1.9, at.z), at.z)
+		a.reset()
+		await step(0.1)
+		h.gun_down()
+		await step(0.6)
+		h.aim_at = a.global_position + Vector3.UP * 0.35 # his shins, behind it
+		await step(0.3)
+		h.attack_down()
+		await step(0.3)
+		tried += 1
+		through += shots.filter(func(s): return s[0] != null).size()
+		h.gun_up()
+	check("shots at one behind a car, tried", tried, 3, 6)
+	check("  went through", through, 0, 0)
+	await stage(Vector2(0, -30))
+	a.home = Vector3(19.0, 0, 30)
+	a.reset()
+	h.place(Vector3(8, 0, 30), PI * 0.5)
+	press()
+	await step(0.6)
+	check("one inside a house: hits through the wall", shots.filter(func(s): return s[0] != null).size(), 0, 0)
+
+
+## Every button at random, sixty times, with everybody round him: he is never stuck and never holds nothing.
+func _mash() -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 5
+	await stage(Vector2(0, 1.5), Vector2(1.4, 0.4), Vector2(-1.8, 0.8))
+	var longest := 0.0
+	for i in 60:
+		match rng.randi() % 9:
+			0, 1: tap()
+			2: h.kick_down()
+			3, 4: press()
+			5:
+				h.gun_down()
+			6:
+				h.gun_up()
+			7: h._ask("heavy")
+			8: h.reload_down()
+		h.stick = Vector2(rng.randf_range(-1, 1), rng.randf_range(-1, 1)) if rng.randf() < 0.4 else Vector2.ZERO
+		var left := rng.randf_range(0.03, 0.4)
+		while left > 0.0:
+			await step(dt)
+			left -= dt
+			longest = maxf(longest, h.swing_t)
+	h.stick = Vector2.ZERO
+	h.gun_up()
+	await step(3.0)
+	check("60 random presses: the longest any move took", longest, 0.0, 1.4, "s")
+	check("  after it he stands ready", 1.0 if h.state == Hero.MOVE and not h.aiming and h._hip.is_empty() and h._queue.is_empty() else 0.0, 1, 1)
+	check("  hands on hilt and grip within", maxf(reach_off, grip_off), 0.0, 0.03, "m")
+	press()
+	await step(1.6)
+	press()
+	await step(0.6)
+	check("  and GUN still answers", shots.size() - 0, 1, 99)
+	h.sprint = false
 
 
 ## Kicked at walls, cars and corners from all sides he stays in the street, clear of anything solid.

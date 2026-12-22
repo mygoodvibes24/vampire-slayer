@@ -2,7 +2,8 @@ extends Control
 ## Phone controls, drawn here and read straight from the touches (each finger is followed by its index,
 ## so moving, looking and pressing work together): a floating stick on the left half (tilt a little to
 ## walk, all the way to run), drag on the right half to look, and ATTACK, KICK, RUN, CAM and Pause buttons.
-## A finger that goes down on ATTACK or KICK can also slide to look while it is there.
+## A finger that goes down on ATTACK or KICK can also slide to look while it is there. On GUN that is the point of
+## it: hold it and slide to aim, let go to fire, the other thumb still walking him about.
 ##
 ## THUMB holds a place for every button there will be, ATTACK in the middle and the rest round it, so none
 ## has to move when it arrives; SHOWN says which ones there are now.
@@ -12,6 +13,8 @@ signal pause_pressed
 signal attack_down
 signal attack_up
 signal kick_down
+signal gun_down
+signal gun_up
 
 const STICK_R := 92.0
 const DEAD := 0.10
@@ -23,7 +26,8 @@ const THUMB := {
 	"jump": [74.0, 322.0, 62.0, "JUMP"],
 	"gun": [334.0, 304.0, 62.0, "GUN"],
 }
-const SHOWN := ["attack", "kick", "run"]
+const SHOWN := ["attack", "kick", "gun", "run"]
+const SLIDE := {"attack": 34.0, "kick": 34.0, "gun": 9.0} # a finger that went down on one looks once it has moved this far
 
 var stick := Vector2.ZERO # x right, y forward
 var look_rel := Vector2.ZERO # collected since the last take_look()
@@ -35,7 +39,9 @@ var _stick_now := Vector2.ZERO
 var _look_id := -1
 var _look_at := Vector2.ZERO
 var _attack_id := -1
-var _on := {} # finger on ATTACK or KICK -> where it went down
+var _on := {} # finger on ATTACK, KICK or GUN -> where it went down
+var _gun_id := -1
+var _slide := {} # and how far it must slide to look
 var _held := {} # touch index -> button name
 var _font: Font
 
@@ -64,6 +70,7 @@ func reset() -> void:
 	_stick_id = -1
 	_look_id = -1
 	_attack_id = -1
+	_gun_id = -1
 	_on.clear()
 	_held.clear()
 	stick = Vector2.ZERO
@@ -97,7 +104,7 @@ func _input(e: InputEvent) -> void:
 				d = _stick_now - _stick_at
 			var v := d / STICK_R
 			stick = Vector2(v.x, -v.y).limit_length(1.0) if v.length() > DEAD else Vector2.ZERO
-		elif e.index == _look_id or (_on.has(e.index) and _look_id < 0 and e.position.distance_to(_on[e.index]) > 34.0):
+		elif e.index == _look_id or (_on.has(e.index) and _look_id < 0 and e.position.distance_to(_on[e.index]) > _slide.get(e.index, 34.0)):
 			if e.index != _look_id: # slid off the button: this finger looks from here on
 				_look_id = e.index
 				_look_at = e.position
@@ -119,6 +126,7 @@ func _down(id: int, p: Vector2) -> void:
 	if n != "":
 		if n != "attack" or _attack_id < 0:
 			_held[id] = n
+		_slide[id] = SLIDE.get(n, 34.0)
 		match n:
 			"attack":
 				if _attack_id < 0:
@@ -128,6 +136,11 @@ func _down(id: int, p: Vector2) -> void:
 			"kick":
 				_on[id] = p
 				kick_down.emit()
+			"gun":
+				if _gun_id < 0:
+					_gun_id = id
+					_on[id] = p
+					gun_down.emit()
 			"run":
 				run_on = not run_on
 			"cam":
@@ -153,6 +166,9 @@ func _up(id: int) -> void:
 	if id == _attack_id:
 		_attack_id = -1
 		attack_up.emit()
+	if id == _gun_id:
+		_gun_id = -1
+		gun_up.emit()
 	if id == _stick_id:
 		_stick_id = -1
 		stick = Vector2.ZERO

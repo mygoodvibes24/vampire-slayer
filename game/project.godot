@@ -34,3 +34,10 @@ renderer/rendering_method.mobile="gl_compatibility"
 limits/spatial_indexer/threaded_cull_minimum_instances.web=65536
 textures/vram_compression/import_etc2_astc=false
 environment/defaults/default_clear_color=Color(0.02, 0.02, 0.022, 1)
+
+[shader_globals]
+
+flash={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}

@@ -1,7 +1,8 @@
 extends CharacterBody3D
-## A vampire who stands at his post and can be fought: he watches the hero when he is near, flinches the way
-## the blade went, staggers under a heavy swing, is kicked off his feet and gets up again, falls when he
-## has had enough, burns to ash and is back at his post some seconds later. He does not chase or attack yet.
+## A vampire who stands at his post and can be fought: he watches the hero when he is near, gives way where and
+## how he was struck (`hurt()` says which part, from where and with what), is kicked off his feet and gets up
+## again, sinks to his knees with silver in his head, falls when he has had enough, burns to ash and is back at
+## his post some seconds later. He does not chase or attack yet.
 
 signal fell(who: Node)
 signal ashes(who: Node)
@@ -12,14 +13,20 @@ const BodyAnim = preload("res://scripts/body_anim.gd")
 const Street = preload("res://scripts/street.gd")
 const Hands = preload("res://scripts/hands.gd")
 
-enum { STAND, STAGGER, DYING, BURNING, GONE, RETURNING, KNOCKED }
+enum { STAND, STAGGER, DYING, BURNING, GONE, RETURNING, KNOCKED, KNEEL }
 
 const BACK_AFTER := 10.0 # seconds from his fall to his return
 const BURN := 1.1
 const BURN_AFTER := 0.14 # seconds into his fall: he goes up as his knees give, and never reaches the ground whole
-const FALL_FROM := 1.18 # the death clip: he sways a second first; start as the knees go
-const FALL_TO := 2.45
-const STAGGER_CLIP := [0.10, 1.0]
+## clip -> [from, to (seconds of the clip), speed]
+const PLAY := {
+	"ref_reel_back": [0.0, 1.05, 1.1], "ref_reel_left": [0.0, 1.0, 1.1], "ref_reel_right": [0.0, 1.0, 1.1],
+	"ref_leg_left": [0.0, 1.20, 1.0], "ref_leg_right": [0.0, 1.20, 1.0], "ref_kneel": [0.0, 3.0, 1.0],
+	"death": [1.18, 2.45, 1.15], "ref_die_back": [0.0, 1.30, 1.0], "ref_die_knees": [0.0, 1.50, 1.0], "ref_die_headless": [0.0, 1.50, 1.0],
+	"ref_knocked": [0.0, 1.20, 1.0],
+}
+const KNEELS := [0.30, 2.05] # from when to when of that clip he is on his knees
+const FLINCH := 0.55 # seconds a light cut shows in him
 const DOWN_AT := 0.48 # the kicked-back clip (ref_knocked): his back meets the street
 const UP_AT := 2.05 # and he is on his feet, near enough
 const SLIDE := 15.0 # m/s lost each second on the wet street
@@ -65,12 +72,26 @@ var _speed := Vector3.ZERO # thrown back this fast, metres a second
 var _look := Vector2.ZERO # how far his head is turned to the hero, and up
 var _veil := 0.0
 var _shuffle := 0.0 # his feet, while he turns where he stands
-var _steps := {}
+var _clip := "" # what he plays now: staggering, kneeling, dying (PLAY)
+var _roots := {} # clip -> the ground it covers (body_anim.gd steps())
 var _was := Vector2.ZERO
+var held := 0.0 # seconds a boot keeps him on the ground
+var _flinch := "" # a light cut: the top half of this clip, over his stance
+var _flinch_t := 9.0
+var _much := 0.0
+var _upper := PackedFloat32Array()
+var _bits := {} # joint -> [turn, its speed]: a head or an arm knocked aside, springing back
+var _burn_wait := BURN_AFTER
+var _head: MeshInstance3D # when it is no longer on him
+var _head_v := Vector3.ZERO
+var _head_w := Vector3.ZERO
+var _head_mats: Array = []
+static var _heads := {} # who -> the mesh of his head
 var _wounds: Array = [Vector4.ZERO, Vector4.ZERO] # in the chest bone's space, w = glow
 var _wound_dir: Array = [Vector3.UP, Vector3.UP]
 var _next_wound := 0
 var _dead_t := 0.0
+var _burn_t0 := 0.0 # how far into his fall the fire took hold
 
 
 func setup(n: String, w: String, at: Vector3, yaw: float, variant: int, spill: Texture2D, hp: float) -> void:
@@ -123,10 +144,15 @@ func setup(n: String, w: String, at: Vector3, yaw: float, variant: int, spill: T
 		var h := Hands.new()
 		if h.setup(model.get_node("Skeleton3D"), s):
 			h.pose(c.get("claws", 0.1))
-	anim.setup_clips(model, [c.idle, "stagger", "death", "ref_knocked"])
+	anim.setup_clips(model, [c.idle, "death", "ref_reel_back", "ref_reel_left", "ref_reel_right", "ref_leg_left", "ref_leg_right", "ref_kneel", "ref_die_back", "ref_die_knees", "ref_die_headless", "ref_knocked"])
+	for p in PLAY:
+		if p.begins_with("ref_"):
+			_roots[p] = (anim.clips[p].a as Animation).get_meta("root")
+	_upper.resize(anim.skel.get_bone_count())
+	for j in [["Spine02", 0.6], ["Spine01", 0.8], ["Spine", 1.0], ["neck", 1.0], ["Head", 1.0], ["LeftShoulder", 1.0], ["LeftArm", 0.9], ["LeftForeArm", 0.8], ["LeftHand", 0.8], ["RightShoulder", 1.0], ["RightArm", 0.9], ["RightForeArm", 0.8], ["RightHand", 0.8]]:
+		_upper[anim.joint(j[0])] = j[1]
 	anim.clips.idle = anim.clips[c.idle]
 	jaw = anim.skel.find_bone("Jaw")
-	_steps = anim.steps(anim.clips.stagger)
 	_idle_t = randf() * 3.0
 	_pose(0.0)
 
@@ -160,17 +186,31 @@ func _burn(k: String, v: Variant) -> void:
 
 
 func alive() -> bool:
-	return state == STAND or state == STAGGER or state == KNOCKED
+	return state == STAND or state == STAGGER or state == KNOCKED or state == KNEEL
 
 
 ## On his feet: worth turning to.
 func standing() -> bool:
-	return state == STAND or state == STAGGER or (state == KNOCKED and _t > UP_AT)
+	return state == STAND or state == STAGGER or state == KNEEL or (state == KNOCKED and _t > UP_AT)
+
+
+func kneeling() -> bool:
+	return state == KNEEL and _t > KNEELS[0] and _t < KNEELS[1]
+
+
+## On his back on the street.
+func lying() -> bool:
+	return state == KNOCKED and _t > DOWN_AT * 0.9 and _t < 1.45
+
+
+## What a gun is laid on.
+func chest_at() -> Vector3:
+	return model.global_transform * (anim.bone_at("Spine01").origin as Vector3).lerp(anim.bone_at("Spine").origin, 0.45)
 
 
 ## Whether a blade from a to b touches his body: [the point on his skin, the zone (characters.gd "hit")], or empty.
-func touched_by(a: Vector3, b: Vector3) -> Array:
-	if not _in_reach(a, b):
+func touched_by(a: Vector3, b: Vector3, down := false) -> Array:
+	if not _in_reach(a, b, down):
 		return []
 	var x := model.global_transform
 	var best: Array = []
@@ -189,7 +229,7 @@ func touched_by(a: Vector3, b: Vector3) -> Array:
 ## The first of him a straight shot from a to b goes into: [the point on his skin, the zone, metres from a], or
 ## empty. For bullets: a blade takes what it cuts deepest, a bullet what is in front.
 func shot_by(a: Vector3, b: Vector3) -> Array:
-	if not _in_reach(a, b):
+	if not _in_reach(a, b, true):
 		return []
 	var x := model.global_transform
 	var best: Array = []
@@ -204,10 +244,10 @@ func shot_by(a: Vector3, b: Vector3) -> Array:
 	return best
 
 
-## Near enough to a line from a to b to be worth measuring, and not flat on the ground, where nothing reaches him.
+## Near enough to a line from a to b to be worth measuring, and not flat on the ground, unless that is what it is for (`down`).
 ## Works out where his limbs are, once for every pose.
-func _in_reach(a: Vector3, b: Vector3) -> bool:
-	if state == KNOCKED and _t > DOWN_AT * 0.8 and _t < UP_AT - 0.3:
+func _in_reach(a: Vector3, b: Vector3, down: bool) -> bool:
+	if not down and state == KNOCKED and _t > DOWN_AT * 0.8 and _t < UP_AT - 0.3:
 		return false
 	var mid := middle()
 	if Geometry3D.get_closest_point_to_segment(mid, a, b).distance_squared_to(mid) > height * height * 0.64:
@@ -218,22 +258,27 @@ func _in_reach(a: Vector3, b: Vector3) -> bool:
 	return true
 
 
-## A cut or a kick: `along` is the way it was going, `from` where the one who did it stands, `shove` how
-## fast it throws him back.
-func hurt(damage: float, heavy: bool, point: Vector3, along: Vector3, from: Vector3, shove := 0.0) -> void:
+## Struck: `along` is the way the blade, boot or bullet was going, `from` where the one who did it stands, `shove`
+## how fast it throws him back, `zone` which part of him it met, `how` "blade", "kick", "shot" or "head off".
+func hurt(damage: float, heavy: bool, point: Vector3, along: Vector3, from: Vector3, shove := 0.0, zone := "body", how := "blade") -> void:
 	if not alive():
 		return
+	if how == "head off" and (tough or not kneeling()):
+		how = "blade"
+	if how == "head off":
+		damage = health
 	health -= damage
 	since_hit = 0.0
 	if shove <= 0.0:
-		_wound(point, along)
+		_wound(point, along if how != "shot" else Vector3.UP * 0.001)
 	else:
 		_last_wound = Vector4(0, 0, 0, 1) # (a kick leaves no cut; if it kills, the fire starts at the chest)
 	var away := (global_position - from) * Vector3(1, 0, 1)
 	away = away.normalized() if away.length() > 0.01 else Vector3.BACK
+	_knock_bit(zone, along, (0.45 if tough else 1.0) * (1.4 if heavy or how == "shot" else 0.8))
 	if health <= 0.0:
-		_fall(along, away)
-		_speed = away * shove * 0.5
+		_fall(along, away, zone, how)
+		_speed = away * (shove * 0.5 if shove > 0.0 else (1.1 if how == "shot" else 0.0))
 		return
 	if shove > 0.0:
 		if tough: # he rocks back and that is all
@@ -241,23 +286,96 @@ func hurt(damage: float, heavy: bool, point: Vector3, along: Vector3, from: Vect
 		else:
 			_knock(away, shove)
 		return
-	if not tough or heavy:
-		var hard := (1.5 if heavy else 1.0) * (0.55 if tough else 1.0)
+	if state == KNOCKED: # in the air or on the ground: it only throws him further
+		if how == "shot" and _t < DOWN_AT:
+			_speed += away * 1.3
+			_lean_v += Vector3.UP.cross(away) * 5.0
+		return
+	if not tough or heavy or how == "shot":
+		var hard := (1.5 if heavy else 1.0) * (0.55 if tough else 1.0) * (0.7 if how == "shot" else 1.0)
 		var dir := (along * Vector3(1, 0, 1)).limit_length(1.0) * 0.8 + away * 0.55
 		_lean_v += Vector3.UP.cross(dir) * 5.2 * hard + Vector3.UP * signf(along.cross(away).y) * -2.0 * hard
-	if heavy and not tough and state != KNOCKED:
-		_reel(away)
+	if tough:
+		return
+	if state == KNEEL:
+		_t = clampf(_t, 0.2, 0.7) # he stays down for it
+		return
+	if how == "shot" and zone == "head":
+		_act("ref_kneel", KNEEL, atan2(-away.x, -away.z), 0.8)
+	elif heavy or how == "shot":
+		_reel(away, along, zone)
+	else:
+		_flinch = _way_of(along)
+		_flinch_t = 0.0
+		_much = 0.85
 
 
-func _reel(away: Vector3) -> void:
-	if state != STAGGER or _t > 0.2:
-		state = STAGGER
-		_t = 0.0
-		_was = BodyAnim.at(_steps.root, STAGGER_CLIP[0])
-		anim.ease_from_here(0.10)
-		# the clip reels to its own left: turn him so that is away from the blow
-		_yaw_to = atan2(away.x, away.z) - PI * 0.5
-		_yaw_to = lerp_angle(atan2(-away.x, -away.z), _yaw_to, 0.62)
+## Which clip shows a blow going `along`: his front torn to his left or right, or thrown back.
+func _way_of(along: Vector3) -> String:
+	var side := along.dot(Vector3(cos(model.rotation.y), 0, -sin(model.rotation.y))) # to his own left
+	if absf(side) < 0.45:
+		return "ref_reel_back"
+	return "ref_reel_left" if side > 0.0 else "ref_reel_right"
+
+
+## Begins a clip in place of his stance, turned to `yaw` as far as `share` says.
+func _act(n: String, as_: int, yaw: float, share: float) -> void:
+	state = as_
+	_clip = n
+	_t = 0.0
+	_flinch_t = 9.0
+	_was = _root(_from())
+	anim.ease_from_here(0.12)
+	_yaw_to = lerp_angle(model.rotation.y, yaw, share)
+
+
+func _from() -> float:
+	return PLAY[_clip][0]
+
+
+func _clip_t() -> float:
+	return minf(PLAY[_clip][0] + _t * PLAY[_clip][2], PLAY[_clip][1])
+
+
+func _root(at: float) -> Vector2:
+	return BodyAnim.at(_roots[_clip], at) if _roots.has(_clip) else Vector2.ZERO
+
+
+## The ground his clip covers since the last frame.
+func _walk_clip() -> void:
+	var now := _root(_clip_t())
+	_go((Vector3(now.x - _was.x, 0, now.y - _was.y) * model.scale.x).rotated(Vector3.UP, model.rotation.y))
+	_was = now
+
+
+## An arm or his head goes with what struck it.
+func _knock_bit(zone: String, along: Vector3, hard: float) -> void:
+	var j: String = {"head": "Head", "left arm": "LeftArm", "right arm": "RightArm"}.get(zone, "")
+	if j == "":
+		return
+	var b: Array = _bits.get(j, [Vector3.ZERO, Vector3.ZERO])
+	var axis := (Vector3.UP if j == "Head" else Vector3.DOWN).cross(along * Vector3(1, 0, 1))
+	b[1] += axis * (9.0 if j == "Head" else 13.0) * hard
+	_bits[j] = b
+
+
+func _reel(away: Vector3, along := Vector3.ZERO, zone := "body") -> void:
+	if state == STAGGER and _t < 0.2:
+		return
+	var to_him := atan2(-away.x, -away.z) # turned to the one who did it
+	var behind := absf(wrapf(to_him - model.rotation.y, -PI, PI)) > 2.0
+	var n := "ref_reel_back"
+	if zone.ends_with("leg") or behind:
+		n = "ref_leg_right" if zone == "right leg" else "ref_leg_left"
+	elif zone == "left arm":
+		n = "ref_reel_left"
+	elif zone == "right arm":
+		n = "ref_reel_right"
+	elif along != Vector3.ZERO:
+		n = _way_of(along)
+	if behind: # struck in the back he pitches on ahead
+		_speed = away * 1.6
+	_act(n, STAGGER, to_him, 0.0 if behind else 0.7)
 
 
 ## Off his feet and back, the way he is kicked or a little to its side if there is more room; with a wall
@@ -326,24 +444,160 @@ func middle() -> Vector3:
 	return model.global_transform * anim.bone_at("Spine02").origin
 
 
-func _fall(along: Vector3, away: Vector3) -> void:
+## How he ends depends on what did it: a blade across him takes him down across it; one from above or a shot low
+## down brings him to his knees; a bullet, a boot or a rising cut bows him back off his heels; one already on the
+## ground or on his knees burns there; and without a head he sits up a moment longer.
+func _fall(along: Vector3, away: Vector3, zone := "body", how := "blade") -> void:
+	var was := state
+	var was_t := _t
 	state = DYING
-	_t = 0.0
 	_dead_t = 0.0
-	anim.ease_from_here(0.22)
+	_burn_wait = BURN_AFTER
 	shape.set_deferred("disabled", true)
-	# he goes down across the blow, to whichever side has room: the fall is along his own facing
-	var yaw0 := atan2(away.x, away.z)
-	var side := 1.0 if along.cross(away).y < 0.0 else -1.0
-	var best := yaw0
-	for turn in [0.75 * side, -0.75 * side, 0.1, 1.6 * side, -1.6 * side]:
-		best = yaw0 + turn
-		var d := Vector3(sin(best), 0, cos(best))
-		var q := PhysicsRayQueryParameters3D.create(global_position + Vector3.UP * 0.5, global_position + Vector3.UP * 0.5 + d * height * 0.95, 3)
-		if get_world_3d().direct_space_state.intersect_ray(q).is_empty():
-			break
-	_yaw_to = best
+	var to_him := atan2(-away.x, -away.z)
+	var behind := absf(wrapf(to_him - model.rotation.y, -PI, PI)) > 2.0
+	if how == "head off":
+		_act("ref_die_headless", DYING, model.rotation.y, 1.0)
+		_burn_wait = 0.34
+		_cut_head(along)
+	elif was == KNOCKED:
+		_clip = "ref_knocked"
+		_t = minf(was_t, PLAY.ref_knocked[1])
+		_was = _root(_clip_t())
+	elif was == KNEEL:
+		_act("ref_die_knees", DYING, model.rotation.y, 1.0)
+		_t = 0.40
+		_was = _root(_clip_t())
+	elif how == "blade" and absf(along.y) < 0.55 and zone != "head":
+		_act("death", DYING, 0.0, 0.0)
+		anim.ease_from_here(0.22)
+		# he goes down across the blow, to whichever side has room: the fall is along his own facing
+		var yaw0 := atan2(away.x, away.z)
+		var side := 1.0 if along.cross(away).y < 0.0 else -1.0
+		var best := yaw0
+		for turn in [0.75 * side, -0.75 * side, 0.1, 1.6 * side, -1.6 * side]:
+			best = yaw0 + turn
+			var d := Vector3(sin(best), 0, cos(best))
+			var q := PhysicsRayQueryParameters3D.create(global_position + Vector3.UP * 0.5, global_position + Vector3.UP * 0.5 + d * height * 0.95, 3)
+			if get_world_3d().direct_space_state.intersect_ray(q).is_empty():
+				break
+		_yaw_to = best
+	elif behind or zone.ends_with("leg") or (how == "blade" and along.y < 0.0):
+		_act("ref_die_knees", DYING, to_him, 0.0 if behind else 0.7)
+	else:
+		_act("ref_die_back", DYING, to_him, 0.8)
 	fell.emit(self)
+
+
+## His head goes its own way, and burns there.
+func _cut_head(along: Vector3) -> void:
+	if not _heads.has(who):
+		_heads[who] = _head_mesh()
+	var i := anim.joint("Head")
+	_head = MeshInstance3D.new()
+	_head.mesh = _heads[who]
+	_head.layers = 2
+	_head.extra_cull_margin = 0.5
+	_head.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_head_mats.clear()
+	for k in _head.mesh.get_surface_count():
+		var m: ShaderMaterial = (burn_mat if k == 0 or hair_mat == null else hair_mat).duplicate()
+		m.set_shader_parameter("veil", 0.0)
+		_head.set_surface_override_material(k, m)
+		_head_mats.append(m)
+	get_parent().add_child(_head)
+	_head.global_transform = model.global_transform * anim.bone_at("Head")
+	_head_v = along * Vector3(1, 0, 1) * 1.5 + Vector3.UP * 2.3
+	_head_w = Vector3.UP.cross(along) * 5.0 + Vector3.UP * 3.0
+	anim.skel.set_bone_pose_scale(i, Vector3.ONE * 0.001)
+
+
+## All of him that hangs on the head bone, in that bone's space.
+func _head_mesh() -> ArrayMesh:
+	var sk := anim.skel
+	var top := anim.joint("Head")
+	var on := {}
+	for b in sk.get_bone_count():
+		var p := b
+		while p >= 0 and p != top:
+			p = sk.get_bone_parent(p)
+		if p == top:
+			on[b] = true
+	var skin := mesh.skin
+	var binds := {}
+	for k in skin.get_bind_count():
+		var b := skin.get_bind_bone(k)
+		if b < 0:
+			b = sk.find_bone(skin.get_bind_name(k))
+		if on.has(b):
+			binds[k] = true
+	var inv := sk.get_bone_global_rest(top).affine_inverse()
+	var out := ArrayMesh.new()
+	for s in mesh.mesh.get_surface_count():
+		var a := mesh.mesh.surface_get_arrays(s)
+		var v: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
+		var bones: PackedInt32Array = a[Mesh.ARRAY_BONES]
+		var weights: PackedFloat32Array = a[Mesh.ARRAY_WEIGHTS]
+		var ix: PackedInt32Array = a[Mesh.ARRAY_INDEX]
+		var st := SurfaceTool.new()
+		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		var per := bones.size() / maxi(v.size(), 1)
+		var new := {}
+		var tan: PackedFloat32Array = a[Mesh.ARRAY_TANGENT] if a[Mesh.ARRAY_TANGENT] != null else PackedFloat32Array()
+		var keep := PackedByteArray()
+		keep.resize(v.size())
+		for i in v.size():
+			var sum := 0.0
+			for k in per:
+				if binds.has(bones[i * per + k]):
+					sum += weights[i * per + k]
+			keep[i] = 1 if sum > 0.4 else 0
+		for t in range(0, ix.size(), 3):
+			if keep[ix[t]] + keep[ix[t + 1]] + keep[ix[t + 2]] < 3:
+				continue
+			for k in 3:
+				var i := ix[t + k]
+				if not new.has(i):
+					new[i] = new.size()
+					st.set_uv(a[Mesh.ARRAY_TEX_UV][i])
+					st.set_normal(inv.basis * a[Mesh.ARRAY_NORMAL][i])
+					if not tan.is_empty():
+						var x := inv.basis * Vector3(tan[i * 4], tan[i * 4 + 1], tan[i * 4 + 2])
+						st.set_tangent(Plane(x.x, x.y, x.z, tan[i * 4 + 3]))
+					st.add_vertex(inv * v[i])
+				st.add_index(new[i])
+		if not new.is_empty():
+			st.commit(out)
+	return out
+
+
+func _head_flies(delta: float) -> void:
+	if _head == null:
+		return
+	_head_v.y -= 9.8 * delta
+	_head.global_position += _head_v * delta
+	var r := 0.11
+	var c := _head.global_transform * Vector3(0, 0.09, 0.02)
+	var floor_y := Street.ground_y(c.x, c.z) + r
+	if c.y < floor_y:
+		_head.global_position.y += floor_y - c.y
+		_head_v = Vector3(_head_v.x * 0.55, maxf(-_head_v.y * 0.32, 0.0), _head_v.z * 0.55)
+		_head_w = Vector3.UP.cross(_head_v) / r
+	if _head_w.length() > 0.05:
+		var b := Basis(_head_w.normalized(), _head_w.length() * delta)
+		_head.global_transform = Transform3D(b * _head.global_transform.basis, c + b * (_head.global_position - c) + Vector3.UP * maxf(floor_y - c.y, 0.0))
+	for m in _head_mats:
+		m.set_shader_parameter("burn_from", _head.global_transform * Vector3(0, 0.0, 0))
+		m.set_shader_parameter("burn", clampf((_dead_t - 0.40) / 0.95, 0.0, 1.0) * 0.62) # (small: the fire is over it sooner)
+	if _dead_t > 1.45:
+		_no_head()
+
+
+func _no_head() -> void:
+	if _head != null:
+		_head.queue_free()
+		_head = null
+	anim.skel.set_bone_pose_scale(anim.joint("Head"), Vector3.ONE)
 
 
 func _process(delta: float) -> void:
@@ -354,7 +608,13 @@ func _process(delta: float) -> void:
 		_show_wounds(0.0)
 		return
 	_t += delta
+	_flinch_t += delta
 	_idle_t += delta
+	_head_flies(delta)
+	if held > 0.0:
+		held -= delta
+		if state == KNOCKED and _t > 1.15:
+			_t = 1.15
 	_thrown(delta)
 	match state:
 		KNOCKED:
@@ -368,29 +628,32 @@ func _process(delta: float) -> void:
 				state = STAND
 				_t = 0.0
 				anim.ease_from_here(0.35)
-		STAGGER:
+		STAGGER, KNEEL:
 			model.rotation.y = lerp_angle(model.rotation.y, _yaw_to, 1.0 - exp(-14.0 * delta))
-			var at := _stagger_time()
-			var now := BodyAnim.at(_steps.root, at)
-			var m := Vector3((now.x - _was.x) * model.scale.x, 0, (now.y - _was.y) * model.scale.z) * 0.8
-			_was = now
-			_go(m.rotated(Vector3.UP, model.rotation.y))
-			if at >= STAGGER_CLIP[1]:
+			_walk_clip()
+			if _clip_t() >= PLAY[_clip][1]:
 				state = STAND
 				_t = 0.0
-				anim.ease_from_here(0.4)
+				anim.ease_from_here(0.45)
 		STAND:
 			_face(delta)
 		DYING:
 			_dead_t += delta
-			model.rotation.y = lerp_angle(model.rotation.y, _yaw_to, 1.0 - exp(-7.0 * delta))
-			if _t > BURN_AFTER:
+			if _clip != "ref_knocked":
+				model.rotation.y = lerp_angle(model.rotation.y, _yaw_to, 1.0 - exp(-7.0 * delta))
+			_walk_clip()
+			if _dead_t > _burn_wait:
+				var _t0 := _t
 				state = BURNING
 				_t = 0.0
+				_burn_t0 = _t0
 				_burn_from(0.0)
 				ashes.emit(self)
 		BURNING:
 			_dead_t += delta
+			_t += _burn_t0
+			_walk_clip()
+			_t -= _burn_t0
 			_burn("burn", clampf(_t / BURN, 0.0, 1.0) * 1.15)
 			if _t >= BURN:
 				state = GONE
@@ -479,7 +742,7 @@ func _face(delta: float) -> void:
 ## His head turns to the hero, on top of whatever the rest of him does.
 func _eyes(delta: float) -> void:
 	var want := Vector2.ZERO
-	if hero != null and (state == STAND or state == STAGGER) and hero.global_position.distance_to(global_position) < WATCH:
+	if hero != null and (state == STAND or state == STAGGER or (state == KNEEL and _t > 1.2)) and hero.global_position.distance_to(global_position) < WATCH:
 		var to := hero.global_position + Vector3.UP * 1.65 - global_position - Vector3.UP * height * 0.92
 		want.x = clampf(wrapf(atan2(to.x, to.z) - model.rotation.y, -PI, PI), -1.1, 1.1)
 		want.y = clampf(atan2(to.y, Vector2(to.x, to.z).length()), -0.5, 0.4) + Characters.ALL[who].get("hang", 0.0)
@@ -492,10 +755,6 @@ func _eyes(delta: float) -> void:
 		var parent := g * anim.q[i].inverse()
 		var yaw: float = _look.x * b[1]
 		anim.q[i] = (parent.inverse() * Quaternion(Vector3.UP, yaw) * Quaternion(Vector3.RIGHT, -_look.y * b[1]) * g).normalized()
-
-
-func _stagger_time() -> float:
-	return minf(STAGGER_CLIP[0] + _t * 1.05, STAGGER_CLIP[1])
 
 
 func _go(m: Vector3) -> void:
@@ -521,6 +780,10 @@ func _return() -> void:
 	_speed = Vector3.ZERO
 	_look = Vector2.ZERO
 	_shuffle = 0.0
+	_bits.clear()
+	_flinch_t = 9.0
+	held = 0.0
+	_no_head()
 	global_position = home
 	model.rotation.y = home_yaw
 	model.visible = true
@@ -548,12 +811,8 @@ func _pose(delta: float) -> void:
 	var c: Dictionary = anim.clips.idle
 	anim.mix(c, fposmod(_idle_at(), c.len))
 	match state:
-		STAGGER:
-			anim.mix(anim.clips.stagger, _stagger_time(), 1.0, PackedFloat32Array(), true)
-			var r := BodyAnim.at(_steps.root, _stagger_time())
-			for s in ["Left", "Right"]:
-				var p := BodyAnim.at(_steps[s.to_lower()], _stagger_time())
-				anim.leg_to(s, p - r, smoothstep(0.0, 0.12, _t))
+		STAGGER, KNEEL:
+			anim.mix(anim.clips[_clip], _clip_t(), 1.0, PackedFloat32Array(), true)
 		KNOCKED:
 			anim.mix(anim.clips.ref_knocked, _t, 1.0, PackedFloat32Array(), true)
 		STAND:
@@ -563,8 +822,24 @@ func _pose(delta: float) -> void:
 				var p := anim.bone_at(s + "Foot").origin
 				anim.leg_to(s, Vector2(p.x, p.z), 1.0, sin(PI * fposmod(beat * 2.0, 1.0)) * 0.05)
 		DYING, BURNING:
-			var at := FALL_FROM + _dead_t * 1.15
-			anim.mix(anim.clips.death, minf(at, FALL_TO))
+			var t0 := _t
+			_t += _burn_t0 if state == BURNING else 0.0
+			anim.mix(anim.clips[_clip], _clip_t(), 1.0, PackedFloat32Array(), _clip != "death")
+			_t = t0
+	if _flinch_t < FLINCH and state == STAND: # quickly into it, slowly out
+		var f := _flinch_t / FLINCH
+		anim.mix(anim.clips[_flinch], 0.04 + minf(_flinch_t, 0.2), _much * smoothstep(0.0, 0.12, f) * (1.0 - smoothstep(0.35, 1.0, f)), _upper)
+	for j in _bits.keys():
+		var b: Array = _bits[j]
+		var h := minf(delta, 0.03)
+		b[1] += (-b[0] * 120.0 - b[1] * 12.0) * h
+		b[0] += b[1] * h
+		if b[0].length() < 0.004 and b[1].length() < 0.05:
+			_bits.erase(j)
+			continue
+		var a: Vector3 = (b[0] as Vector3).limit_length(1.1).rotated(Vector3.UP, -model.rotation.y)
+		if a.length() > 0.001:
+			anim.over(j, Quaternion(a.normalized(), a.length()))
 	# the blow travels up his trunk and springs back
 	_lean_v += (-_lean * 95.0 - _lean_v * 11.0) * delta
 	_lean += _lean_v * delta
@@ -578,7 +853,7 @@ func _pose(delta: float) -> void:
 			anim.q[i] = (parent.inverse() * Quaternion(axis, turn.length() * b[1]) * g).normalized()
 	_eyes(delta)
 	if jaw >= 0:
-		var wide := 1.0 if state in [STAGGER, DYING, BURNING] or (state == KNOCKED and _t < 0.9) or since_hit < 0.45 else 0.0
+		var wide := 1.0 if state in [STAGGER, KNEEL, DYING, BURNING] or (state == KNOCKED and _t < 0.9) or since_hit < 0.45 else 0.0
 		_gape = move_toward(_gape, wide, delta * (9.0 if wide > _gape else 2.5))
 		anim.q[jaw] = anim.rest_q[jaw] * Quaternion(anim.skel.get_bone_global_rest(jaw).basis.inverse() * Vector3.RIGHT, _gape * 0.22)
 	anim.fade_in(delta)

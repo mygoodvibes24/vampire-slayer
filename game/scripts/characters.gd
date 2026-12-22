@@ -142,6 +142,8 @@ static func dress(model: Node3D, who: String, spill: Texture2D) -> Array[ShaderM
 	for mi: MeshInstance3D in model.find_children("*", "MeshInstance3D", true, false):
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		mi.extra_cull_margin = 1.0
+		if mi.get_surface_override_material(0) != null: # (the pistol came with its own)
+			continue
 		for i in mi.mesh.get_surface_count():
 			var n: String = mi.mesh.surface_get_material(i).resource_name
 			if not made.has(n):

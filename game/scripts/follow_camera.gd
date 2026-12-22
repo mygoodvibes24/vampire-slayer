@@ -15,12 +15,16 @@ const PITCH_MAX := 0.62
 const REST_PITCH := 0.0
 const FOLLOW_WAIT := 1.4 # seconds after the last look before the camera drifts back behind him
 const RADIUS := 0.2
+const GUN_DIST := 1.42 # metres behind him while he aims; he stays in the picture, on the left
+const GUN_SIDE := 0.36
 const FAR_FIGHT := 0.4 # share of the way in when the owner is on Far
 
 var hero: Node3D
 var view := 1
 var aim := 0.0
 var fight := false
+var gun := false # he aims his pistol: close over the shoulder
+var gun_in := 0.0
 var round_to := 0.0 # radians he is seen round from the side (to his right is +): so that a leg shows, or what is behind him
 var _round := 0.0
 var _knock := Vector3.ZERO # pitch, yaw, roll from the last hit, and how fast it moves
@@ -86,6 +90,8 @@ func snap_behind(heading: float) -> void:
 	since_look = 99.0
 	aim = 0.0
 	fight = false
+	gun = false
+	gun_in = 0.0
 	round_to = 0.0
 	_round = 0.0
 	_knock = Vector3.ZERO
@@ -106,13 +112,15 @@ func update_view(delta: float) -> void:
 	var most := FAR_FIGHT if VIEWS[view][1] > WS.CAM_NORMAL + 0.01 else 1.0
 	aim = lerpf(aim, most if fight else 0.0, 1.0 - exp(-delta * (3.6 if fight else 1.7)))
 	var want: float = lerpf(VIEWS[view][1], WS.CAM_CLOSE, aim)
-	dist = lerpf(dist, want, 1.0 - exp(-delta * 7.0))
+	gun_in = move_toward(gun_in, 1.0 if gun else 0.0, delta * (5.5 if gun else 3.2))
+	want = lerpf(want, GUN_DIST, smoothstep(0.0, 1.0, gun_in))
+	dist = lerpf(dist, want, 1.0 - exp(-delta * (7.0 + 9.0 * gun_in)))
 	var h := frame_height(dist)
 	pivot = pivot.lerp(hero.global_position, 1.0 - exp(-delta * 16.0)) if delta > 0.0 else hero.global_position
 	_round = lerpf(_round, round_to, 1.0 - exp(-delta * (9.0 if round_to != 0.0 else 2.6)))
 	var b := Basis.from_euler(Vector3(pitch, yaw + _round, 0))
 	var centre := pivot + Vector3.UP * aim_height(dist)
-	var side := lerpf(SIDE, AIM_SIDE, aim) * h
+	var side := lerpf(lerpf(SIDE, AIM_SIDE, aim), GUN_SIDE, smoothstep(0.0, 1.0, gun_in)) * h
 	# out to the shoulder, then back; a wall stops either part
 	side_now = minf(side, side * _free(centre, b.x * side))
 	var shoulder := centre + b.x * side_now

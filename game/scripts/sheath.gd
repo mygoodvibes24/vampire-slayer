@@ -37,7 +37,6 @@ var clock := 0.0
 var off := 0.0 # how far the hand is from the hilt it should hold, metres (the checks read this)
 var sword: Node3D
 var fist := Hands.new() # the hand that draws
-var easy := Hands.new() # the other one
 var close := 0.0 # 0 open .. 1 round the grip
 var scabbard: Node3D
 var grip: Transform3D # in the hand bone's space
@@ -59,8 +58,6 @@ func setup(model: Node3D, a: RefCounted) -> void:
 	var sk: Skeleton3D = anim.skel
 	fist.setup(sk, "Right")
 	fist.pose(0.0)
-	if easy.setup(sk, "Left"):
-		easy.pose(0.0)
 	_rest_inv = sk.get_bone_global_rest(anim.joint(bone)).affine_inverse()
 	mount = _rest_inv * (body.mount as Transform3D)
 	# the turns between the marks are the shortest ones, worked back from the scabbard
