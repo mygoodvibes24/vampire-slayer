@@ -9,8 +9,8 @@ One at a time, in order. **Play link:** https://mygoodvibes24.github.io/vampire-
 - [x] **3. Sword: quick swing and heavy swing, on vampires that react.** Details below.
 - [x] **4. Sword moves posed by hand, and the KICK button**, from [`MOVES_FROM_VIDEO.md`](MOVES_FROM_VIDEO.md) (test only, named `ref_*`). Details below.
 - [x] 5A. **Dominic's new body, made in Blender**: modelled, rigged, pose-tested and seen in the street, not in the live game ([`CHARACTERS.md`](CHARACTERS.md))
-- [ ] 5B. **Next, once the owner has approved his looks: put him in**, replacing Sol. Retarget his moves, sword in hand and on the back, then test on a phone. Steps at the end of `CHARACTERS.md`
-- [ ] 6. **The driver, the waitress and the Doorman**, made in Blender, replacing the shared vampire
+- [x] 5B. **Dominic is in the game** in place of Sol, with every move, real fists and fingers, sword on the back. As built: [`CHARACTERS.md`](CHARACTERS.md). Not yet played on a real phone
+- [ ] 6. **Next: the driver, the waitress and the Doorman**, made in Blender, replacing the shared vampire
 - [ ] 7. **Jump and dash** (owner, Dec 21). Details below.
 - [ ] 8. Pistol, and sword, kick and gun as one fighting style (same file)
 - [ ] 9. Fledglings that wake, chase and attack; the hero's health, death and retry

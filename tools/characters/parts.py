@@ -129,6 +129,11 @@ def centres(ob):
 # ================================================================ the jacket
 jl, jh = bpy.data.objects["JacketLow"], bpy.data.objects["JacketHigh"]
 v, f = coords(jl.data), polys(jl.data)
+bv, be = border(f)
+hm = np.zeros(len(v), bool); hm[bv] = True
+hm &= (v[:, 2] < 1.075) & (np.abs(v[:, 0]) < 0.24)
+v[hm] = smooth(v, be, 0.5, 14)[hm]  # the band's edge runs clean round him
+v[hm, 2] = smooth(v, be, 0.5, 60)[hm, 2]
 n = vnormals(v, f)
 W = weights_from_body(v, f, 4)
 # leather does not follow the neck, and only half follows the thighs

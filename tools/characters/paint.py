@@ -17,9 +17,9 @@ def seam(d, along, side=1.0, pitch=0.007):
     return h + 0.0004 * th, line(d, 0.0022), th
 
 
-def leather(q, cu, br, C, wear, grain=1.0, crack=None):
+def leather(q, cu, br, C, wear, grain=1.0, crack=None, flat=1.0):
     big = fbm(q, 0.06, 3); mid = fbm(q, 0.018, 4); small = vnoise(q, 0.0045, 5)
-    ridge = 0.30 * sstep(0.00010, 0.00045, -cu)
+    ridge = 0.30 * flat * sstep(0.00010, 0.00045, -cu)
     rub = np.clip((ridge + wear) * (0.62 + 0.75 * mid + 0.30 * small), 0, 1)
     rub = sstep(0.16, 1.05, rub)
     scratch = sstep(0.80, 0.95, vnoise(q * [1.0, 0.35, 0.22], 0.006, 8)) * sstep(0.1, 0.6, big + 0.2)
@@ -50,9 +50,11 @@ def paint_jacket(q, n, cu, br, uv, nl, facing=None):
     T = ~onarm
     back = y > -0.028
     elbow = np.exp(-((t - 1.0) / 0.16) ** 2) * sstep(0.2, 0.9, -np.cos(ang)) * onarm
-    wear = 0.40 * elbow + 0.75 * sstep(1.043, 1.033, z) * T + 0.30 * line(z - HB - 0.001, 0.003) * T + 0.75 * sstep(1.965, 1.985, t) * onarm
+    wear = 0.40 * elbow + 0.10 * sstep(1.043, 1.033, z) * T + 0.30 * line(z - HB - 0.001, 0.003) * T + 0.75 * sstep(1.965, 1.985, t) * onarm
     crack = 0.30 + 0.9 * np.exp(-((t - 1.0) / 0.25) ** 2) * onarm + 0.4 * sstep(1.25, 1.12, z) * T
-    h, c, ro, rub = leather(q, cu, br, look.JACKET, wear * look.JACKET["wear"], 1.0, crack)
+    # the shoulder blades are broad and round, not rubbed: only edges and creases go pale
+    flat = 1 - 0.80 * T * sstep(1.25, 1.33, z) - 0.55 * T * sstep(1.085, 1.070, z)
+    h, c, ro, rub = leather(q, cu, br, look.JACKET, wear * look.JACKET["wear"], 1.0, crack, flat)
     lines, thread = np.zeros(len(q)), np.zeros(len(q))
 
     def add(d_, along, mask, side=1.0):
@@ -112,7 +114,7 @@ def paint_jacket(q, n, cu, br, uv, nl, facing=None):
     # the inside: a dull quilted lining
     if facing is not None:
         c = mix(c, np.array([0.012, 0.011, 0.012]), facing); ro = mix(ro, 0.85, facing); metal = metal * (1 - facing); h = h * (1 - facing)
-    return h, c, ro, metal, (1 - 0.35 * lines) * (1 - 0.7 * (0 if facing is None else facing))
+    return h, c, ro, metal, (1 - 0.35 * lines) * (1 - 0.65 * T * sstep(1.037, 1.031, z)) * (1 - 0.7 * (0 if facing is None else facing))
 
 
 HB = 1.074

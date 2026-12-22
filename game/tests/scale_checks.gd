@@ -30,7 +30,8 @@ func skinned(mi: MeshInstance3D) -> PackedVector3Array:
 	var sk: Skeleton3D = mi.get_parent()
 	var pose: Array[Transform3D] = []
 	for i in mi.skin.get_bind_count():
-		pose.append(sk.get_bone_global_pose(mi.skin.get_bind_bone(i)) * mi.skin.get_bind_pose(i))
+		var bone := mi.skin.get_bind_bone(i) if mi.skin.get_bind_bone(i) >= 0 else sk.find_bone(mi.skin.get_bind_name(i))
+		pose.append(sk.get_bone_global_pose(bone) * mi.skin.get_bind_pose(i))
 	var out := PackedVector3Array()
 	for s in mi.mesh.get_surface_count():
 		var a := mi.mesh.surface_get_arrays(s)

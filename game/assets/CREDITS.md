@@ -9,10 +9,10 @@ All carried over from the owner's earlier game unless it says "made here". Nothi
 - `sword_draw`, `sword_sheathe`: made here from a synthesised scrape, mixed with the earlier game's own metal sounds
 
 ## Sword and moves
-- Sword: Tripo through Higgsfield, 2026-11-13. The blade is redrawn and the scabbard built here, in `tools/bake_characters.gd`
-- Swing, hit and fall clips: Meshy's auto-rigger library, re-timed here
+- Sword: Tripo through Higgsfield, 2026-11-13. Only the blade is left of it, redrawn here (`tools/characters/sword.glb`)
+- Walk, run, sprint, heavy cut (retargeted to Dominic by `tools/retarget.gd`) and the vampires' stagger and fall: Meshy's auto-rigger library, re-timed here. Every other move is posed here
 
-## Dominic (`characters/dominic/`), made here in Blender, 2026-12. Not in the game yet
+## Dominic (`characters/dominic/`), made here in Blender, 2026-12
 Built by the scripts in `tools/characters/`. Everything outside those scripts is CC0:
 - Base body, its shape targets and weights: MakeHuman, through the MPFB add-on (base and targets CC0), extensions.blender.org
 - From the MakeHuman community packs marked CC0 (https://static.makehumancommunity.org/assets/assetpacks.html):

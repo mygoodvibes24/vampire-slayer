@@ -28,13 +28,13 @@ extends SceneTree
 ##           ground's own axes; where the knee points; toes pulled up (-) or stretched (+)
 ##     Two "on" rows with nothing between them make a step; "lift" (metres) sets how high.
 ##   "len" seconds;  "lag" seconds the chest follows the hips, and again the arms the chest
-##   "rig": "hero" (the default) or "vampire";  "loop": true for a stance
+##   "bare": true: no sword in the right hand;  "rig": "hero" (the default) or "vampire";  "loop": true for a stance
 
 const BodyAnim = preload("res://scripts/body_anim.gd")
 const Characters = preload("res://scripts/characters.gd")
+var Wrist = load((get_script() as Script).resource_path.get_base_dir().path_join("wrist.gd"))
 const RATE := 60.0
 const LEG := 0.80 # the leg the ground distances are written for
-const ROLL_MID := -75.0 # the sword hand's easy roll, from the way the hand lies at rest
 const DEF := {"hip": [0, 0, 0], "pel": [0, 0, 0], "chest": [0, 0, 0], "look": [0, 0], "r": [-20, -75, 0.93], "l": [20, -75, 0.93],
 	"re": [-0.6, -0.2, -0.8], "le": [0.6, -0.2, -0.8], "blade": [-15, -50]}
 
@@ -45,7 +45,10 @@ var _rest := {}
 var has_sword := false
 var grip: Transform3D
 var unit := 1.0
-var edge := Vector3.ZERO # which way the sword's edge faced last (it only turns gently)
+var wrist # wrist.gd: how the sword arm does it
+var _rows := [] # what it is asked, every frame of a move
+var _ways := [] # and its answer
+var _i := 0
 var worst := {}
 var _say := []
 
@@ -54,19 +57,21 @@ func _initialize() -> void:
 	var data = load((get_script() as Script).resource_path.get_base_dir().path_join("ref_moves.gd"))
 	for who in Characters.ALL:
 		var c: Dictionary = Characters.ALL[who]
-		var model: Node3D = load(c.scene).instantiate()
+		var model := Characters.make(who)
 		a = BodyAnim.new()
-		model.set_meta("bones", c.get("bones", {}))
-		a.setup_clips(model, ["idle"])
+		a.setup_clips(model, ["idle"] if (model.get_node("AnimationPlayer") as AnimationPlayer).has_animation("idle") else [])
 		sk = a.skel
 		fix = c.get("rest_fix", {})
 		_rest.clear()
 		has_sword = c.has("grip")
 		grip = c.get("grip", Transform3D())
-		unit = leg_len("Left") / LEG
-		var idle: Dictionary = a.clips.idle
-		var h: Vector3 = (idle.a as Animation).position_track_interpolate(idle.pos, 0.0)
-		a.centre = Vector2(h.x, h.z)
+		if has_sword:
+			wrist = Wrist.new()
+			wrist.setup(a, rest, grip)
+		unit = c.get("stride", leg_len("Left") / LEG)
+		if a.clips.has("idle"):
+			var h: Vector3 = (a.clips.idle.a as Animation).position_track_interpolate(a.clips.idle.pos, 0.0)
+			a.centre = Vector2(h.x, h.z)
 		print("\n%s: legs %.3f" % [who, leg_len("Left")])
 		var lib := AnimationLibrary.new()
 		for n in data.MOVES:
@@ -236,40 +241,33 @@ func solve(m: Dictionary, t: float) -> Dictionary:
 		put(s + "Shoulder", c * Basis(Vector3.BACK, (0.42 if s == "Left" else -0.42) * up) * rest(s + "Shoulder").basis)
 		var j := a.bone_at(s + "Arm").origin
 		var arm := rest(s + "Arm").origin.distance_to(rest(s + "ForeArm").origin) + rest(s + "ForeArm").origin.distance_to(rest(s + "Hand").origin)
-		var d := limb([s + "Arm", s + "ForeArm", s + "Hand"], j, j + cy * way(h[0], h[1]) * arm * h[2], cy * Vector3(e[0], e[1], e[2]))
-		if s == "Right" and has_sword:
-			var b := track(m, "blade", t - lag * 2.0)
-			_hand(d[1], cy * way(b[0], b[1]))
+		var to: Vector3 = j + cy * way(h[0], h[1]) * arm * h[2]
+		var pole: Vector3 = cy * Vector3(e[0], e[1], e[2])
+		if s == "Right" and has_sword and not m.get("bare", false):
+			var bl := track(m, "blade", t - lag * 2.0)
+			var b := cy * way(bl[0], bl[1])
+			if _ways.is_empty():
+				_rows.append({"s": j, "h": to, "pole": pole, "b": b})
+			else:
+				pole = _ways[_i][0]
+			var d := limb([s + "Arm", s + "ForeArm", s + "Hand"], j, to, pole)
+			if not _ways.is_empty():
+				_hand(d[1], wrist.held(b, _ways[_i][1]))
 		else:
+			limb([s + "Arm", s + "ForeArm", s + "Hand"], j, to, pole)
 			put(s + "Hand", a.bone_at(s + "ForeArm").basis * rest(s + "ForeArm").basis.inverse() * rest(s + "Hand").basis)
 	return out
 
 
-## The sword hand: the blade where it is wanted, its edge away from the forearm, and the forearm sharing
-## the turn so the wrist does not wring.
-func _hand(f: Vector3, b: Vector3) -> void:
-	var e := f - b * f.dot(b)
-	if edge == Vector3.ZERO:
-		edge = e.normalized()
-	var far := smoothstep(0.12, 0.45, e.length())
-	var keep := (edge - b * edge.dot(b)).normalized()
-	edge = (keep * (1.0 - far) + e.normalized() * far).normalized()
-	var y := (edge - b * edge.dot(b)).normalized()
-	var hand := Basis(y.cross(b), y, b) * grip.basis.orthonormalized().inverse()
+## The sword hand, the forearm sharing its turn so the wrist does not wring.
+func _hand(f: Vector3, hand: Basis) -> void:
 	var fore := a.bone_at("RightForeArm").basis.orthonormalized()
-	var straight := fore * rest("RightForeArm").basis.inverse() * rest("RightHand").basis
-	var rel := (hand * straight.inverse()).orthonormalized().get_rotation_quaternion()
-	if rel.w < 0.0:
-		rel = -rel
-	var d := Vector3(rel.x, rel.y, rel.z).dot(f)
-	var tw := Quaternion(f.x * d, f.y * d, f.z * d, rel.w).normalized()
-	# (counted round the middle of what a forearm can do, so it never flips from one side to the other)
-	var roll := wrapf(rad_to_deg(2.0 * atan2(d, rel.w)) - ROLL_MID, -180.0, 180.0) + ROLL_MID
-	_say.append("%.0f/%.0f" % [roll, rad_to_deg((tw.inverse() * rel).normalized().get_angle())])
-	put("RightForeArm", Basis(f, deg_to_rad(roll) * 0.6) * fore)
+	var st: Vector2 = wrist.strain(f, fore, hand)
+	_say.append("%.0f/%.0f" % [st.x, st.y])
+	put("RightForeArm", Basis(f, deg_to_rad(st.x) * 0.6) * fore)
 	put("RightHand", hand)
-	worst.bend = maxf(worst.get("bend", 0.0), rad_to_deg((tw.inverse() * rel).normalized().get_angle()))
-	worst.twist = maxf(worst.get("twist", 0.0), absf(roll - ROLL_MID))
+	worst.bend = maxf(worst.get("bend", 0.0), st.y)
+	worst.twist = maxf(worst.get("twist", 0.0), absf(st.x))
 
 
 func leg_len(s: String) -> float:
@@ -389,14 +387,21 @@ func bake(n: String, src: Dictionary) -> Animation:
 		an.track_set_path(i, NodePath("Skeleton3D:" + joints[i]))
 	var pt := an.add_track(Animation.TYPE_POSITION_3D)
 	an.track_set_path(pt, NodePath("Skeleton3D:Hips"))
-	edge = Vector3.ZERO
 	worst = {}
 	_say.clear()
+	var frames := ceili(m["len"] * RATE) + 1
+	if has_sword and not m.get("bare", false):
+		_rows.clear()
+		_ways.clear()
+		for i in frames:
+			solve(m, minf(i / RATE, m["len"]))
+		_ways = wrist.path(_rows, m.get("loop", false))
 	var root := PackedVector2Array()
 	var balls := {"left": PackedVector2Array(), "right": PackedVector2Array()}
 	var last := {}
 	var pop := [0.0, "", 0.0]
-	for i in ceili(m["len"] * RATE) + 1:
+	for i in frames:
+		_i = i
 		var t := minf(i / RATE, m["len"])
 		var o := solve(m, t)
 		root.append(o.root)

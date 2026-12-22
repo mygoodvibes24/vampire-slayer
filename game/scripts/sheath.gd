@@ -7,6 +7,7 @@ extends RefCounted
 ## fist. It changes from one to the other only while the hand is on the hilt, so nothing jumps.
 
 const Characters = preload("res://scripts/characters.gd")
+const Hands = preload("res://scripts/hands.gd")
 
 signal drew
 signal sheathed
@@ -35,14 +36,15 @@ var out := 0.0
 var clock := 0.0
 var off := 0.0 # how far the hand is from the hilt it should hold, metres (the checks read this)
 var sword: Node3D
-var fist: Node3D
-var open: Node3D
+var fist := Hands.new() # the hand that draws
+var easy := Hands.new() # the other one
+var close := 0.0 # 0 open .. 1 round the grip
 var scabbard: Node3D
 var grip: Transform3D # in the hand bone's space
 var mount: Transform3D # the sheathed sword, in the spine bone's space
 var bone := ""
-var _loose: Transform3D # the hand meshes in the hand bone's space
 var _rest_inv: Transform3D
+var _aside := Vector3.ZERO # how the scabbard is pushed off his legs: axis times angle, in the spine bone's space
 var _way: Array = []
 
 
@@ -53,11 +55,12 @@ func setup(model: Node3D, a: RefCounted) -> void:
 	bone = body.mount_bone
 	var g := model.get_node("Skeleton3D/Gear")
 	sword = g.get_node("Sword")
-	fist = g.get_node("Fist")
-	open = g.get_node("OpenHand")
 	scabbard = g.get_node("Scabbard")
-	_loose = fist.transform
 	var sk: Skeleton3D = anim.skel
+	fist.setup(sk, "Right")
+	fist.pose(0.0)
+	if easy.setup(sk, "Left"):
+		easy.pose(0.0)
 	_rest_inv = sk.get_bone_global_rest(anim.joint(bone)).affine_inverse()
 	mount = _rest_inv * (body.mount as Transform3D)
 	# the turns between the marks are the shortest ones, worked back from the scabbard
@@ -118,6 +121,7 @@ func reset() -> void:
 	mode = BACK
 	w = 0.0
 	out = 0.0
+	close = 0.0
 
 
 ## Moves on by delta and lays the right arm over the pose being built.
@@ -152,6 +156,9 @@ func update(delta: float) -> void:
 				mode = BACK
 		BACK:
 			w = 0.0
+	# the fingers close as the hand comes to the hilt and let go of it at the end
+	var shut := mode == HAND or mode == PULL or mode == STOW or (mode == REACH and w > 0.6)
+	close = move_toward(close, 1.0 if shut else 0.0, delta * (18.0 if shut else 5.0))
 	off = 0.0
 	if w > 0.0:
 		var x: Transform3D = anim.bone_at(bone)
@@ -184,14 +191,39 @@ func _along(f: float) -> Array:
 	return [Transform3D(Basis((a[1] as Quaternion).slerp(b[1], k)), (a[0] as Vector3).cubic_interpolate(b[0], p0, p3, k)), (a[2] as Vector3).slerp(b[2], k)]
 
 
-## Puts sword, scabbard and hand where the finished pose has them.
-func place() -> void:
+## A raised or trailing thigh pushes the end of the scabbard away; it turns about the strap. Not while his hand
+## is at the hilt.
+func _clear(x: Transform3D, delta: float) -> Transform3D:
+	var want := Vector3.ZERO
+	if mode == HAND or mode == BACK or mode == LET_GO:
+		var pivot := x * Vector3(0, 0, 0.12)
+		var y := x
+		for k in 2:
+			for s in ["Left", "Right"]:
+				var p := Geometry3D.get_closest_points_between_segments(y * Vector3(0, 0, 0.45), y * Vector3(0, 0, 0.9), anim.bone_at(s + "UpLeg").origin, anim.bone_at(s + "Leg").origin)
+				var off_ := p[0] - p[1]
+				var gap := off_.length() - 0.112
+				if gap < 0.0 and off_.length() > 0.001:
+					var out_: Vector3 = (off_.normalized() + x.basis.x * -0.4).normalized() # (rather off his back than round it)
+					var arm := p[0] - pivot
+					var turn := arm.cross(out_).normalized() * minf(-gap / arm.length(), 0.6)
+					want += turn
+					y = Transform3D(Basis(Quaternion(turn.normalized(), turn.length())) * y.basis, pivot + Quaternion(turn.normalized(), turn.length()) * (y.origin - pivot))
+	var spin: Basis = anim.bone_at(bone).basis.orthonormalized()
+	_aside = _aside.lerp(spin.inverse() * want, 1.0 - exp(-28.0 * delta))
+	if _aside.length() < 0.002:
+		return x
+	var a := spin * _aside
+	var r := Quaternion(a.normalized(), a.length())
+	var at := x * Vector3(0, 0, 0.12)
+	return Transform3D(Basis(r) * x.basis, at + r * (x.origin - at))
+
+
+## Puts sword, scabbard and fingers where the finished pose has them.
+func place(delta: float) -> void:
 	var hand: Transform3D = anim.bone_at("RightHand")
-	var x: Transform3D = anim.bone_at(bone) * mount
+	var x := _clear(anim.bone_at(bone) * mount, delta)
 	scabbard.transform = x
 	var held := mode == HAND or (mode == STOW and clock < OVER_T)
 	sword.transform = hand * grip if held else x.translated_local(Vector3(0, 0, -out))
-	var shut := held or mode == PULL or mode == STOW
-	fist.visible = shut
-	open.visible = not shut
-	(fist if shut else open).transform = hand * _loose
+	fist.pose(smoothstep(0.0, 1.0, close))

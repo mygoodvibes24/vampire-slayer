@@ -5,9 +5,9 @@ extends SceneTree
 ## cut, kick), sheathe (one tap, then waits), idle, walk, run, sprint; walkaway (a tap, then walks on while
 ## he sheathes). Add +empty for nobody in reach, +doorman to hit him, +behind for one behind him, +crowd for
 ## four round him, +sides for one ahead and one on either hand.
-## cam: game, side, back, front, over.
+## cam: game, side, back, front, over. --crop=0.8 keeps the middle of each frame, --tall=300 shrinks it.
 
-var a := {"out": "/tmp/film.png", "do": "chain", "cam": "game", "from": "0", "to": "1.2", "every": "0.05", "cols": "6", "w": "400", "h": "225", "zoom": "1", "view": "1"}
+var a := {"out": "/tmp/film.png", "do": "chain", "cam": "game", "from": "0", "to": "1.2", "every": "0.05", "cols": "6", "w": "400", "h": "225", "zoom": "1", "view": "1", "crop": "0", "tall": "0"}
 
 
 func _initialize() -> void:
@@ -109,15 +109,24 @@ func _run() -> void:
 		var p: Vector3 = (h.global_position if a.cam != "still" else spot + Vector3(0, 0, -1.2)) + Vector3.UP * 0.95
 		var b := Basis(Vector3.UP, h.heading if a.cam != "world" else 0.0)
 		var from: Vector3 = {"side": Vector3(-4.4, 0.1, 0), "back": Vector3(0, 0.3, -4.4), "front": Vector3(0, 0.1, 4.4), "over": Vector3(0.3, 4.0, -2.0), "left": Vector3(4.4, 0.1, 0), "still": Vector3(-6.4, 0.2, 0)}.get(a.cam, Vector3(0, 0, 4))
+		if (a.cam as String).begins_with("hand"): # close on his sword hand: hand, handback, handfront
+			p = h.model.global_transform * h.anim.bone_at("RightHand").origin
+			b = Basis(Vector3.UP, h.heading)
+			from = {"hand": Vector3(-4.4, 0.6, 0.3), "handback": Vector3(-0.8, 0.8, -4.4), "handfront": Vector3(-1.5, 0.6, 4.4)}[a.cam]
 		if a.cam in ["side", "back", "front", "left", "over", "still"]:
 			b = Basis(Vector3.UP, turn)
 		eye.global_position = p + b * from / float(a.zoom)
-		eye.look_at(p + (Vector3.UP * 0.4 if float(a.zoom) > 1.5 else Vector3.ZERO))
+		eye.look_at(p + (Vector3.UP * 0.4 if float(a.zoom) > 1.5 and not (a.cam as String).begins_with("hand") else Vector3.ZERO))
 		await process_frame
 		if take:
 			await RenderingServer.frame_post_draw
 			var im := root.get_texture().get_image()
 			im.convert(Image.FORMAT_RGB8)
+			if float(a.crop) > 0.0: # only the middle, this many times as wide as it is high
+				var wide := int(im.get_height() * float(a.crop))
+				im = im.get_region(Rect2i((im.get_width() - wide) / 2 + int(float(a.get("shift", "0")) * im.get_width()), 0, wide, im.get_height()))
+			if int(a.tall) > 0:
+				im.resize(int(a.tall) * im.get_width() / im.get_height(), int(a.tall), Image.INTERPOLATE_LANCZOS)
 			shots.append(im)
 			print("%.2f %s r %.2f clip %.2f sheath %d w %.2f off %.3f  draws %d tris %d" % [t, h.swing, h.swing_r, h.swing_t, h.anim.sheath.mode, h.anim.sheath.w, h.anim.sheath.off, RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME), RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME)])
 			next += float(a.every)

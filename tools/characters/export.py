@@ -1,4 +1,4 @@
-"""Stage 6: one skinned mesh with three materials, face shapes, skeleton, sword and scabbard -> GLB.
+"""Stage 6: one skinned mesh with three materials, face shapes, skeleton; sword and scabbard on their own -> GLB.
 usage: export.py <out.glb> [texture size]"""
 import json, sys, subprocess
 from common import *
@@ -50,7 +50,7 @@ def mat(name):
 
 M = {n: mat(n) for n in ("Body", "Head", "Hair")}
 parts = [o for o in bpy.data.objects if o.type == "MESH"]
-hilt = bpy.data.objects["P_hilt"]
+hilt, case = bpy.data.objects["P_hilt"], bpy.data.objects["P_scabbard"]
 tri = {}
 shapes = list(look.FACE_SHAPES)
 for o in parts:
@@ -80,7 +80,7 @@ for o in parts:
             me.attributes["k:" + s].data.foreach_set("vector", np.array(r, np.float32).ravel())
 for o in bpy.context.view_layer.objects:
     o.select_set(False)
-order = sorted([o for o in parts if o is not hilt], key=lambda o: ("Body", "Head", "Hair").index(o["mat"]))
+order = sorted([o for o in parts if o not in (hilt, case)], key=lambda o: ("Body", "Head", "Hair").index(o["mat"]))
 for o in order:
     o.select_set(True)
 bpy.context.view_layer.objects.active = order[0]
@@ -96,45 +96,46 @@ for s in shapes:
     print("shape", s, "largest move mm", round(float(np.linalg.norm(a.reshape(-1, 3), axis=1).max() * 1000), 1))
 for a in [x.name for x in me.attributes if x.name.startswith("k:") or x.name in ("arm", "facing")]:
     me.attributes.remove(me.attributes[a])
-# the sword waits in its scabbard; the game takes it out
-mt = np.array(sc["mount"]).reshape(4, 3)
-if os.path.exists(os.path.join(HERE, "sword.glb")):
-    old = set(bpy.data.objects)
-    bpy.ops.import_scene.gltf(filepath=os.path.join(HERE, "sword.glb"))
-    new = [o for o in bpy.data.objects if o not in old]
-    sw = next(o for o in new if o.type == "MESH")
-    sw.parent = None
-    v = coords(sw.data)  # came in Z-up: back to the game's own axes (blade +Z, edge +Y)
-    g = np.stack([v[:, 0], v[:, 2], -v[:, 1]], 1)
-    org, ln, sd, ow = mt
-    # right-handed: X = Y x Z
-    x = np.cross(sd, ln)
-    set_coords(sw.data, org + g[:, 0:1] * x + g[:, 1:2] * sd + g[:, 2:3] * ln)
-    sw.matrix_world = Matrix()
-    sw.name = "Sword"
-    ix = np.empty(len(sw.data.polygons), int); sw.data.polygons.foreach_get("material_index", ix)
-    sw.data.materials.clear(); sw.data.materials.append(material("SwordBlade", (0.60, 0.61, 0.63), 0.28, metal=1.0))
-    import bmesh
-    bm = bmesh.new(); bm.from_mesh(sw.data); bm.faces.ensure_lookup_table()
-    bmesh.ops.delete(bm, geom=[bm.faces[i] for i in np.nonzero(ix != 1)[0]], context="FACES")  # keep the blade, the hilt is new
-    for f in bm.faces:
-        f.material_index = 0
-    bm.to_mesh(sw.data); bm.free()
-    for u in sw.data.uv_layers:
-        u.name = "UVMap"
-    for o in bpy.context.view_layer.objects:
-        o.select_set(o in (sw, hilt))
-    sw.vertex_groups.clear(); sw.modifiers.clear()
-    hilt.vertex_groups.clear(); hilt.modifiers.clear(); hilt.parent = None
-    bpy.context.view_layer.objects.active = sw
-    bpy.ops.object.join()
-    for o in new:
-        if o is not sw and o.name in bpy.data.objects:
-            bpy.data.objects.remove(o)
-    tri["hilt and blade"] = -tri["hilt"] + sum(len(p.vertices) - 2 for p in sw.data.polygons)
-    sw.vertex_groups.clear()
-    g_ = sw.vertex_groups.new(name="Spine01"); g_.add(list(range(len(sw.data.vertices))), 1.0, "REPLACE")
-    md = sw.modifiers.new("Armature", "ARMATURE"); md.object = arm; sw.parent = arm
+# the sword and its scabbard are things of their own, each at its own origin: grip there, blade along the game's
+# +Z, edge along +Y. The game wears and draws them (sheath.gd); where they hang is printed for characters.gd.
+org, ln, sd, ow = np.array(sc["mount"]).reshape(4, 3)
+M3 = np.stack([np.cross(sd, ln), sd, ln], 1)  # its own axes, in Blender's
+turned = np.array([[1, 0, 0], [0, 0, -1], [0, 1, 0]])  # the game's axes in Blender's
+import bmesh
+
+
+def loose(o, name):
+    o.vertex_groups.clear(); o.modifiers.clear(); o.parent = None; o.matrix_world = Matrix()
+    set_coords(o.data, ((coords(o.data) - org) @ M3) @ turned.T)
+    o.name = name; o.data.name = name
+
+
+old = set(bpy.data.objects)
+bpy.ops.import_scene.gltf(filepath=os.path.join(HERE, "sword.glb"))
+new = [o for o in bpy.data.objects if o not in old]
+sw = next(o for o in new if o.type == "MESH")
+sw.parent = None; sw.matrix_world = Matrix(); sw.vertex_groups.clear(); sw.modifiers.clear()
+ix = np.empty(len(sw.data.polygons), int); sw.data.polygons.foreach_get("material_index", ix)
+sw.data.materials.clear(); sw.data.materials.append(material("SwordBlade", (0.60, 0.61, 0.63), 0.28, metal=1.0))
+bm = bmesh.new(); bm.from_mesh(sw.data); bm.faces.ensure_lookup_table()
+bmesh.ops.delete(bm, geom=[bm.faces[i] for i in np.nonzero(ix != 1)[0]], context="FACES")  # keep the blade, the hilt is new
+for f in bm.faces:
+    f.material_index = 0
+bm.to_mesh(sw.data); bm.free()
+for u in sw.data.uv_layers:
+    u.name = "UVMap"
+loose(hilt, "hilt"); loose(case, "Scabbard")
+for o in bpy.context.view_layer.objects:
+    o.select_set(o in (sw, hilt))
+bpy.context.view_layer.objects.active = sw
+bpy.ops.object.join()
+sw.name = "Sword"; sw.data.name = "Sword"
+for o in new:
+    if o is not sw and o.name in bpy.data.objects:
+        bpy.data.objects.remove(o)
+tri["hilt and blade"] = -tri["hilt"] + sum(len(p.vertices) - 2 for p in sw.data.polygons)
+g = lambda a: "(%.5f, %.5f, %.5f)" % (a[0], a[2], -a[1])
+print("mount: Transform3D(Vector3%s, Vector3%s, Vector3%s, Vector3%s)" % (*(g(M3[:, k]) for k in range(3)), g(org)))
 print("triangles", tri, "TOTAL", sum(tri.values()))
 print("height", coords(me)[:, 2].max(), "lowest", coords(me)[:, 2].min(), "bones", len(arm.data.bones))
 save("dominic.blend")

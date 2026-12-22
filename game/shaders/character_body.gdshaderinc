@@ -7,6 +7,7 @@ uniform vec4 tint = vec4(1.0);
 uniform float gloss = 0.35; // rain-damp cloth or leather
 uniform float has_orm = 1.0;
 uniform float rim = 1.0;
+uniform float lift = 0.0; // the hero is easier to see than the street would have him: more light from all round, and an edge
 uniform float metal = 0.0; // a blade: its light is what it mirrors (below 0: the orm map says where)
 #ifdef WOUNDS
 uniform vec4 wound0 = vec4(0.0); // place in the world, w = how hot
@@ -67,7 +68,11 @@ void fragment() {
 	}
 #endif
 #ifdef HAIR
-	if (texture(albedo_tex, UV).a < 0.42) {
+	// thinner where the skin turns away, and never a clean cut: the edge of the hair stays soft
+	float turned = 1.0 - abs(dot(normalize(NORMAL), normalize(VIEW)));
+	ivec2 hc = ivec2(FRAGCOORD.xy) & ivec2(1);
+	float speck = (float((hc.x ^ hc.y) * 2 + hc.y) - 1.5) * 0.11;
+	if (texture(albedo_tex, UV).a < 0.40 + 0.34 * turned * turned + speck) {
 		discard;
 	}
 #endif
@@ -88,12 +93,16 @@ void fragment() {
 	lamp_light(wp, n, v, g, vec4(0.0), diff, spec);
 	vec4 sp = spill_at(wp);
 	float low = smoothstep(-0.1, 0.9, wp.y);
-	vec3 light = diff + ambient(n) * 1.25 + spill_light(wp, n, sp);
+	vec3 light = diff + ambient(n) * (1.25 + 1.3 * lift) + spill_light(wp, n, sp);
 	vec3 col = alb * light * ao * mix(0.55, 1.0, low);
 	float nv = dot(n, v);
 	float f = nv > 0.0 ? pow(1.0 - min(nv, 1.0), 4.0) : 0.0; // folds that face away get no rim
 	col += spec * (0.035 + 0.05 * g) * ao;
 	col += (haze_color(reflect(-v, n)) * 1.5 + sp.rgb * 0.10) * (0.05 + f * 0.7) * (0.35 + g) * ao * rim;
+	if (lift > 0.0) { // the lit haze behind and above him catches his outline, strongest from above
+		float e = 1.0 - clamp(nv, 0.0, 1.0);
+		col += (haze_color(vec3(0.0, 0.10, 1.0)) * 0.5 + LAMP_COL * 0.035) * lift * (e * e * (0.45 + 0.55 * n.y) * 1.0 + 0.010) * mix(0.4, 1.0, ao) * step(0.0, nv);
+	}
 	float mt = metal < 0.0 ? orm.b : metal;
 	if (mt > 0.0) {
 		vec3 r = reflect(-v, n);

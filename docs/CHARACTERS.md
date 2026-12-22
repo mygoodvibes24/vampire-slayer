@@ -30,15 +30,15 @@ Vampires: grey skin, dark round the eyes, eyes that catch light, longer canines.
 Everything that belongs to one body is its entry in `game/scripts/characters.gd`; the comments there explain each field.
 
 1. **Scene:** a `Skeleton3D` with a skinned `Mesh`, an `AnimationPlayer` beside it. Metres, facing +Z, feet on the ground.
-2. **Joints needed:** the 22 names in `JOINTS` in `game/scripts/body_anim.gd` (hips, three spine, neck, head; each side shoulder, upper arm, forearm, hand, thigh, shin, foot, ball of the foot). Bones named otherwise go in `bones`. Extra bones (fingers, face, more spine) are fine, but not between upper arm, forearm and hand, or between thigh, shin and foot: use a rig without twist bones there.
+2. **Joints needed:** the 22 names in `JOINTS` in `game/scripts/body_anim.gd` (hips, three spine, neck, head; each side shoulder, upper arm, forearm, hand, thigh, shin, foot, ball of the foot). Bones named otherwise go in `bones`. Extra bones (fingers, face, more spine) are fine, but not between upper arm, forearm and hand, or between thigh, shin and foot. Twist bones as side branches (`LeftForeArmTwist`, `LeftArmTwist`) are driven by `body_anim.gd` on any body that has them.
 3. **Rest pose:** any. `rest_fix` turns bones that do not lie in the neutral way at rest (upright, facing +Z, soles flat, palms to the thighs).
 4. **Hero only:** `grip` (sword in the right hand) and `mount` (sword on the back).
 5. Run `godot --headless --path game -s "$PWD/tools/bake_moves.gd"`. This writes every `ref_*` move for every body, fitted to its own arms and legs. Hero moves can go on any body with `"rig": "hero"`.
-6. **Not covered:** the older clips (idle, walk, run, sprint, their sword versions and the heavy cut; for vampires idle, stagger and death) are tied to the old skeletons and must be retargeted into the new scene separately.
-7. Run both checks, then look at `tests/film.gd` strips. `bones` and `rest_fix` are written but only tested with the two old skeletons.
+6. **Older clips** (walk, run, sprint, sword versions, heavy cut; vampires' stagger and death) go over with `tools/retarget.gd`; its first lines explain it.
+7. Run `scale_checks`, `combat_checks` and `body_checks`, then look at `tests/film.gd` strips from the side and from the game camera.
 
-## Dominic, as built (task 5A)
-In `game/assets/characters/dominic/`. He is **not in the live game yet** and is left out of the web export (`exclude_filter` in `export_presets.cfg`; part B must take that out).
+## Dominic, as built (task 5)
+In `game/assets/characters/dominic/`, in the live game since Dec 22.
 
 | | |
 |---|---|
@@ -51,9 +51,12 @@ In `game/assets/characters/dominic/`. He is **not in the live game yet** and is 
 | Size | model 1.2 MB; about 4 MB in all once imported |
 | Share of the picture's width | 18.4% at the Normal camera |
 
-- **See him:** `xvfb-run -a -s "-screen 0 1700x1000x24" godot --path game --rendering-driver opengl3 -s res://tests/dominic.gd -- --out=DIR` puts him in the real street. `tools/characters/pose.py` renders the test poses in Blender.
-- **Materials:** `dress()` in `tests/dominic.gd` has the settings. Hair, beard and lashes need `dominic/hair.gdshader`, which cuts holes where the picture is empty.
-- **Fist:** `curl()` in `pose.py` closes the hand round a 3 cm grip, thumb included. Copy its axes and shares.
+- **See him:** `xvfb-run -a -s "-screen 0 1700x1000x24" godot --path game --rendering-driver opengl3 -s res://tests/portrait.gd -- --out=DIR` puts him in the real street. `tools/characters/pose.py` renders the test poses in Blender.
+- **Materials:** `looks` in his `characters.gd` entry. `lift` is extra light from all round and along his outline so that he reads against the dark street; vampires have none. Hair, beard and lashes use `shaders/hair.gdshader`, which cuts holes where the picture is empty.
+- **Fingers:** `scripts/hands.gd`, from open and easy (0) to a closed fist (1). `sheath.gd` says when.
+- **Sword and scabbard** are meshes of their own in the glb. `export.py` prints the `mount` to copy into his entry. A raised thigh pushes the scabbard aside (`_clear()` in `sheath.gd`).
+- **Idle** is hand-posed (`ref_idle`), with breathing and blinking added in `hero_anim.gd`.
+- **Weak spots:** the wind-up of the single heavy cut still squats wide (old clip); the sword wrist bends up to about 80 degrees at the ends of some cuts and kicks; in the flying kick the scabbard's end brushes a thigh for a moment; the hero has no wound or burn effect, that comes with his health (task 9).
 
 ### How to change his looks
 Everything is in `tools/characters/look.py`. Then run `tools/characters/build.sh` (needs `CHAR_WORK` and `PY`, see its first lines).
@@ -70,9 +73,10 @@ Everything is in `tools/characters/look.py`. Then run `tools/characters/build.sh
 
 Colours are linear light, not the numbers a colour picker shows. The bite scar is `BITE` and the lines after it in `paint.py`.
 
-### Part B, putting him in
-1. His entry in `characters.gd`: `mount` and `grip` for the sword, and a separate `Sword`, `Scabbard`, `Fist` and `OpenHand` as `sheath.gd` expects. The scabbard is part of his body mesh now. With real fingers, `Fist` and `OpenHand` become finger poses.
-2. Retarget the old clips (idle, walk, run, sprint, sword versions, heavy cut), then run `bake_moves.gd` for the rest.
-3. Drive the twist bones in code: the forearm one takes about half the hand's roll, the upper-arm one gives back about two thirds of the arm's. `twist()` in `pose.py` shows it. Undriven, they simply follow.
-4. Wounds and burning use the same shader file; check them on him.
-5. Check on a phone. If memory is tight, set `process/size_limit=512` on his six large textures.
+### Lessons for task 6
+- Same skeleton (`export.py`) means fingers, twist bones and moves work at once: an entry in `characters.gd`, `retarget.gd` for the old clips, `bake_moves.gd`, done. The old vampire's clips are in `vampire.scn`: keep it until they are carried over.
+- **Longer legs:** knees bent as much as on the short body make a crouch. `LIFT` and `UPRIGHT` in `retarget.gd` raise him and straighten his back. The Doorman's short legs will need the opposite.
+- **Feet:** measure the new gait with `tests/gait_probe.gd` and copy its numbers into `CLIPS` in `hero_anim.gd`, or the feet slide.
+- **Sword arm:** the way the old bones roll is not carried over. `tools/wrist.gd` picks elbow and grip so that forearm and wrist stay human.
+- The jacket and hair must be judged in the street, not in Blender: painted pale wear on edges showed as a ragged fringe there.
+- **Memory:** if phones struggle, set `process/size_limit=512` on the six large textures. Not done for Dominic.

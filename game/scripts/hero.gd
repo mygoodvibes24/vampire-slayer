@@ -1,5 +1,5 @@
 extends CharacterBody3D
-## The hero (stand-in body): turns toward where he is told to go and walks, runs or sprints there, and
+## The hero, Dominic: turns toward where he is told to go and walks, runs or sprints there, and
 ## fights with the silver sword and his boots. Input comes from main.gd: a stick in camera space, the
 ## attack button going down and up (a tap swings quick, up to three in a row; held, a heavy swing) and the
 ## kick button going down. What comes of a button is up to `_choose()`: who is near, where, and how fast
@@ -86,63 +86,12 @@ func setup(spill: Texture2D) -> void:
 	model = Characters.make("hero")
 	add_child(model)
 	anim.setup(model)
-	var mi: MeshInstance3D = model.get_node("Skeleton3D/Mesh")
-	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	mi.extra_cull_margin = 1.0
-	for i in mi.mesh.get_surface_count():
-		var part := (mi.mesh as ArrayMesh).surface_get_name(i)
-		var m := ShaderMaterial.new()
-		m.shader = load("res://shaders/character.gdshader")
-		for t in ["albedo", "normal", "orm"]:
-			var p := Characters.ALL.hero.textures % [part, t]
-			if ResourceLoader.exists(p):
-				m.set_shader_parameter(t + "_tex", load(p))
-		m.set_shader_parameter("spill_map", spill)
-		m.set_shader_parameter("has_orm", 0.0 if part == "jacket" else 1.0)
-		m.set_shader_parameter("gloss", {"jacket": 0.62, "body": 0.4, "head": 0.35, "hand": 0.3}[part])
-		if part == "jacket":
-			m.set_shader_parameter("tint", Color(0.62, 0.60, 0.58))
-		mi.set_surface_override_material(i, m)
-		mats.append(m)
-	var gear := model.get_node("Skeleton3D/Gear")
-	var sm := ShaderMaterial.new()
-	sm.shader = load("res://shaders/character.gdshader")
-	for t in ["albedo", "normal", "orm"]:
-		sm.set_shader_parameter(t + "_tex", load("res://assets/characters/sword_%s.jpg" % t))
-	sm.set_shader_parameter("spill_map", spill)
-	sm.set_shader_parameter("tint", Color(1.25, 1.28, 1.35))
-	sm.set_shader_parameter("gloss", 0.75)
-	sm.set_shader_parameter("metal", 1.0)
-	var steel := sm.duplicate() as ShaderMaterial
-	steel.set_shader_parameter("albedo_tex", _spots(Color(0.80, 0.82, 0.86), Color(0.97, 0.98, 1.0)))
-	steel.set_shader_parameter("orm_tex", _spots(Color(1, 0.2, 1), Color(1, 0.1, 1)))
-	steel.set_shader_parameter("normal_tex", _spots(Color(0.5, 0.5, 1), Color(0.5, 0.5, 1)))
-	steel.set_shader_parameter("tint", Color.WHITE)
-	# the scabbard: dark leather on the left half of a two-spot picture, steel fittings on the right
-	var case := sm.duplicate() as ShaderMaterial
-	case.set_shader_parameter("albedo_tex", _spots(Color(0.17, 0.13, 0.11), Color(0.55, 0.54, 0.52)))
-	case.set_shader_parameter("orm_tex", _spots(Color(1, 0.45, 0), Color(1, 0.35, 1)))
-	case.set_shader_parameter("normal_tex", _spots(Color(0.5, 0.5, 1), Color(0.5, 0.5, 1)))
-	case.set_shader_parameter("tint", Color.WHITE)
-	case.set_shader_parameter("metal", -1.0)
-	for g in [["Sword", sm], ["Scabbard", case], ["Fist", mats[3]], ["OpenHand", mats[3]]]:
-		var part: MeshInstance3D = gear.get_node(g[0])
-		part.set_surface_override_material(0, g[1])
-		part.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	(gear.get_node("Sword") as MeshInstance3D).set_surface_override_material(1, steel)
-	mats.append_array([sm, steel, case])
+	mats = Characters.dress(model, "hero", spill)
 	anim.sheath.drew.connect(func(): drew.emit())
 	anim.sheath.sheathed.connect(func(): sheathed.emit())
 	anim.update(0.0, 0.0)
 	model.scale = Vector3.ONE * (WS.HERO_H / posed_height())
 	anim.measure_gaits()
-
-
-func _spots(a: Color, b: Color) -> ImageTexture:
-	var im := Image.create(2, 1, false, Image.FORMAT_RGB8)
-	im.set_pixel(0, 0, a)
-	im.set_pixel(1, 0, b)
-	return ImageTexture.create_from_image(im)
 
 
 ## Feet to hair top in the current pose at model scale 1 (hair top from the rest mesh over the head bone).

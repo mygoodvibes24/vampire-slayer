@@ -5,7 +5,7 @@ extends SceneTree
 
 
 func _initialize() -> void:
-	var m: Node3D = load("res://assets/characters/hero.scn").instantiate()
+	var m: Node3D = preload("res://scripts/characters.gd").make("hero")
 	root.add_child(m)
 	await process_frame
 	var sk: Skeleton3D = m.get_node("Skeleton3D")
@@ -13,7 +13,6 @@ func _initialize() -> void:
 	var lf := sk.find_bone("LeftFoot")
 	var rf := sk.find_bone("RightFoot")
 	var hp := sk.find_bone("Hips")
-	preload("res://scripts/hero_anim.gd").stretch(ap.get_animation("walk"), preload("res://scripts/hero_anim.gd").LONGER_WALK)
 	for c in ["walk", "run", "sprint"]:
 		var a := ap.get_animation(c)
 		var n := 240

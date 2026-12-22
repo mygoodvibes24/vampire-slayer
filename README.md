@@ -16,4 +16,5 @@ Third-person action-horror, in the vein of Resident Evil Requiem's Leon sections
 - Sword: `godot --headless --fixed-fps 2000 --path game -s res://tests/combat_checks.gd` plays the swings, hits, kicks, falls, drawing and putting away at 60 and 30 frames a second, and must say ALL GOOD. `tests/film.gd` makes a strip of frames of any move.
 - Pictures: `xvfb-run godot --path game --rendering-driver opengl3 -s res://tests/shots.gd -- --out=/some/folder [--phone] [--only=street,door]`.
 - Hand-posed moves: edit `tools/ref_moves.gd`, then `godot --headless --path game -s "$PWD/tools/bake_moves.gd"`.
-- `tools/bake_characters.gd` and `tools/make_textures.py` made the stand-in characters and the textures from the earlier game; they only need running again if those change.
+- After a change to a body or a move: `godot --headless --fixed-fps 2000 --path game -s res://tests/body_checks.gd` lists where blade, scabbard or arms run into him. `tests/portrait.gd` takes pictures of the hero.
+- `tools/bake_characters.gd` (now only for the vampires, until they are replaced) and `tools/make_textures.py` made the stand-in characters and the textures from the earlier game; they only need running again if those change.

@@ -25,6 +25,9 @@ var q: Array[Quaternion] = [] # the pose being built: every bone's local turn
 var hips := Vector3.ZERO
 var centre := Vector2.ZERO # where a step clip's hips are held (x, z)
 var rest: Array[Vector3] = [] # each bone's place in its parent
+var rest_q: Array[Quaternion] = []
+var own := PackedByteArray() # bones someone else turns (fingers, helpers)
+var twists: Array[Dictionary] = []
 var up_chain := {} # bone -> the bones from the hips to it
 var _from_q: Array[Quaternion] = []
 var _from_hips := Vector3.ZERO
@@ -40,6 +43,14 @@ func setup_clips(model: Node3D, list: Array) -> void:
 	for i in skel.get_bone_count():
 		q.append(skel.get_bone_rest(i).basis.get_rotation_quaternion())
 		rest.append(skel.get_bone_rest(i).origin)
+		rest_q.append(q[i])
+		var bone := skel.get_bone_name(i)
+		own.append(1 if bone.ends_with("Twist") or (bone.contains("Hand") and not bone.ends_with("Hand")) else 0)
+	for s in ["Left", "Right"]:
+		var at := skel.find_bone(s + "ForeArmTwist")
+		if at >= 0:
+			twists.append({"fore_twist": at, "arm_twist": skel.find_bone(s + "ArmTwist"), "arm": joint(s + "Arm"), "fore": joint(s + "ForeArm"), "hand": joint(s + "Hand"),
+				"axis_arm": rest[joint(s + "ForeArm")].normalized(), "axis_fore": rest[joint(s + "Hand")].normalized(), "mid": 0.0})
 	hips = rest[0]
 	centre = Vector2(rest[0].x, rest[0].z)
 	for n in list:
@@ -116,8 +127,42 @@ func fade_in(delta: float) -> void:
 
 func show_pose() -> void:
 	for i in q.size():
-		skel.set_bone_pose_rotation(i, q[i])
+		if not own[i]:
+			skel.set_bone_pose_rotation(i, q[i])
 	skel.set_bone_pose_position(0, hips)
+	for t in twists:
+		_untwist(t)
+
+
+## Bodies made here have two helper bones in each arm. A forearm cannot turn at the elbow: all of its roll,
+## with the hand's, goes to the wrist, half of it by the middle of the forearm. The shoulder end of the upper
+## arm likewise keeps back most of the arm's own roll.
+func _untwist(t: Dictionary) -> void:
+	var f: Vector3 = t.axis_fore
+	var fore := roll_about(rest_q[t.fore].inverse() * q[t.fore], f)
+	skel.set_bone_pose_rotation(t.fore, q[t.fore] * Quaternion(f, -fore))
+	var hand: Quaternion = Quaternion(f, fore) * q[t.hand]
+	skel.set_bone_pose_rotation(t.hand, hand)
+	var all: float = wrapf(roll_about(hand * rest_q[t.hand].inverse(), f) - t.mid, -PI, PI) + t.mid
+	skel.set_bone_pose_rotation(t.fore_twist, rest_q[t.fore_twist] * Quaternion(f, all * 0.52))
+	var u: Vector3 = t.axis_arm
+	skel.set_bone_pose_rotation(t.arm_twist, rest_q[t.arm_twist] * Quaternion(u, -0.65 * roll_about(rest_q[t.arm].inverse() * q[t.arm], u)))
+
+
+## How far the right forearm and hand are rolled, and the wrist bent, degrees (tests/body_checks.gd).
+func strain() -> Vector2:
+	for t in twists:
+		if t.hand == joint("RightHand"):
+			var f: Vector3 = t.axis_fore
+			var hand: Quaternion = Quaternion(f, roll_about(rest_q[t.fore].inverse() * q[t.fore], f)) * q[t.hand] * rest_q[t.hand].inverse()
+			var roll := roll_about(hand, f)
+			return Vector2(rad_to_deg(roll), rad_to_deg(absf(wrapf((Quaternion(f, -roll) * hand).normalized().get_angle(), -PI, PI))))
+	return Vector2.ZERO
+
+
+## How far a turn goes round an axis, radians.
+static func roll_about(r: Quaternion, axis: Vector3) -> float:
+	return wrapf(2.0 * atan2(Vector3(r.x, r.y, r.z).dot(axis), r.w), -PI, PI)
 
 
 # ---------------------------------------------------------------- working out where things are

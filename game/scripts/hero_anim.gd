@@ -15,17 +15,17 @@ const Sheath = preload("res://scripts/sheath.gd")
 const WALK := 1.3
 const RUN := 3.4
 const SPRINT := 5.0
-const LONGER_WALK := 1.38 # the clip is a slow stroll with short steps: its thighs swing this much wider
 
 const CLIPS := [
-	["walk", WALK, 1.46, 3.0, 0.108],
-	["run", RUN, 2.78, 1.0, 0.084],
-	["sprint", SPRINT, 2.16, 1.0, 0.48],
+	["walk", WALK, 1.70, 3.0, 0.100],
+	["run", RUN, 2.95, 1.0, 0.088],
+	["sprint", SPRINT, 2.50, 1.0, 0.488],
 ]
 const BACK := 96 # samples of the planted boot's speed per clip
 const BLADE := [0.07, 0.875] # guard to tip along the grip, metres
 ## how much of the raised sword each bone takes while he still walks: trunk, arms and head, no legs
-const UPPER := [0.0, 0.45, 0.7, 0.9, 0.8, 0.8, 0.8, 0.8, 1, 1, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0]
+const UPPER := {"Spine02": 0.45, "Spine01": 0.7, "Spine": 0.9, "neck": 0.8, "Head": 0.8, "LeftShoulder": 1.0, "LeftArm": 1.0, "LeftForeArm": 1.0, "LeftHand": 1.0,
+	"RightShoulder": 1.0, "RightArm": 1.0, "RightForeArm": 1.0, "RightHand": 1.0}
 
 var model: Node3D
 var idle: Dictionary
@@ -37,22 +37,30 @@ var t := 0.0
 var speed := 0.0
 var raise := 0.0 # 0..1 the sword goes up while the button is held
 var moves := {} # swing -> {st, path}
-var upper := PackedFloat32Array(UPPER)
+var upper := PackedFloat32Array()
 var ready := 0.0 # 0..1: standing sword in hand, he stands his own way
 var watch = null # where he looks (a place in the world), or null
 var stray := Vector3.ZERO # how far his body is off the foot it stands on (Swings "over"), in the world
 var _look := Vector2.ZERO # turn and tilt of the head toward it now
 var _boots := {} # foot -> {lock: the spot it stands on or left, down, off, t} through a move
 var _swing_t := 0.0
+var face: MeshInstance3D
+var _lids := -1 # its blink shape
+var _blink := 2.0 # seconds to the next one
+var _breath := 0.0
 var _pins := {} # foot -> its spot on the street, or none while he walks
 var _step := {} # foot -> [from, seconds into the step]
 
 
 func setup(m: Node3D) -> void:
 	model = m
-	stretch(m.get_node("AnimationPlayer").get_animation("walk"), LONGER_WALK)
-	setup_clips(m, ["idle", "walk", "run", "sprint", "idle_sword", "walk_sword", "run_sword", "sprint_sword", "heavy", "ref_stance"] + Swings.ALL.keys().filter(func(n): return n != "heavy"))
-	idle = clips.idle
+	setup_clips(m, ["ref_idle", "walk", "run", "sprint", "walk_sword", "run_sword", "sprint_sword", "heavy", "ref_stance"] + Swings.ALL.keys().filter(func(n): return n != "heavy"))
+	upper.resize(skel.get_bone_count())
+	for j in UPPER:
+		upper[joint(j)] = UPPER[j]
+	face = m.get_node("Skeleton3D/Mesh")
+	_lids = face.find_blend_shape_by_name("blink")
+	idle = clips.ref_idle
 	var h: Vector3 = (idle.a as Animation).position_track_interpolate(idle.pos, 0.0)
 	centre = Vector2(h.x, h.z)
 	for c in CLIPS:
@@ -170,9 +178,29 @@ func _name(c: Dictionary) -> String:
 
 func _finish(delta: float) -> void:
 	_eyes(delta)
+	_live(delta)
 	sheath.update(delta)
 	show_pose()
-	sheath.place()
+	sheath.place(delta)
+
+
+## He breathes, faster after a run or a fight, and blinks.
+func _live(delta: float) -> void:
+	_breath += delta * TAU / (3.8 if sheath.on_back() and speed < 2.0 else 2.6)
+	var s := sin(_breath)
+	for j in [["Spine01", -0.011], ["Spine", -0.007], ["neck", 0.014]]:
+		var i := joint(j[0])
+		var g := bone_at(j[0]).basis.get_rotation_quaternion()
+		q[i] = (q[i] * g.inverse() * Quaternion(model_side(), j[1] * s) * g).normalized()
+	if _lids >= 0:
+		_blink -= delta
+		if _blink < -0.16:
+			_blink = randf_range(1.6, 5.5)
+		face.set_blend_shape_value(_lids, clampf(1.0 - absf(_blink + 0.07) / 0.08, 0.0, 1.0))
+
+
+func model_side() -> Vector3:
+	return (bone_at("Spine").basis * skel.get_bone_global_rest(joint("Spine")).basis.inverse() * Vector3.RIGHT).normalized()
 
 
 ## Radians to the side he must stand turned for a move's blade to come through the middle of someone at
@@ -263,7 +291,7 @@ func swing(n: String, time: float, k: float, extra: float, gone: float, way: flo
 			u = smoothstep(0.0, 1.0, u)
 			places[s] = here + (to_come * u if land > 0.0 or hop else Vector3.ZERO) + (b.off as Vector3) * (1.0 - u)
 			if hop:
-				y = floor_y + sin(PI * _swing_t / hop_time(extra)) * (0.03 + 0.06 * absf(extra))
+				y = floor_y + sin(PI * _swing_t / hop_time(extra)) * (0.05 + 0.07 * absf(extra))
 			b.high = y - floor_y
 		places[s].y = y
 	balls_to(places)
@@ -320,9 +348,10 @@ func _stand(delta: float) -> void:
 	var x := model.global_transform
 	var inv := x.affine_inverse()
 	for s in ["Left", "Right"]:
-		var want := x * bone_at(s + "Foot").origin
+		var ball := bone_at(s + "ToeBase").origin # (he turns on the ball of the foot)
+		var want := x * ball
 		if not _pins.has(s):
-			_pins[s] = x * _shown(s)
+			_pins[s] = x * _ball_shown(s)
 			_step[s] = [_pins[s], -1.0]
 		var other := "Right" if s == "Left" else "Left"
 		var st: Array = _step[s]
@@ -342,44 +371,5 @@ func _stand(delta: float) -> void:
 			if f >= 1.0:
 				st[1] = -1.0
 		var p := inv * Vector3(spot.x, want.y, spot.z)
-		leg_to(s, Vector2(p.x, p.z), 1.0, lift)
-
-
-## Where the ankle is in the pose now on screen.
-func _shown(side: String) -> Vector3:
-	var p := skel.get_bone_pose_position(0)
-	var r := skel.get_bone_pose_rotation(0)
-	var l := chain(side + "Foot")
-	for i in range(1, l.size()):
-		p += r * rest[l[i]]
-		r = r * skel.get_bone_pose_rotation(l[i])
-	return p
-
-
-## Widens the thighs' swing about its middle by `k` (once per shared clip).
-static func stretch(a: Animation, k: float) -> void:
-	if a.has_meta("stretched"):
-		return
-	a.set_meta("stretched", true)
-	for bone in ["LeftUpLeg", "RightUpLeg"]:
-		var i := a.find_track(NodePath("Skeleton3D:" + bone), Animation.TYPE_ROTATION_3D)
-		if i < 0:
-			continue
-		var n := a.track_get_key_count(i)
-		var mid: Quaternion = a.track_get_key_value(i, 0)
-		var sum := Vector4.ZERO
-		for j in n:
-			var q0: Quaternion = a.track_get_key_value(i, j)
-			if q0.dot(mid) < 0.0:
-				q0 = -q0
-			sum += Vector4(q0.x, q0.y, q0.z, q0.w)
-		sum = sum.normalized()
-		mid = Quaternion(sum.x, sum.y, sum.z, sum.w)
-		for j in n:
-			var d: Quaternion = mid.inverse() * (a.track_get_key_value(i, j) as Quaternion)
-			if d.w < 0.0:
-				d = -d
-			var ang := d.get_angle()
-			if ang > 0.0001:
-				d = Quaternion(d.get_axis(), ang * k)
-			a.track_set_key_value(i, j, (mid * d).normalized())
+		var ankle := bone_at(s + "Foot").origin + p - ball
+		leg_to(s, Vector2(ankle.x, ankle.z), 1.0, lift)

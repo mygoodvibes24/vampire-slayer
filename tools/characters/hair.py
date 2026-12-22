@@ -1,8 +1,9 @@
 """Where hair grows: used for the shells (parts.py) and for the picture under them (texture.py)."""
 from common import *
+from cut import noise3
 import look
 
-LINE = ([0, 14, 25, 40, 52, 62, 70, 76, 82, 98, 108, 120, 135, 155, 180], [1.7765, 1.7775, 1.7760, 1.7715, 1.767, 1.756, 1.738, 1.712, 1.688, 1.682, 1.662, 1.645, 1.630, 1.616, 1.610])
+LINE = ([0, 11, 24, 37, 50, 62, 70, 76, 82, 98, 108, 120, 135, 155, 180], [1.7735, 1.7760, 1.7800, 1.7765, 1.7665, 1.756, 1.738, 1.712, 1.688, 1.682, 1.662, 1.645, 1.630, 1.616, 1.610])
 
 
 def angle(p):
@@ -12,12 +13,13 @@ def angle(p):
 
 def hairline(p):
     """Height above the hairline, m."""
-    return p[:, 2] - np.interp(angle(p), *LINE)
+    wild = 0.0045 * noise3(p, 0.017, 71) + 0.0035 * noise3(p, 0.006, 72)  # nobody's hairline is ruled
+    return p[:, 2] - np.interp(angle(p), *LINE) + wild * sstep(95, 50, angle(p))
 
 
 def full(p):
     """0 at the hairline .. 1 where the hair has its whole length: sudden in front, a slow fade at the sides."""
-    f = np.interp(angle(p), [0, 45, 68, 180], [0.012, 0.016, look.HAIR["fade"], look.HAIR["fade"] + 0.012])
+    f = np.interp(angle(p), [0, 45, 68, 180], [0.020, 0.024, look.HAIR["fade"], look.HAIR["fade"] + 0.012])
     return sstep(0.0, 1.0, hairline(p) / f)
 
 
@@ -30,7 +32,7 @@ def fade(p):
     """How dark the scalp is with stubble: 0 bare skin .. 1 full. A clean edge in front, a long fade at the sides."""
     h = hairline(p)
     s = side(p)
-    return (1 - s) * sstep(-0.003, 0.007, h) + s * sstep(-0.004, look.HAIR["fade"] * 0.52, h) ** 0.8
+    return (1 - s) * sstep(-0.006, 0.015, h) + s * sstep(-0.004, look.HAIR["fade"] * 0.52, h) ** 0.8
 
 
 def roots(p):
