@@ -18,6 +18,7 @@ var margins := Vector4.ZERO
 var _title_font: Font
 var _pad: MarginContainer
 var _ink: TextureRect
+var _first = null # the button to begin with
 var _waiting: Array = [] # the buttons of the page of his death, for its first half second
 
 
@@ -137,6 +138,7 @@ func show_page(p: String) -> void:
 				b.disabled = true
 			_waiting = [first, other]
 			get_tree().create_timer(0.5).timeout.connect(_may_choose)
+			_first = first
 			return
 		"options":
 			_heading(col, "Options", 58)
@@ -200,6 +202,7 @@ func show_page(p: String) -> void:
 					g.add_child(l)
 			_gap(col, 8)
 			first = _button(col, "Back", func(): show_page.call_deferred("main"))
+	_first = first
 	if first != null and not Settings.phone_mode:
 		_focus.call_deferred(first)
 
@@ -212,7 +215,7 @@ func _may_choose() -> void:
 	_focus(_waiting[0])
 
 
-func _focus(c: Control) -> void:
+func _focus(c) -> void:
 	if is_instance_valid(c) and c.is_visible_in_tree():
 		c.grab_focus()
 
@@ -366,6 +369,14 @@ func _flag(to: Node, s: String, key: String, turned := false, w := 450) -> void:
 
 
 func _input(e: InputEvent) -> void:
+	# a phone shows no chosen button until somebody uses a pad or keys on it
+	if visible and (e is InputEventKey or e is InputEventJoypadButton or e is InputEventJoypadMotion) and get_viewport().gui_get_focus_owner() == null:
+		if e.is_action_pressed("ui_accept"):
+			_focus(_first)
+		elif ["ui_up", "ui_down", "ui_left", "ui_right"].any(func(a): return e.is_action_pressed(a)):
+			_focus(_first)
+			get_viewport().set_input_as_handled()
+			return
 	if visible and e.is_action_pressed("ui_cancel"):
 		if page == "dead":
 			pass

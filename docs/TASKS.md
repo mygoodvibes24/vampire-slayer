@@ -24,7 +24,7 @@ One at a time, in order. **Play link:** https://mygoodvibes24.github.io/vampire-
 The order follows "Building order" in [`CAMPAIGN.md`](CAMPAIGN.md). Searching, the three powers and day and night come in with the missions that need them.
 
 ## Task 10 as built
-- **Menu:** Story first; once there is a checkpoint it is "Continue story" and "New". Then Practice, as it was.
+- **Menu:** Story first; once there is a checkpoint it is "Continue story" and "New". Then Practice, as it was. A pad could not press anything in the menus, and in Phone Mode neither could keys; now A or Enter presses, B or Esc goes back.
 - **The mission** (`long_night.gd`, on `mission.gd`): the opening (skippable); the walk down from z -92 with the lamps going out behind him, a suitcase, somebody under the lamp he has passed, a payphone that rings (answer it or not), an empty car, a woman running across Canal, small shoes; the dead driver of the 14; The Lantern's door, which is shut; the three at Dove Laundry; the door opening a crack; "To be continued". June is a voice behind the door.
 - **Checkpoints:** past Canal, the driver dead, the three dead. Kept with the options in the browser (`Settings.saves`); if the browser refuses to store, they last for the visit. What was said is not said again on a retry.
 - **For the next mission:** a script on `mission.gd`, added to `modes` in `main.gd`. `aim()` is the goal and its mark (with what Tess says after 24 s without getting on, or 15 m the wrong way), `lines.say/cut/murmur` the talk, `teach()` a prompt in the words of the device in use, shown until he has done it, `reach()` a checkpoint, `shoot()` the camera of a scene. A vampire with `told` set does as the mission says.

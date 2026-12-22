@@ -59,7 +59,7 @@ func _run() -> void:
 	for rate in rates:
 		dt = 1.0 / rate
 		print("\n-- at %d frames a second" % rate)
-		for t in ["_whole", "_dies", "_saved", "_words", "_past", "_early", "_wrong", "_roof", "_hiding", "_pauses", "_leaves", "_practice"]:
+		for t in ["_whole", "_dies", "_saved", "_words", "_past", "_early", "_wrong", "_roof", "_hiding", "_pauses", "_leaves", "_keys", "_practice"]:
 			if only.is_empty() or t.trim_prefix("_") in only:
 				print(" ", t.trim_prefix("_"))
 				await call(t)
@@ -441,6 +441,39 @@ func _leaves() -> void:
 			b.pressed.emit()
 	await process_frame
 	yes("dead, then Main menu", m.state == m.TITLE and not h.dead() and m.menu.page == "main")
+
+
+## The menu with keys and with a pad, Phone Mode on: no button is chosen until one of them is used.
+func _keys() -> void:
+	for pad in [false, true]:
+		s.saves = {"long_night": {"at": 1}}
+		m._title()
+		root.gui_release_focus()
+		await process_frame
+		await _press(KEY_DOWN, JOY_BUTTON_DPAD_DOWN, pad)
+		var f = root.gui_get_focus_owner()
+		yes("%s: down chooses the first" % ("pad" if pad else "keys"), f != null and f.text == "Continue story")
+		root.gui_release_focus()
+		await _press(KEY_ENTER, JOY_BUTTON_A, pad)
+		yes("  Enter or A goes on with the story", m.state == m.PLAY and m.mode == n and n.at == 1)
+	m._title()
+
+
+func _press(key: Key, button: JoyButton, pad: bool) -> void:
+	for down in [true, false]:
+		var e: InputEvent
+		if pad:
+			e = InputEventJoypadButton.new()
+			e.button_index = button
+		else:
+			e = InputEventKey.new()
+			e.keycode = key
+			e.physical_keycode = key
+		e.pressed = down
+		Input.parse_input_event(e)
+		Input.flush_buffered_events()
+		for i in 3:
+			await process_frame
 
 
 func _practice() -> void:

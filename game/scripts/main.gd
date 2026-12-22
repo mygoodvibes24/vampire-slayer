@@ -163,6 +163,13 @@ func _actions() -> void:
 			e.axis = axes[n][0]
 			e.axis_value = axes[n][1]
 			InputMap.action_add_event(n, e)
+	# the engine's own menu actions know no pad button to press with, or to go back
+	for q in [["ui_accept", JOY_BUTTON_A], ["ui_cancel", JOY_BUTTON_B]]:
+		var e := InputEventJoypadButton.new()
+		e.button_index = q[1]
+		e.device = -1
+		if not InputMap.action_has_event(q[0], e):
+			InputMap.action_add_event(q[0], e)
 
 
 func _environment() -> void:
