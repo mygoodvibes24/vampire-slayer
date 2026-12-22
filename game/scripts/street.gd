@@ -30,6 +30,8 @@ var cars: Array = [] # [model, pos, yaw, paint, lights]
 var footprints: Array = [] # [pos, dir, length, width] darkened on the ground
 var measured := {"vehicles": {}, "lamps": [], "storeys": [], "towers": [], "trees": [], "signals": [], "props": {}, "walls": []}
 var club_door := {}
+var things := Kit.new() # curbs, vehicles, trees, all that stands about: one mesh for each material
+var laundry := {} # its door: pos, normal, right, and `leaf`, the node that swings
 var tops: Array = [] # what he can stand on: {at, x, z (its own axes, flat), hw, hl, kind, base, under}
 var spill_tex: Texture2D
 
@@ -56,6 +58,7 @@ func build() -> void:
 	_vehicles()
 	_furniture()
 	_barriers()
+	_commit(things, "Things")
 	_sky()
 	_mist()
 	_halos()
@@ -133,7 +136,7 @@ func _ground() -> void:
 	mi.layers = 2 # the reflection camera does not see it
 	add_child(mi)
 	# curbs
-	var k := Kit.new()
+	var k := things
 	var stone := Color(0.40, 0.39, 0.37)
 	for s in [-1.0, 1.0]:
 		var out := Vector3(-s, 0, 0)
@@ -148,7 +151,6 @@ func _ground() -> void:
 	# covers and grates in the road
 	for p in [Vector3(3.0, 0.006, -9.0), Vector3(-2.4, 0.006, 24.0), Vector3(2.2, 0.006, 58.0), Vector3(-1.5, 0.006, -52.0)]:
 		k.tube(p - Vector3.UP * 0.05, p, 0.34, 0.34, 14, Color(0.10, 0.10, 0.10), Kit.RUST, 0.8, true)
-	_commit(k, "Curbs")
 
 
 # ---------------------------------------------------------------- the buildings
@@ -176,9 +178,9 @@ const RIGHT_NEAR := [ # from the crossing (z = -1) toward +Z
 ]
 const LEFT_NEAR := [
 	[18.0, 8, 6, ["shop:1:1", "shop:1:1", "door:0", "dark:3:9"], {"vert": 6, "vert_u": 0.8}],
-	[13.0, 6, 2, ["door:2", "shop:3:3", "dark:4:12"], {"escape": true}],
+	[13.0, 6, 2, ["door:2", "shop:6:6", "dark:4:12"], {"escape": true}],
 	[21.0, 9, 1, ["dark:0:8", "door:1", "door:1", "dark:5:8", "shop:7:7"], {"lit": 0.20, "vert": 5, "vert_u": 20.2}],
-	[14.0, 7, 0, ["dark:1:13", "door:3", "dark:2:11"], {"escape": true}],
+	[14.0, 7, 0, ["dark:1:13", "door:3", "laundry:3:3"], {"escape": true}], # Dove Laundry: its door opens (story)
 	[12.0, 5, 5, ["shop:4:4", "door:0"], {}],
 	[18.0, 8, 4, ["dark:1:15", "door:2", "gate", "dark:0:10"], {"vert": 4, "vert_u": 17.2}],
 	[15.0, 9, 3, ["gate", "door:1", "dark:3:12"], {}],
@@ -188,7 +190,7 @@ const RIGHT_FAR := [ # from the crossing (z = -27) toward -Z
 	[19.0, 8, 4, ["dark:1:9", "door:1", "shop:7:7", "shop:7:7"], {"vert": 2, "vert_u": 18.2}],
 	[15.0, 9, 3, ["door:0", "dark:3:13", "gate"], {"lit": 0.22}],
 	[13.0, 6, 0, ["shop:6:6", "door:2", "dark:2:12"], {"escape": true}],
-	[20.0, 7, 6, ["dark:0:15", "door:3", "shop:2:2", "dark:1:10"], {"vert": 7, "vert_u": 1.0}],
+	[20.0, 7, 6, ["dark:0:15", "door:3", "shop:5:5", "dark:1:10"], {"vert": 7, "vert_u": 1.0}],
 	[17.0, 9, 1, ["dark:4:9", "door:1", "dark:5:11", "gate"], {}],
 	[19.0, 8, 2, ["gate", "door:2", "dark:0:13", "dark:1:12"], {}],
 ]
@@ -196,7 +198,7 @@ const LEFT_FAR := [
 	[21.0, 9, 1, ["shop:5:5", "shop:0:14", "door:1", "door:1", "dark:2:9"], {"lit": 0.18, "vert": 1, "vert_u": 0.8}],
 	[14.0, 6, 5, ["dark:3:12", "door:0", "shop:4:4"], {"escape": true}],
 	[18.0, 8, 0, ["dark:1:11", "door:3", "gate", "dark:4:15"], {"vert": 0, "vert_u": 17.2}],
-	[16.0, 7, 4, ["shop:3:3", "door:2", "dark:0:10"], {}],
+	[16.0, 7, 4, ["shop:1:1", "door:2", "dark:0:10"], {}],
 	[15.0, 9, 6, ["dark:5:9", "door:1", "gate"], {}],
 	[19.0, 8, 3, ["gate", "door:0", "dark:2:13", "dark:4:12"], {}],
 ]
@@ -274,6 +276,28 @@ func _blocks() -> void:
 	for d in fac.doors:
 		if d.kind == "club":
 			club_door = d
+		elif d.kind == "laundry":
+			laundry = d
+	# the laundry's door hangs by itself. Its leaf is drawn in the street's own place, like all the rest, and the
+	# node only turns it about its hinge.
+	fac.leaf.commit(self, "LaundryLeaf", mats.city, mats.glow, mats.cards)
+	laundry["leaf"] = [get_node("LaundryLeafSolid"), get_node("LaundryLeafGlow")]
+	for n in laundry.leaf: # (from afar one dark doorway is like another)
+		n.visibility_range_end = 48.0
+
+
+## Opens the laundry's door inwards by that angle (radians; 0: shut).
+func open_laundry(a: float) -> void:
+	var hinge: Vector3 = laundry.pos + laundry.right * WS.DOOR_W * 0.5 - laundry.normal * 0.55
+	var t := Transform3D(Basis(Vector3.UP, -a), hinge) * Transform3D(Basis(), -hinge)
+	for n in laundry.leaf:
+		n.transform = t
+
+
+## Which street lamps burn: every one with z below `out_to` is out, the pair at `at` burns at `power`; `blackout`
+## 0..1 darkens the windows over the street and the high-rises. Without arguments all is as usual.
+static func lamps(out_to := -999.0, at := 999.0, power := 1.0, blackout := 0.0) -> void:
+	RenderingServer.global_shader_parameter_set("lamps", Vector4(out_to, at, power, blackout))
 
 
 ## Party walls, roof and what stands on it.
@@ -416,7 +440,7 @@ func _top(kind: String, pos: Vector3, dir: Vector3, size: Vector2, under := 0.0)
 
 
 func _vehicles() -> void:
-	var k := Kit.new()
+	var k := things
 	var park := WS.ROAD_HALF - 1.12
 	var bus_pos := Vector3(-park - 0.0, 0, 12.5)
 	Vehicles.bus(k, fac, bus_pos, S)
@@ -449,7 +473,6 @@ func _vehicles() -> void:
 		if c[6] != "":
 			Vehicles.car_lights(k, fac, pos, dir, size, pick, c[6])
 		_solid_vehicle("pickup" if pick else "sedan", pos, dir, size)
-	_commit(k, "Vehicles")
 	for pick in [false, true]:
 		var nm := "pickup70" if pick else "sedan70"
 		var mesh: Mesh = load("res://assets/vehicles/%s.res" % nm)
@@ -510,7 +533,7 @@ func _furniture() -> void:
 				for s in [-1.0, 1.0]:
 					_lamp(k, s, z)
 		_commit(k, "Lamps%d" % int(part[1]))
-	var k := Kit.new()
+	var k := things
 	_signal(k, Vector3(9.9, WS.CURB, CROSS_Z - 10.2), Vector3(-1, 0, 0), S, 0, "MERROW")
 	_signal(k, Vector3(-9.9, WS.CURB, CROSS_Z + 10.2), Vector3(1, 0, 0), N, 0, "MERROW")
 	_signal(k, Vector3(-10.2, WS.CURB, CROSS_Z - 9.9), Vector3(0, 0, 1), Vector3(1, 0, 0), 2, "CANAL")
@@ -524,12 +547,10 @@ func _furniture() -> void:
 	for p in [[12.3, 34.6], [12.2, 35.4], [-12.3, 26.4], [-12.2, -47.0]]:
 		_bags(k, Vector3(p[0], WS.CURB, p[1]))
 	_shelter(k, Vector3(-10.6, WS.CURB, 17.6))
-	_commit(k, "Props")
-	var kt := Kit.new()
+	var kt := things
 	for p in [[9.95, 34.8, 8.6], [-9.95, 28.2 + 9.0, 9.4], [9.95, 63.0, 9.0], [-9.95, 67.0, 8.2], [9.95, 10.4 + 5.2, 7.4],
 			[-9.95, -39.5, 9.2], [9.95, -40.5, 8.4], [9.95, -70.0, 9.6], [-9.95, -76.0, 8.0], [9.95, 84.0, 9.0]]:
 		_tree(kt, Vector3(p[0], WS.CURB, p[1]), p[2])
-	_commit(kt, "Trees")
 
 
 func _lamp(k: Kit, s: float, z: float) -> void:
@@ -712,7 +733,7 @@ func _tree(k: Kit, p: Vector3, h: float) -> void:
 
 # ---------------------------------------------------------------- the ends of the walkable street
 func _barriers() -> void:
-	var k := Kit.new()
+	var k := things
 	for e in [[PLAY_MIN, S], [PLAY_MAX, N]]:
 		var n: Vector3 = e[1]
 		var f := Kit.Frame.new(Vector3(-13.0 if n.z > 0 else 13.0, 0, e[0]), n)
@@ -723,7 +744,6 @@ func _barriers() -> void:
 		var f := Kit.Frame.new(Vector3(s * PLAY_X, 0, CROSS_Z - 13.0 if s > 0 else CROSS_Z + 13.0), n)
 		_barrier_line(k, f, WS.STREET_W)
 		_fence(Vector3(s * PLAY_X, 0, CROSS_Z), n)
-	_commit(k, "Barriers")
 
 
 ## The low concrete can be stood on; the fence behind it cannot be passed at any height.

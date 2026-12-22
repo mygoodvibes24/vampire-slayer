@@ -41,3 +41,11 @@ flash={
 "type": "vec4",
 "value": Vector4(0, 0, 0, 0)
 }
+lamps={
+"type": "vec4",
+"value": Vector4(-999, 999, 1, 0)
+}
+on_top={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}

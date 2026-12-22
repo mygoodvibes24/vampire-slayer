@@ -58,7 +58,7 @@ void fragment() {
 		vec4 sp = spill_at(wp + normalize(wn) * 0.6);
 		vec3 light = diff + ambient(n) + spill_light(wp, n, sp);
 		float fr = 0.04 + 0.5 * gloss * pow(1.0 - max(dot(n, v), 0.0), 5.0);
-		col = alb * light * open + (spec * (0.03 + 0.10 * gloss) + haze_color(reflect(-v, n)) * fr * gloss) * open;
+		col = alb * light * open * under_him(wp, n) + (spec * (0.03 + 0.10 * gloss) + haze_color(reflect(-v, n)) * fr * gloss) * open;
 	}
 	ALBEDO = show(with_haze(col, wp, eye));
 }

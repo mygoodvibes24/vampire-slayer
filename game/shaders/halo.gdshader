@@ -16,6 +16,9 @@ void vertex() {
 	vec3 p = c + to * min(size * 0.2, l * 0.4) + (right * VERTEX.x + up * VERTEX.y) * size;
 	POSITION = PROJECTION_MATRIX * VIEW_MATRIX * vec4(p, 1.0);
 	fade = exp(-l * 0.0075) * smoothstep(size * 0.15, size * 0.7, l);
+	if (abs(abs(c.x) - LAMP_X) < 0.4 && abs(c.y - LAMP_Y) < 0.6) { // a street lamp's own
+		fade *= lamp_on(c.z);
+	}
 }
 
 void fragment() {

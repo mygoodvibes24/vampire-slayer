@@ -35,6 +35,7 @@ void fragment() {
 	float beads = 0.75 + 0.5 * texture(albedo_arr, vec3(wp.xz * 0.9 + wp.y, 4.0)).g * 3.0;
 	vec3 col = alb * (diff + ambient(n) + spill_light(wp, n, sp)) * mix(0.35, 1.0, smoothstep(0.1, 0.6, wp.y));
 	col += (haze_color(vec3(r.x, abs(r.y), r.z)) * 2.6 + sp.rgb * 0.25 * max(-r.y + 0.4, 0.0)) * max(f, orm.b * 0.5) * g;
+	col *= under_him(wp, n);
 	col += spec * (0.05 + 0.3 * orm.b) * beads;
 	ALBEDO = show(with_haze(col, wp, eye));
 }

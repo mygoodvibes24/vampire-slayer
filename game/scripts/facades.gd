@@ -14,6 +14,7 @@ const NEON := [Color(1.0, 0.70, 0.16), Color(1.0, 0.25, 0.18), Color(1.0, 0.24, 
 var rng := RandomNumberGenerator.new()
 var lights: Array = [] # [position, colour * strength, radius]: painted into the spill map by street.gd
 var halos: Array = [] # [position, colour, size]
+var leaf := Kit.new() # the one door that opens (the laundry's), drawn apart
 var doors: Array = [] # {pos, normal, h, w}: measured by the scale check, used to stand people by
 
 
@@ -184,8 +185,8 @@ func _bay(k: Kit, f: Kit.Frame, p: Dictionary, what: String, a: float, b: float)
 	var kind := parts[0]
 	var idx := int(parts[1]) if parts.size() > 1 else 0
 	match kind:
-		"shop", "dark":
-			var is_lit := kind == "shop"
+		"shop", "dark", "laundry":
+			var is_lit := kind != "dark"
 			var board := int(parts[2]) if parts.size() > 2 else idx
 			var frame: Color = [Color(0.05, 0.10, 0.08), Color(0.12, 0.05, 0.04), Color(0.05, 0.05, 0.06), Color(0.10, 0.08, 0.05)][idx % 4]
 			var band := 3.12
@@ -195,11 +196,11 @@ func _bay(k: Kit, f: Kit.Frame, p: Dictionary, what: String, a: float, b: float)
 			var d0 := a if left else b - dw
 			var w0 := d0 + dw if left else a
 			var w1 := b if left else d0
-			_shop_door(k, f, d0, d0 + dw, y, band, frame, is_lit, idx)
+			_shop_door(k, f, d0, d0 + dw, y, band, frame, is_lit, idx, kind == "laundry")
 			# bulkhead, glass, mullions
 			k.box(f, w0, w1, y, y + 0.55, -0.3, -0.04, frame, Kit.PAINT, 0.6, false)
 			if is_lit:
-				_room(k, f, w0, w1, y + 0.55, band, idx)
+				_room(k, f, w0, w1, y + 0.55, band, idx, 136.0 if kind == "laundry" else 0.0)
 				var c := f.at((w0 + w1) * 0.5, 1.5, 1.2)
 				lights.append([c, SHOP_LIGHT[idx] * 0.62, 5.2])
 			else:
@@ -244,10 +245,10 @@ func _bay(k: Kit, f: Kit.Frame, p: Dictionary, what: String, a: float, b: float)
 
 ## The shop behind the glass: the picture stands 1.3 m back with side walls, floor and ceiling, so it
 ## shifts as you walk past.
-func _room(k: Kit, f: Kit.Frame, a: float, b: float, v0: float, v1: float, idx: int) -> void:
+func _room(k: Kit, f: Kit.Frame, a: float, b: float, v0: float, v1: float, idx: int, skip := 0.0) -> void: # (`skip`: pixels of the picture left out at its left: somebody stands there)
 	var d := -1.5
 	var px := shop_px(idx)
-	k.lit_rect(f, a, b, v0, v1, d, Rect2(px.position + Vector2(40, 20), px.size - Vector2(80, 50)), Color.WHITE, 0.95)
+	k.lit_rect(f, a, b, v0, v1, d, Rect2(px.position + Vector2(40 + skip, 20), px.size - Vector2(80 + skip, 50)), Color.WHITE, 0.95)
 	var wall := Rect2(px.position + Vector2(8, 60), Vector2(60, 330))
 	var ceil := Rect2(px.position + Vector2(100, 8), Vector2(300, 40))
 	k.lit(f.at(a, v0, -0.16), f.at(a, v0, d), f.at(a, v1, d), f.at(a, v1, -0.16), wall, Color.WHITE, 1.3)
@@ -260,7 +261,7 @@ func _note_door(f: Kit.Frame, u: float, v0: float, v1: float, w: float, kind: St
 	doors.append({"pos": f.at(u, v0, 0), "normal": f.n, "right": f.r, "h": v1 - v0, "w": w, "kind": kind})
 
 
-func _shop_door(k: Kit, f: Kit.Frame, a: float, b: float, y: float, band: float, frame: Color, is_lit: bool, idx: int) -> void:
+func _shop_door(k: Kit, f: Kit.Frame, a: float, b: float, y: float, band: float, frame: Color, is_lit: bool, idx: int, opens := false) -> void:
 	var back := -0.55
 	var c := (a + b) * 0.5
 	var l := c - WS.DOOR_W * 0.5
@@ -272,19 +273,36 @@ func _shop_door(k: Kit, f: Kit.Frame, a: float, b: float, y: float, band: float,
 	k.rect(f, a, l, y, band, back, frame, Kit.PAINT, 0.5)
 	k.rect(f, r, b, y, band, back, frame, Kit.PAINT, 0.5)
 	k.rect(f, l, r, top, top + 0.08, back, frame, Kit.PAINT, 0.5)
+	var door := k
+	if opens: # behind it: a dim passage with a light on somewhere at its end
+		door = leaf
+		var deep := back - 1.3
+		var warm := Color(1.0, 0.72, 0.42)
+		var px := flat_px(0)
+		k.lit(f.at(l, y, back), f.at(l, y, deep), f.at(l, top, deep), f.at(l, top, back), px, warm, 0.42)
+		k.lit(f.at(r, y, deep), f.at(r, y, back), f.at(r, top, back), f.at(r, top, deep), px, warm, 0.10)
+		k.lit(f.at(l, top, back), f.at(r, top, back), f.at(r, top, deep), f.at(l, top, deep), px, warm, 0.10)
+		k.lit(f.at(l, y + 0.012, back), f.at(r, y + 0.012, back), f.at(r, y + 0.012, deep), f.at(l, y + 0.012, deep), px, warm, 0.09)
+		k.lit_rect(f, l, r, y, top, deep, window_px(7), warm, 0.55)
 	# glass over the door, then the leaf itself: stiles, kick plate, glass, a push bar
 	if is_lit:
 		k.lit_rect(f, l, r, top + 0.08, band, back, Rect2(shop_px(idx).position + Vector2(170, 6), Vector2(170, 60)), Color.WHITE, 1.0)
-		k.lit_rect(f, l + 0.1, r - 0.1, y + 0.32, top - 0.12, back + 0.03, Rect2(shop_px(idx).position + Vector2(196, 40), Vector2(170, 390)), Color.WHITE, 0.95)
+		if opens: # (the blind is down: whoever is in there does not want to be looked at)
+			door.lit_rect(f, l + 0.1, r - 0.1, y + 0.32, top - 0.12, back + 0.03, flat_px(0), Color(1.0, 0.78, 0.50), 0.13)
+			for j in 13:
+				var at := lerpf(y + 0.36, top - 0.16, j / 12.0)
+				door.rect(f, l + 0.1, r - 0.1, at, at + 0.012, back + 0.034, Color(0.20, 0.15, 0.09), Kit.PAINT, 0.1)
+		else:
+			door.lit_rect(f, l + 0.1, r - 0.1, y + 0.32, top - 0.12, back + 0.03, Rect2(shop_px(idx).position + Vector2(196, 40), Vector2(170, 390)), Color.WHITE, 0.95)
 	else:
 		k.rect(f, l, r, top + 0.08, band, back, Color(0.02, 0.02, 0.024), Kit.GLASS, 0.9)
 		k.rect(f, l + 0.1, r - 0.1, y + 0.32, top - 0.12, back + 0.03, Color(0.02, 0.02, 0.024), Kit.GLASS, 0.9)
-	k.rect(f, l, l + 0.1, y, top, back + 0.045, frame * 1.4, Kit.PAINT, 0.6)
-	k.rect(f, r - 0.1, r, y, top, back + 0.045, frame * 1.4, Kit.PAINT, 0.6)
-	k.rect(f, l, r, top - 0.12, top, back + 0.045, frame * 1.4, Kit.PAINT, 0.6)
-	k.rect(f, l, r, y, y + 0.32, back + 0.045, frame * 1.2, Kit.PAINT, 0.6)
-	k.box(f, l + 0.1, r - 0.1, y + 1.02, y + 1.07, back + 0.05, back + 0.1, Color(0.4, 0.33, 0.2), Kit.PAINT, 0.9)
-	_note_door(f, c, y, top, WS.DOOR_W, "shop")
+	door.rect(f, l, l + 0.1, y, top, back + 0.045, frame * 1.4, Kit.PAINT, 0.6)
+	door.rect(f, r - 0.1, r, y, top, back + 0.045, frame * 1.4, Kit.PAINT, 0.6)
+	door.rect(f, l, r, top - 0.12, top, back + 0.045, frame * 1.4, Kit.PAINT, 0.6)
+	door.rect(f, l, r, y, y + 0.32, back + 0.045, frame * 1.2, Kit.PAINT, 0.6)
+	door.box(f, l + 0.1, r - 0.1, y + 1.02, y + 1.07, back + 0.05, back + 0.1, Color(0.4, 0.33, 0.2), Kit.PAINT, 0.9)
+	_note_door(f, c, y, top, WS.DOOR_W, "laundry" if opens else "shop")
 
 
 func _house_door(k: Kit, f: Kit.Frame, p: Dictionary, a: float, b: float, y: float, top_band: float, idx: int) -> void:

@@ -19,6 +19,21 @@ uniform float exposure = 1.0;
 
 // a shot going off: where, and how bright (0: none). One light for the whole street, put there by effects.gd
 global uniform vec4 flash;
+// which street lamps burn (street.gd lamps()): x: every one with less z is out; y, z: the pair at z = y burns at that
+// power; w: the blackout, 0 to 1: how dark the windows over the street and the high-rises are
+global uniform vec4 lamps;
+// where Dominic's feet are when he is up on a car or the bus (xyz), and how dark his shadow there is (w); main.gd
+global uniform vec4 on_top;
+
+float under_him(vec3 p, vec3 n) {
+	vec3 d = p - on_top.xyz;
+	float r = dot(d.xz, d.xz);
+	return 1.0 - on_top.w * step(0.4, n.y) * smoothstep(0.35, 0.1, abs(d.y)) * min(0.62 * exp(-r * 9.0) + 0.30 * exp(-r * 1.8), 1.0);
+}
+
+float lamp_on(float z) {
+	return step(lamps.x, z) * (abs(z - lamps.y) < 1.0 ? lamps.z : 1.0);
+}
 
 // The Compatibility renderer hands textures over as stored (sRGB) and turns ALBEDO from sRGB to linear
 // after this code, with a cubic that crushes the darks. The street's light is worked out in linear, so
@@ -79,6 +94,7 @@ void lamp_light(vec3 p, vec3 n, vec3 v, float gloss, vec4 who, out vec3 diff, ou
 		float d2 = dot(l, l) + 1.5;
 		float att = win * win / d2;
 		l /= sqrt(d2);
+		att *= lamp_on(lp.z);
 		att *= 0.30 + 0.70 * smoothstep(-0.1, 0.55, l.y); // a hood: less goes up the walls
 		if (who.w > 0.0) {
 			vec2 to = who.xz - p.xz;

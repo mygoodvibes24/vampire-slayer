@@ -19,5 +19,5 @@ void fragment() {
 	vec3 body = COLOR.rgb * mix(0.012, 0.030, pier);
 	float a = haze_amount(l, wp.y);
 	vec3 col = mix(body, haze_color(d / l), a);
-	ALBEDO = show(col + w * COLOR.a * (1.0 - a * 0.80) * 1.5);
+	ALBEDO = show(col + w * COLOR.a * (1.0 - a * 0.80) * 1.5 * (1.0 - 0.97 * lamps.w));
 }

@@ -105,7 +105,8 @@ static func bus(k: Kit, fac: Facades, pos: Vector3, dir: Vector3) -> void:
 		# windows, lit from inside, 8 panes
 		k.rect(f, 0, 0.35, 1.12, 2.36, 0, cream, Kit.PAINT, 0.75)
 		k.rect(f, z.x - 0.35, z.x, 1.12, 2.36, 0, cream, Kit.PAINT, 0.75)
-		k.lit_rect(f, 0.35, z.x - 0.35, 1.12, 2.36, -0.03, Rect2(0, 1792, 1024, 128) if is_right else Rect2(0, 1792, 1024, 128), Color(0.92, 1.0, 0.86), 0.85)
+		for i in 8: # (two panes of the picture over and over: the ones with nobody in them)
+			k.lit_rect(f, lerpf(0.35, z.x - 0.35, i / 8.0), lerpf(0.35, z.x - 0.35, (i + 1) / 8.0), 1.12, 2.36, -0.03, Rect2(226 + 74 * (i % 2), 1792, 148, 128), Color(0.92, 1.0, 0.86), 0.85)
 		for i in 9:
 			var u := lerpf(0.35, z.x - 0.35, i / 8.0)
 			k.rect(f, u - 0.05, u + 0.05, 1.12, 2.36, 0.005, dark, Kit.PAINT, 0.6)
@@ -123,7 +124,7 @@ static func bus(k: Kit, fac: Facades, pos: Vector3, dir: Vector3) -> void:
 			for a in [z.x - 1.62, 5.6]: # doors
 				k.rect(f, a, a + 1.1, 0.36, 2.4, 0.012, dark, Kit.PAINT, 0.5)
 				for h in 2:
-					k.lit_rect(f, a + 0.07 + h * 0.5, a + 0.5 + h * 0.5, 0.55, 2.28, 0.016, Rect2(60 + h * 60, 1800, 60, 118), Color(0.92, 1.0, 0.86), 0.6)
+					k.lit_rect(f, a + 0.07 + h * 0.5, a + 0.5 + h * 0.5, 0.55, 2.28, 0.016, Rect2(40 + h * 60, 1800, 60, 118), Color(0.92, 1.0, 0.86), 0.6)
 	# front
 	var f := s.front
 	k.rect(f, 0, z.y, 0.34, 1.16, 0, green, Kit.PAINT, 0.75)
@@ -140,7 +141,7 @@ static func bus(k: Kit, fac: Facades, pos: Vector3, dir: Vector3) -> void:
 	k.quad(f.at(0, 2.86, 0), f.at(z.y, 2.86, 0), f.at(z.y - 0.1, top, -0.3), f.at(0.1, top, -0.3), cream, Kit.PAINT, 0.75)
 	k.rect(f, 0.12, z.y - 0.12, 1.20, 2.42, 0.006, dark, Kit.PAINT, 0.6)
 	for h in 2:
-		k.lit_rect(f, 0.18 + h * 1.12, 1.25 + h * 1.12, 1.26, 2.36, 0.012, Rect2(820 + h * 90, 1794, 90, 122), Color(0.75, 0.85, 0.7), 0.10)
+		k.lit_rect(f, 0.18 + h * 1.12, 1.25 + h * 1.12, 1.26, 2.36, 0.012, Rect2(612 + h * 90, 1794, 90, 122), Color(0.75, 0.85, 0.7), 0.10)
 	k.rect(f, 0.3, z.y - 0.3, 2.47, 2.84, 0.006, dark, Kit.PAINT, 0.6)
 	k.lit_rect(f, 0.36, z.y - 0.36, 2.5, 2.81, 0.012, Rect2(0, 1920, 384, 64), Color.WHITE, 2.4)
 	for x in [0.32, z.y - 0.32]:
