@@ -13,8 +13,8 @@ One at a time, in order. **Play link:** https://mygoodvibes24.github.io/vampire-
 - [x] 6. **The driver, the waitress and the Doorman**, made in Blender; the shared vampire is gone. In Practice: two drivers, three waitresses, no two alike, and the Doorman at the door of The Lantern. Each has his own stance, hit zones and a lighter copy for distance; a kicked fledgling tumbles and gets up. As built: [`CHARACTERS.md`](CHARACTERS.md). Not yet played on a real phone
 - [x] 7. **Animations, and sword + kick + gun as one fight** (owner's priority, Dec 22). As built, below. Not yet played on a real phone
 - [x] 8. **Jump and dash**, and what they lead into in a fight (Dec 22). As built, below. Not yet played on a real phone
-- [ ] 9. **Next:** fledglings that wake, chase and attack; the hero's health, death and retry
-- [ ] 10. **Prologue part 1** (beats 1-3): Story on the main menu, objectives, radio lines with subtitles, checkpoints
+- [x] 9. **The vampires hunt**: they wake, chase, attack and bite; his health, bandages, death and retry; groups that get harder (Dec 22). As built, below. Not yet played on a real phone
+- [ ] 10. **Next: Prologue part 1** (beats 1-3): Story on the main menu, objectives, radio lines with subtitles, checkpoints
 - [ ] 11. Parry, dodge, stake finisher
 - [ ] 12. **Prologue part 2** (beats 4-5): the laundry, June, the Doorman
 - [ ] 13. **Prologue part 3** (beats 6-7): Isolde, the bite, the title
@@ -22,6 +22,23 @@ One at a time, in order. **Play link:** https://mygoodvibes24.github.io/vampire-
 - [ ] 15. Act 1
 
 The order follows "Building order" in [`CAMPAIGN.md`](CAMPAIGN.md). Searching, the three powers and day and night come in with the missions that need them.
+
+## Task 9 as built
+- **Waking:** they see him at up to 13 m ahead of them, feel him at 3.4 m, hear him run up at 7 m and a shot at 20 m. The head snaps round, a hiss, and whoever wakes wakes those within 7 m. A quiet walk up to someone's back works.
+- **Moving:** driver 3.3 m/s, lurching; waitress 3.9, low and quick; the Doorman 1.65, never faster, never round anyone. Each has his own hand-posed gait, played by the ground he covers. `way.gd` is the street as a grid of 0.4 m, read from the collision shapes, so new cars and bins need nothing.
+- **On a car or the bus** he is clawed at from the street, or they climb up after him, the Doorman too; the Doorman's blows knock him off.
+- **Turns** (`pack.gd`): one strikes at a time, two from group 2 on when there are enough of them; the rest go round him. Never two within half a second. One he cannot see hisses first, a red claw mark shows the side, and the blow comes about half a second later.
+- **Blows** (`hunter.gd` BLOWS): claw 16, bite 8 and then 5 every 0.55 s, the Doorman's swing 30 and shove 14. Wind-up about 0.6-0.7 s, the Doorman's swing 1.05 s, with a sound. A dash gets out of all of them; so does running off at once. A cut or kick stops a fledgling's blow, only a heavy the Doorman's.
+- **The picture** comes round a little so that his back does not hide the one who attacks. Distances and lens are as they were.
+- **Dominic:** health 100. After a blow nothing touches him for 1 s (1.6 s after a hard one), nor in the first 0.34 s of a dash, nor during a finisher. He can walk on after a third of a second. **Held:** five taps of anything throw it off; it lets go by itself after about 2.75 s.
+- **Bandages**, because in the Prologue he is only human: 2 at the start, one more for each group, 3 at most. 1.25 s to wind on, gives 45; he can walk meanwhile; a blow or an attack of his own stops it and the bandage is not lost.
+- **Death:** he falls, the picture goes dark, "Try again" or "Main menu" (deaf for half a second, so that nobody chooses by accident). The same group again, where he met it, without loading.
+- **Practice** (`practice.gd` GROUPS): two in the road who know nothing; three; the Doorman at his door with a driver; then groups that come hunting out of the dark, 4 or 5 of them, tougher and faster each time, without end. About 7 s of quiet between. **Options, "Vampires attack: Off"** is the old Practice: they stand and come back.
+- **Tests:** `hunt_checks.gd`, also in the GitHub build. Scripted players: one who does nothing is dead after about 48 s (they first notice him at about 24 s); one who cuts and often dashes wins group 1 eight times in eight; one who never dashes or heals loses some of the first two groups.
+- **Also:** his shadow goes up on a car with him; the foot jerk of the back dash went from 22 to 8 m/s a frame.
+- **Weak spots:** the thresholds come from scripted players, not from people. On the south end of the street the worst frame is 159 draw calls (elsewhere 143).
+
+**The crash in the headless tests (Godot, signal 11): not settled.** Seen in 4 of about 25 runs, then in 1 of 29 of the same code. The one core dump shows Godot's own sound thread copying a player's volume block that had been freed. `sound.gd` used to write the volume of the two street beds every frame, and each write swaps that block. It now writes only when the volume changes, and plays nothing at all in a headless run. A test of only that write, about 40 s a run, did not reproduce the crash, so the cause is likely, not proven. The web build has no sound thread of this kind.
 
 ## The sword (task 3), as built
 - **Worn on the back** in a scabbard. The first attack draws it straight into the cut; about 4 seconds after the last swing, with no vampire near, he puts it away over his shoulder. He can walk or run while he does, and an attack at any moment of it goes straight back to fighting.
