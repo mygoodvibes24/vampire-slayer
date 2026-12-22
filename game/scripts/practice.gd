@@ -18,15 +18,15 @@ const START_YAW := PI
 const FLEDGLING_HEALTH := 34.0 # the three quick swings in a row, or four single ones
 const DOORMAN_HEALTH := 150.0
 const QUIET := 7.0 # seconds between two groups
-const LONG := 24.0 # nobody has noticed him for so long: they come looking
+const LONG := 4.0 # nobody has noticed him for so long: they come looking
 const CARS := 4 # driving along the street at a time (traffic.gd)
 const BANDAGES := 2 # at the start; one more for every group, hero.gd BANDAGES at most
 ## Who, how many strike at once, seconds between two blows, how fast they are, health; "near": they do not know of
 ## him yet and stand together somewhere up the street, else they come out of the dark hunting.
 const GROUPS := [
-	{"who": ["driver", "waitress"], "near": true, "most": 1, "gap": 0.95, "quick": 0.95, "health": 1.25},
-	{"who": ["waitress", "driver", "waitress"], "near": true, "most": 2, "gap": 1.0, "quick": 1.0, "health": 1.3},
-	{"who": ["doorman", "driver"], "near": true, "most": 1, "gap": 0.9, "quick": 1.0, "health": 1.2},
+	{"who": ["driver", "waitress"], "near": true, "most": 2, "gap": 0.8, "quick": 0.95, "health": 1.5},
+	{"who": ["waitress", "driver", "waitress"], "near": true, "most": 2, "gap": 0.8, "quick": 1.0, "health": 1.5},
+	{"who": ["doorman", "driver"], "near": true, "most": 2, "gap": 0.8, "quick": 1.0, "health": 1.3},
 	{"who": ["driver", "waitress", "driver", "waitress"], "most": 2, "gap": 0.9, "quick": 1.0, "health": 1.3},
 	{"who": ["doorman", "waitress", "driver", "waitress"], "most": 2, "gap": 0.95, "quick": 1.05, "health": 1.35},
 	{"who": ["waitress", "driver", "waitress", "driver", "waitress"], "most": 2, "gap": 0.8, "quick": 1.1, "health": 1.4},
@@ -96,6 +96,7 @@ func begin(fresh := true) -> void:
 	if hunting:
 		_send(0)
 	else:
+		main.said.call_deferred("They will not attack: Options, Practice", 5.0)
 		_all_back()
 
 
@@ -247,7 +248,7 @@ func tick(delta: float) -> void:
 		_calm += delta
 		if _calm > LONG:
 			for v in out:
-				v.mind.rouse(randf_range(0.0, 2.0))
+				v.mind.rouse(randf_range(0.0, 0.8))
 	# (nobody of this group is forgotten at his post while the rest are dead)
 	var alive := out.filter(func(v): return v.alive())
 	if alive.size() < out.size() and pack.hunting().is_empty() and _calm > 8.0:

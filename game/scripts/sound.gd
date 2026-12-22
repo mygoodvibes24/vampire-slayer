@@ -34,7 +34,7 @@ const CLIPS := {
 	"ring": [["ring"], -6.0],
 	"swell": [["swell"], -9.0],
 	"horn": [["horn_1"], -10.0],
-	"horn_long": [["horn_2"], -11.0],
+	"horn_long": [["horn_2"], -14.0],
 	"brakes": [["brakes"], -14.0],
 	"bump": [["bump"], -3.0],
 }

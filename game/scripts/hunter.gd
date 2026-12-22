@@ -3,7 +3,7 @@ extends RefCounted
 ## him breathing down his neck; then he hunts. While it is not his turn (pack.gd) he goes round him; when it is, he
 ## comes in and strikes. vampire.gd has the body: the walking, the blows, the climbing.
 
-const SEES := 13.0 # metres, ahead of him
+const SEES := 17.0 # metres, ahead of him
 const SEES_WIDE := 1.15 # radians to either side
 const FEELS := 3.4 # behind his back too
 const HEARS := 7.0 # and one who runs up to him
@@ -46,6 +46,7 @@ var _was := Vector3.ZERO
 var _stuck := 0.0
 var _running := false
 var _next := ""
+var cuts := 0 # quick cuts he has had to take in a row
 var _again := false # this is already his second blow of the same turn
 
 
@@ -69,6 +70,7 @@ func reset() -> void:
 	_warn = -1.0
 	_stuck = 0.0
 	_next = ""
+	cuts = 0
 
 
 func away() -> float:
@@ -94,6 +96,22 @@ func broken(secs: float) -> void:
 	_next = ""
 	if turn > 0.0:
 		pack.done(v, true)
+
+
+## A quick cut. After the second in a row he has had enough: he strikes back at once, whoever's turn it is.
+func cut_again() -> void:
+	cuts += 1
+	if cuts < 2 or v.hero.dead() or v.hero.held_by != null:
+		return
+	cuts = 0
+	stun = 0.10
+	cool = 0.0
+	turn = 1.6
+	_next = "ref_claw" if randf() < 0.5 else "ref_claw_left"
+	if v.armed != null:
+		_next = "ref_pipe"
+	if not v in pack.turns:
+		pack.turns.append(v)
 
 
 ## Every frame he is on his feet and free to do as he likes.
@@ -245,7 +263,8 @@ func struck(landed: bool) -> void:
 		cool = 0.0
 		return
 	_again = false
-	cool = (randf_range(1.2, 2.2) if not v.tough else randf_range(0.7, 1.2)) + (0.5 if landed else 0.0)
+	cuts = 0
+	cool = (randf_range(0.8, 1.6) if not v.tough else randf_range(0.7, 1.2)) + (0.5 if landed else 0.0)
 	if randf() < 0.5:
 		drift = -drift
 	pack.done(v)

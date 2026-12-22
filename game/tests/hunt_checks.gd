@@ -583,6 +583,15 @@ func _players() -> void:
 		left += r[2] / 8.0
 		print("      simple player %d: %s in %.0f s, health %.0f, struck %d times" % [s, "won" if r[0] else ("died" if h.dead() else "NOTHING"), r[1], r[2], r[3]])
 	check("a simple player gets through the first group", won, 7, 8, "of 8")
+	# one who only ever taps ATTACK: they do not let him
+	skill = 0.0
+	var hits := 0
+	for s in 6:
+		var r: Array = await _play_group(1, _simple, 120.0, 60 + s)
+		hits += r[3]
+		print("      masher %d: %s in %.0f s, health %.0f, struck %d times" % [s, "won" if r[0] else ("died" if h.dead() else "NOTHING"), r[1], r[2], r[3]])
+	skill = 1.0
+	check("one who only cuts is struck, in six fights with group 2", hits, 18, 99, "times")
 	check("  with health left, on the average", left, 25, 100)
 	# one who never dashes, never binds himself up and only now and then swings, from the start of the game on
 	skill = 0.0
