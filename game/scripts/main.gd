@@ -391,7 +391,7 @@ func _process(delta: float) -> void:
 			for v in vampires:
 				near = near or (v.alive() and v.global_position.distance_to(hero.global_position) < CLOSE_BY)
 			cam.fight = near or hero.attacking()
-			cam.kick = hero.swing.begins_with("ref_kick") and hero.swing_r < 0.75
+			cam.round_to = hero.Swings.ALL[hero.swing].get("round", 0.0) if hero.state == hero.SWING and hero.swing_r < 0.75 else 0.0
 			cam.update_view(delta)
 			# the browser's own Esc frees the mouse without a key event: treat it as pause
 			if not Settings.phone_mode:

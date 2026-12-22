@@ -10,7 +10,6 @@ const WS = preload("res://scripts/world_scale.gd")
 const VIEWS := [["Close", WS.CAM_CLOSE], ["Normal", WS.CAM_NORMAL], ["Far", WS.CAM_FAR]]
 const SIDE := 0.187 # how far he stands left of the middle, in frame heights
 const AIM_SIDE := 0.35 # far enough that he does not stand before the one he fights
-const KICK_ROUND := 0.34 # radians he is seen round from the side for a kick, so that his leg shows
 const PITCH_MIN := -0.62
 const PITCH_MAX := 0.62
 const REST_PITCH := 0.0
@@ -22,7 +21,7 @@ var hero: Node3D
 var view := 1
 var aim := 0.0
 var fight := false
-var kick := false # he is kicking
+var round_to := 0.0 # radians he is seen round from the side (to his right is +): so that a leg shows, or what is behind him
 var _round := 0.0
 var _knock := Vector3.ZERO # pitch, yaw, roll from the last hit, and how fast it moves
 var _knock_v := Vector3.ZERO
@@ -87,7 +86,7 @@ func snap_behind(heading: float) -> void:
 	since_look = 99.0
 	aim = 0.0
 	fight = false
-	kick = false
+	round_to = 0.0
 	_round = 0.0
 	_knock = Vector3.ZERO
 	_knock_v = Vector3.ZERO
@@ -110,7 +109,7 @@ func update_view(delta: float) -> void:
 	dist = lerpf(dist, want, 1.0 - exp(-delta * 7.0))
 	var h := frame_height(dist)
 	pivot = pivot.lerp(hero.global_position, 1.0 - exp(-delta * 16.0)) if delta > 0.0 else hero.global_position
-	_round = lerpf(_round, KICK_ROUND if kick else 0.0, 1.0 - exp(-delta * (9.0 if kick else 2.6)))
+	_round = lerpf(_round, round_to, 1.0 - exp(-delta * (9.0 if round_to != 0.0 else 2.6)))
 	var b := Basis.from_euler(Vector3(pitch, yaw + _round, 0))
 	var centre := pivot + Vector3.UP * aim_height(dist)
 	var side := lerpf(SIDE, AIM_SIDE, aim) * h

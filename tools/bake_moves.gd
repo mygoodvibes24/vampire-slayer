@@ -35,6 +35,8 @@ const BodyAnim = preload("res://scripts/body_anim.gd")
 const Characters = preload("res://scripts/characters.gd")
 var Wrist = load((get_script() as Script).resource_path.get_base_dir().path_join("wrist.gd"))
 const RATE := 60.0
+const EASY_WRIST := 40.0 # degrees the sword's wrist bends freely, and never past the second
+const WRIST := 58.0
 const LEG := 0.80 # the leg the ground distances are written for
 const DEF := {"hip": [0, 0, 0], "pel": [0, 0, 0], "chest": [0, 0, 0], "look": [0, 0], "r": [-20, -75, 0.93], "l": [20, -75, 0.93],
 	"re": [-0.6, -0.2, -0.8], "le": [0.6, -0.2, -0.8], "blade": [-15, -50]}
@@ -238,7 +240,9 @@ func solve(m: Dictionary, t: float) -> Dictionary:
 		limb([s + "UpLeg", s + "Leg", s + "Foot"], a.bone_at(s + "UpLeg").origin, l.ankle, l.pole)
 		put(s + "Foot", l.foot)
 		# the toes stay flat while the heel comes up
-		put(s + "ToeBase", Basis(Vector3.UP, l.yaw) * rest(s + "ToeBase").basis if l.on else l.foot * rest(s + "Foot").basis.inverse() * rest(s + "ToeBase").basis)
+		var flat := (Basis(Vector3.UP, l.yaw) * rest(s + "ToeBase").basis).orthonormalized().get_rotation_quaternion()
+		var stiff := ((l.foot as Basis) * rest(s + "Foot").basis.inverse() * rest(s + "ToeBase").basis).orthonormalized().get_rotation_quaternion()
+		put(s + "ToeBase", Basis(flat.slerp(stiff, l.get("toe", 0.0))))
 	var cy := Basis(Vector3.UP, deg_to_rad(chest[0]))
 	for s in ["Left", "Right"]:
 		var k: String = (s as String)[0].to_lower()
@@ -271,6 +275,11 @@ func solve(m: Dictionary, t: float) -> Dictionary:
 func _hand(f: Vector3, hand: Basis) -> void:
 	var fore := a.bone_at("RightForeArm").basis.orthonormalized()
 	var st: Vector2 = wrist.strain(f, fore, hand)
+	if st.y > EASY_WRIST: # no man's wrist: the blade gives way a little instead
+		var want := EASY_WRIST + (WRIST - EASY_WRIST) * (1.0 - exp(-(st.y - EASY_WRIST) / (WRIST - EASY_WRIST)))
+		var straight := Basis(f, deg_to_rad(st.x)) * fore * rest("RightForeArm").basis.inverse() * rest("RightHand").basis
+		hand = Basis(straight.orthonormalized().get_rotation_quaternion().slerp(hand.orthonormalized().get_rotation_quaternion(), want / st.y))
+		st = wrist.strain(f, fore, hand)
 	_say.append("%.0f/%.0f" % [st.x, st.y])
 	put("RightForeArm", Basis(f, deg_to_rad(st.x) * 0.6) * fore)
 	put("RightHand", hand)
@@ -341,7 +350,7 @@ func foot(m: Dictionary, s: String, t: float) -> Dictionary:
 		var ball := (p.ball as Vector2).lerp(q.ball, g)
 		var yaw := lerpf(p.yaw, q.yaw, g)
 		var r := stand(s, ball, sin(PI * f) * float(m.get("lift", 0.07)) * unit, yaw, sin(PI * minf(f * 1.4, 1.0)) * 0.45)
-		return {"on": false, "foot": r[0], "ankle": r[1], "pole": knee(s, yaw), "yaw": yaw, "ball": ball}
+		return {"on": false, "foot": r[0], "ankle": r[1], "pole": knee(s, yaw), "yaw": yaw, "ball": ball, "toe": smoothstep(0.0, 0.5, f)}
 	# in the air: [time, way, reach, knee, point, the stand it is]
 	var rows := []
 	var ll := leg_len(s)
@@ -364,16 +373,20 @@ func foot(m: Dictionary, s: String, t: float) -> Dictionary:
 	var shin := (ankle - (h + (dir * c + bend * sqrt(1.0 - c * c)) * u0)).normalized()
 	var z := (bend - shin * bend.dot(shin)).normalized()
 	var r := (Basis((-shin).cross(z), -shin, z) * Basis(Vector3.RIGHT, deg_to_rad(curve(rows.map(func(r): return [r[0], r[4]]), t)))).get_rotation_quaternion()
+	var toe := 1.0
+	var toe_yaw := 0.0
 	for e in [0, rows.size() - 1]:
 		if rows[e][5] != null:
 			var o := 1 if e == 0 else rows.size() - 2
 			var w := 1.0 - smoothstep(0.0, 1.0, absf(t - rows[e][0]) / absf(rows[o][0] - rows[e][0]))
 			if (t < rows[o][0]) == (e == 0):
 				r = r.slerp(((rows[e][5].foot as Basis) * rest(s + "Foot").basis.inverse()).orthonormalized().get_rotation_quaternion(), w)
+				toe = 1.0 - w
+				toe_yaw = rows[e][5].yaw
 	var sole := Basis(r) * (rest(s + "ToeBase").origin - rest(s + "Foot").origin)
 	ankle.y += maxf(rest(s + "ToeBase").origin.y - ankle.y - sole.y, 0.0) # (never through the street)
 	var ball := ankle + sole
-	return {"on": false, "foot": Basis(r) * rest(s + "Foot").basis, "ankle": ankle, "pole": pole, "yaw": 0.0, "ball": Vector2(ball.x, ball.z)}
+	return {"on": false, "foot": Basis(r) * rest(s + "Foot").basis, "ankle": ankle, "pole": pole, "yaw": toe_yaw, "ball": Vector2(ball.x, ball.z), "toe": toe}
 
 
 # ---------------------------------------------------------------- a whole move

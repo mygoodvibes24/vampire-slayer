@@ -21,9 +21,10 @@ const Sheath = preload("res://scripts/sheath.gd")
 const Characters = preload("res://scripts/characters.gd")
 const Street = preload("res://scripts/street.gd")
 
-const ACCEL := 7.0
-const STOP := 11.0
-const TURN := 9.0 # how quickly he turns, per second
+const ACCEL := [4.5, 9.0] # m/s/s off the mark (the first step is the slow one), and once he is going
+const STOP := [5.5, 2.6] # m/s/s, and that much more for every m/s he is doing
+const TURN := 15.0 # how eagerly he turns: the turn itself builds up and dies away
+const SPIN_MOST := 9.0 # radians a second
 const STICK_WALK := 0.72 # stick tilt up to here walks, past it he runs
 const BUFFER := 0.45 # a tap this early still counts for the next swing
 const CHAIN_KEEP := 0.4 # the row of quick swings goes on if the next comes this soon after the last
@@ -42,6 +43,8 @@ var cam_yaw := 0.0
 var heading := PI # model yaw; the model faces +Z
 var pace := 0.0
 var ground_speed := 0.0
+var _turn_v := 0.0 # radians a second
+var _drag := 0.0 # after a hit the blade is still in him: seconds at a slower speed
 
 var folk: Array = [] # the vampires he can hit (vampire.gd)
 var state := MOVE
@@ -162,6 +165,9 @@ func _process(delta: float) -> void:
 		delta -= held
 		if delta < 0.0005:
 			return
+	if _drag > 0.0:
+		_drag -= delta
+		delta *= 0.45
 	_since += delta
 	if state == MOVE and not _queue.is_empty():
 		_begin(_choose())
@@ -199,7 +205,7 @@ func _choose() -> String:
 		if _crowd(Swings.CROWD) >= 2:
 			return "ref_spin"
 		target = find_target(flowing)
-		return "heavy"
+		return "ref_heavy"
 	var n: String = Swings.QUICK[_row % Swings.QUICK.size()]
 	_row += 1
 	var back := _behind()
@@ -270,20 +276,37 @@ func _move(delta: float) -> void:
 			target_pace = minf(target_pace, HeroAnim.WALK)
 		var yaw := _stick_yaw()
 		var off := absf(wrapf(yaw - heading, -PI, PI))
-		heading = lerp_angle(heading, yaw, 1.0 - exp(-TURN * delta))
-		pace = move_toward(pace, target_pace * (0.35 if off > 1.9 else 1.0), ACCEL * delta)
+		_turn(yaw, delta)
+		anim.lead = wrapf(yaw - heading, -PI, PI)
+		target_pace *= 0.3 if off > 1.9 else 1.0 # right about: he plants a boot and goes round it
+		pace = move_toward(pace, target_pace, (lerpf(ACCEL[0], ACCEL[1], clampf(pace / 1.6, 0.0, 1.0)) if target_pace > pace else 9.0) * delta)
 	else:
-		pace = move_toward(pace, 0.0, STOP * delta)
+		_turn(heading, delta)
+		anim.lead = 0.0
+		pace = move_toward(pace, 0.0, (STOP[0] + pace * STOP[1]) * delta)
 	velocity = Vector3(sin(heading), 0, cos(heading)) * pace
 	var from := global_position
 	# (moved by the frame's own time, not the physics tick's)
 	_slide(velocity * delta)
 	var step := global_position - from
 	step.y = 0.0
+	var before := ground_speed
 	ground_speed = lerpf(ground_speed, step.length() / maxf(delta, 0.001), 1.0 - exp(-14.0 * delta)) if pace > 0.02 else 0.0
+	if delta > 0.0:
+		anim.push = Vector2((ground_speed - before) / delta, ground_speed * _turn_v)
 	if model != null:
 		model.rotation.y = heading
 		anim.update(delta, ground_speed)
+
+
+## Round to `yaw`: a turn has to get going and has to be stopped again.
+func _turn(yaw: float, delta: float) -> void:
+	var parts := maxi(1, ceili(delta / 0.009))
+	for i in parts:
+		var h := delta / parts
+		_turn_v += (wrapf(yaw - heading, -PI, PI) * TURN * TURN - _turn_v * TURN * 1.9) * h
+		_turn_v = clampf(_turn_v, -SPIN_MOST, SPIN_MOST)
+		heading = wrapf(heading + _turn_v * h, -PI, PI)
 
 
 ## On his back or in his hand: out as soon as the button is held, away when the fight is over.
@@ -358,7 +381,7 @@ func _begin(n: String) -> void:
 	calm = 0.0
 	hits.clear()
 	_gone = 0.0
-	anim.begin(0.12 if m.heavy else 0.09)
+	anim.begin(0.15 if m.heavy else 0.12)
 	anim.raise = 0.0
 	var scl := model.scale.x
 	_dir = m.get("dir", 1.0)
@@ -384,6 +407,9 @@ func _begin(n: String) -> void:
 	_lead = maxf(_lead, maxf(turn, hop))
 	_real = 0.0
 	pace = 0.0
+	_turn_v = 0.0
+	anim.push = Vector2.ZERO
+	anim.lead = 0.0
 
 
 ## Faces the one it is for, or has him square behind.
@@ -445,7 +471,7 @@ func _swing(delta: float) -> void:
 		state = MOVE
 		_since = 0.0
 		swing = ""
-		anim.ease_from_here(0.16 if walk else 0.3)
+		anim.ease_from_here(0.24 if walk else 0.4)
 		pace = (HeroAnim.RUN if ran else HeroAnim.WALK) if walk else 0.0
 
 
@@ -485,6 +511,7 @@ func _cut(m: Dictionary, was: float, now: float) -> void:
 			var along: Vector3 = (e[1] - last[1]).normalized()
 			v.hurt(m.damage, m.heavy, c[0], along, global_position, m.get("shove", 0.0))
 			freeze = m.stop
+			_drag = m.get("drag", 0.07)
 			v.freeze = m.stop
 			struck.emit(v, c[0], along, m)
 		last = e
@@ -509,6 +536,8 @@ func place(p: Vector3, yaw: float) -> void:
 	heading = yaw
 	pace = 0.0
 	ground_speed = 0.0
+	_turn_v = 0.0
+	_drag = 0.0
 	state = MOVE
 	swing = ""
 	freeze = 0.0

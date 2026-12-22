@@ -10,11 +10,12 @@ extends RefCounted
 ##   pre     [seconds, clip time]: played first when nothing has wound him up yet
 ##   limb    what hits, when it is not the sword: [from joint, to joint]
 ##   shove   metres a second a vampire is thrown back      dir  -1: it goes out behind him
+##   round   radians the camera comes round him for it (+ to his right)     drag  seconds the blade labours after the stop
 ##   over    the foot he stands on throughout: his body stays over it     reach  farther than REACH
 ## A pistol shot is one more kind here: another word for hero.gd `_ask()` and another branch in `_choose()`.
 
 const HOLD := 0.35 # the button held this long swings heavy, by itself
-const WIND := [0.22, 0.98] # the heavy clip's coil, shown while the button is down
+const WIND := [0.0, 0.26] # the heavy clip's coil, shown while the button is down
 const REACH := 2.3 # he turns and steps toward someone this near (metres, middle to middle)
 const CONE := 1.35 # radians to either side of where he is headed
 const CAM_CONE := 0.7 # or of where the camera looks
@@ -26,7 +27,7 @@ const QUICK := ["ref_cut_down", "ref_cut_low", "ref_cut_rise"]
 const KICKS := ["ref_kick", "ref_kick_again", "ref_kick_again"]
 const ALL := {
 	# over his head and down through them, a long step in
-	"ref_cut_down": {"play": [[0.0, 0.0], [0.64, 0.64]], "hit": [0.165, 0.28], "chain": 0.29, "cancel": 0.34,
+	"ref_cut_down": {"play": [[0.0, 0.0], [0.125, 0.10], [0.665, 0.64]], "hit": [0.165, 0.28], "chain": 0.315, "cancel": 0.36,
 		"ideal": 1.05, "extra": 0.95, "damage": 10.0, "heavy": false, "stop": 0.05, "kick": 0.5},
 	# low, the turn of his hips takes it flat from left to right
 	"ref_cut_low": {"play": [[0.0, 0.0], [0.68, 0.68]], "hit": [0.10, 0.28], "chain": 0.30, "cancel": 0.34,
@@ -34,20 +35,20 @@ const ALL := {
 	# from low behind him up through them, and he comes up with it
 	"ref_cut_rise": {"play": [[0.0, 0.0], [1.12, 1.12]], "hit": [0.115, 0.26], "chain": 0.42, "cancel": 0.46,
 		"ideal": 1.02, "extra": 0.95, "damage": 14.0, "heavy": false, "stop": 0.07, "kick": 0.8},
-	"ref_stab_back": {"play": [[0.0, 0.0], [0.84, 0.84]], "hit": [0.16, 0.30], "chain": 0.38, "cancel": 0.46,
+	"ref_stab_back": {"round": -1.4, "play": [[0.0, 0.0], [0.84, 0.84]], "hit": [0.16, 0.30], "chain": 0.38, "cancel": 0.46,
 		"ideal": 0.92, "extra": 1.0, "dir": -1.0, "damage": 12.0, "heavy": false, "stop": 0.08, "kick": 0.7},
 	"ref_spin": {"play": [[0.0, 0.0], [1.12, 1.12]], "hit": [0.17, 0.56], "chain": 0.64, "cancel": 0.66,
 		"ideal": 0.0, "extra": 0.0, "damage": 27.0, "heavy": true, "stop": 0.045, "kick": 1.0},
-	# coiled over his left hip, then everything at once (an owned clip)
-	"heavy": {"play": [[0.0, 0.98], [0.12, 1.06], [0.16, 1.10], [0.29, 1.30], [0.34, 1.39], [0.62, 1.47], [0.86, 1.62]],
-		"pre": [0.26, 0.46], "hit": [1.10, 1.32], "chain": 0.56, "cancel": 0.56, "ideal": 1.02,
-		"extra": 0.55, "damage": 27.0, "heavy": true, "stop": 0.10, "kick": 1.4},
+	# up over his right shoulder, then hips, shoulders, blade, down through them to his left knee
+	"ref_heavy": {"play": [[0.0, 0.26], [1.02, 1.28]],
+		"pre": [0.24, 0.0], "hit": [0.355, 0.47], "chain": 0.46, "cancel": 0.50, "ideal": 1.05,
+		"extra": 0.75, "damage": 27.0, "heavy": true, "stop": 0.10, "drag": 0.12, "kick": 1.4},
 	# side kick to the chest, the leg left out there a moment; pressed again it goes out again from the knee
-	"ref_kick": {"play": [[0.0, 0.0], [0.94, 0.94]], "hit": [0.165, 0.28], "chain": 0.40, "cancel": 0.62, "limb": ["RightLeg", "RightToeBase"],
+	"ref_kick": {"round": 0.34, "play": [[0.0, 0.0], [0.94, 0.94]], "hit": [0.165, 0.28], "chain": 0.40, "cancel": 0.62, "limb": ["RightLeg", "RightToeBase"],
 		"ideal": 1.12, "extra": 1.15, "less": -0.35, "reach": 2.6, "shove": 5.2, "over": "Left", "damage": 6.0, "heavy": false, "stop": 0.07, "kick": 0.9},
-	"ref_kick_again": {"play": [[0.0, 0.0], [0.94, 0.94]], "hit": [0.095, 0.22], "chain": 0.36, "cancel": 0.62, "limb": ["RightLeg", "RightToeBase"],
+	"ref_kick_again": {"round": 0.34, "play": [[0.0, 0.0], [0.94, 0.94]], "hit": [0.095, 0.22], "chain": 0.36, "cancel": 0.62, "limb": ["RightLeg", "RightToeBase"],
 		"ideal": 1.0, "extra": 1.1, "less": -0.35, "reach": 2.3, "shove": 5.6, "over": "Left", "damage": 6.0, "heavy": false, "stop": 0.07, "kick": 0.9},
-	"ref_kick_fly": {"play": [[0.0, 0.0], [1.16, 1.16]], "hit": [0.335, 0.52], "chain": 0.80, "cancel": 0.78, "limb": ["LeftLeg", "LeftToeBase"],
+	"ref_kick_fly": {"round": 0.34, "play": [[0.0, 0.0], [1.16, 1.16]], "hit": [0.335, 0.52], "chain": 0.80, "cancel": 0.78, "limb": ["LeftLeg", "LeftToeBase"],
 		"ideal": 1.15, "extra": 1.6, "reach": 4.6, "shove": 7.4, "damage": 14.0, "heavy": true, "stop": 0.09, "kick": 1.4},
 }
 

@@ -105,7 +105,7 @@ func path(rows: Array, loop := false, fast := 0.12) -> Array:
 			for k in ROUND:
 				var y := Basis(b, deg_to_rad(k * STEP)) * refs[i]
 				var st := strain(a[0], a[1], held(b, y))
-				var c := pow(st.x / 80.0, 2) + _over(st.x, 85.0, 18.0) + pow(st.y / 60.0, 2) + _over(st.y, 65.0, 14.0) + pow(th / 70.0, 2)
+				var c := pow(st.x / 80.0, 2) + _over(st.x, 85.0, 18.0) + pow(st.y / 50.0, 2) + _over(st.y, 50.0, 10.0) + pow(th / 70.0, 2)
 				if cut > 0.0:
 					c += cut * 0.8 * (1.0 - pow(y.dot(tip.normalized()), 2))
 				here[p * ROUND + k] = c

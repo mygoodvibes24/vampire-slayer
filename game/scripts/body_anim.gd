@@ -29,8 +29,14 @@ var rest_q: Array[Quaternion] = []
 var own := PackedByteArray() # bones someone else turns (fingers, helpers)
 var twists: Array[Dictionary] = []
 var up_chain := {} # bone -> the bones from the hips to it
-var _from_q: Array[Quaternion] = []
-var _from_hips := Vector3.ZERO
+var _shown: Array[Quaternion] = [] # the last two poses on screen, and the seconds between them
+var _shown_was: Array[Quaternion] = []
+var _shown_hips := Vector3.ZERO
+var _shown_dt := 0.0
+var _dt := 0.0
+var _off: Array = [] # per bone while a move eases in: [axis, polynomial] of what is left of the last one
+var _off_hips := Vector3.ZERO
+var _off_new := false
 var _fade := 0.0
 var _fade_len := 0.0
 
@@ -102,11 +108,55 @@ func mix(c: Dictionary, t: float, w := 1.0, only := PackedFloat32Array(), centre
 
 
 ## The next poses ease in from the one on screen now over `secs`.
+##
+## What is kept is not the old pose but how far it was from the new one and how fast every joint was going:
+## that difference dies away while the new move already runs. So an arm that was swinging swings on into
+## the next move, and nothing stops dead or jumps.
 func ease_from_here(secs: float) -> void:
-	_from_q = q.duplicate()
-	_from_hips = hips
 	_fade = secs
 	_fade_len = secs
+	_off_new = true
+
+
+## The rest of a start `x` with speed `v` that has to be 0, and at rest, after `T`: its six factors.
+static func _die(x: float, v: float, T: float) -> PackedFloat32Array:
+	v = minf(v, x * 1.5 / T) # (swings on a little, never far)
+	if v < 0.0:
+		T = minf(T, -5.0 * x / v)
+	if T < 0.005:
+		return PackedFloat32Array([0, 0, 0, 0, 0, 0, 0.005])
+	var a := maxf((-8.0 * v * T - 20.0 * x) / (T * T), 0.0)
+	return PackedFloat32Array([x, v, a * 0.5, -(3.0 * a * T * T + 12.0 * v * T + 20.0 * x) / (2.0 * T * T * T),
+		(3.0 * a * T * T + 16.0 * v * T + 30.0 * x) / (2.0 * pow(T, 4.0)), -(a * T * T + 6.0 * v * T + 12.0 * x) / (2.0 * pow(T, 5.0)), T])
+
+
+static func _left(p: PackedFloat32Array, t: float) -> float:
+	return 0.0 if t >= p[6] else p[0] + t * (p[1] + t * (p[2] + t * (p[3] + t * (p[4] + t * p[5]))))
+
+
+func _start_fade() -> void:
+	_off_new = false
+	_off.resize(q.size())
+	for i in q.size():
+		_off[i] = null
+		if own[i]:
+			continue
+		var d := (_shown[i] * q[i].inverse()).normalized()
+		if d.w < 0.0:
+			d = -d
+		var x := d.get_angle()
+		if x < 0.002:
+			continue
+		var axis := d.get_axis()
+		var v := 0.0
+		if _shown_dt > 0.0:
+			var w := (_shown[i] * _shown_was[i].inverse()).normalized()
+			if w.w < 0.0:
+				w = -w
+			if w.get_angle() > 0.0005:
+				v = w.get_axis().dot(axis) * w.get_angle() / _shown_dt
+		_off[i] = [axis, _die(x, v, _fade_len)]
+	_off_hips = _shown_hips - hips
 
 
 func fade_share() -> float:
@@ -114,18 +164,31 @@ func fade_share() -> float:
 
 
 func fade_in(delta: float) -> void:
+	_dt = delta
 	if _fade <= 0.0:
 		return
-	_fade -= delta
-	var w := fade_share()
-	if w >= 1.0:
+	if _shown.size() != q.size():
+		_fade = 0.0
 		return
+	if _off_new:
+		_start_fade()
+	_fade -= delta
+	if _fade <= 0.0:
+		return
+	var t := _fade_len - _fade
 	for i in q.size():
-		q[i] = _from_q[i].slerp(q[i], w)
-	hips = _from_hips.lerp(hips, w)
+		if _off[i] != null:
+			q[i] = (Quaternion(_off[i][0], _left(_off[i][1], t)) * q[i]).normalized()
+	hips += _off_hips * (1.0 - fade_share())
 
 
 func show_pose() -> void:
+	if _dt > 0.0 or _shown.is_empty():
+		_shown_was = _shown if not _shown.is_empty() else q.duplicate()
+		_shown_dt = _dt if not _shown.is_empty() else 0.0
+		_dt = 0.0
+	_shown = q.duplicate()
+	_shown_hips = hips
 	for i in q.size():
 		if not own[i]:
 			skel.set_bone_pose_rotation(i, q[i])
@@ -199,6 +262,31 @@ func clip_bone(c: Dictionary, t: float, bone: String) -> Transform3D:
 		p += r * rest[l[i]]
 		r = r * (a.rotation_track_interpolate(c.rot[l[i]], t) if c.rot[l[i]] >= 0 else q[l[i]])
 	return Transform3D(Basis(r.normalized()), p)
+
+
+## Leans the whole of him over his planted boots: `lean` radians ahead (+) and to his left (+), `twist` his
+## shoulders to the left against his hips, `dip` metres down. The boots stay as they are.
+func weigh(lean: Vector2, twist: float, dip: float) -> void:
+	if lean.length() < 0.002 and absf(twist) < 0.002 and absf(dip) < 0.001:
+		return
+	var feet := {}
+	for s in ["Left", "Right"]:
+		feet[s] = bone_at(s + "Foot")
+	var tip := Quaternion(Vector3.RIGHT, lean.x * 0.45) * Quaternion(Vector3.BACK, -lean.y * 0.45)
+	var g := q[0]
+	q[0] = (tip * Quaternion(Vector3.UP, -twist * 0.35) * g).normalized()
+	hips += Vector3(lean.y * 0.30, -dip, lean.x * 0.30)
+	for b in [["Spine02", 0.2], ["Spine01", 0.2], ["Spine", 0.15]]:
+		over(b[0], Quaternion(Vector3.UP, twist * 0.45) * Quaternion(Vector3.RIGHT, lean.x * b[1]) * Quaternion(Vector3.BACK, -lean.y * b[1]))
+	for s in feet:
+		ankle_to(s, feet[s].origin, feet[s].basis.get_rotation_quaternion())
+
+
+## Turns a joint, and all that hangs on it, by `r` in skeleton space.
+func over(j: String, r: Quaternion) -> void:
+	var i := joint(j)
+	var g := bone_at(j).basis.get_rotation_quaternion()
+	q[i] = (q[i] * g.inverse() * r * g).normalized()
 
 
 # ---------------------------------------------------------------- feet

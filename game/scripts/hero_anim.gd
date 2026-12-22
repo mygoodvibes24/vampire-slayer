@@ -48,13 +48,20 @@ var face: MeshInstance3D
 var _lids := -1 # its blink shape
 var _blink := 2.0 # seconds to the next one
 var _breath := 0.0
+var push := Vector2.ZERO # how hard he speeds up (+) or brakes, and turns to his left, m/s/s (hero.gd)
+var lead := 0.0 # radians to his left he means to turn: his eyes are there first
+var _weight := Vector3.ZERO # lean ahead, lean left, dip: springs, so he sways past and settles
+var _weight_v := Vector3.ZERO
+var _lag := 0.0 # his shoulders come round after his hips
+var _lag_v := 0.0
 var _pins := {} # foot -> its spot on the street, or none while he walks
+var _slack := {} # foot -> how far it still is from where the walk has it
 var _step := {} # foot -> [from, seconds into the step]
 
 
 func setup(m: Node3D) -> void:
 	model = m
-	setup_clips(m, ["ref_idle", "walk", "run", "sprint", "walk_sword", "run_sword", "sprint_sword", "heavy", "ref_stance"] + Swings.ALL.keys().filter(func(n): return n != "heavy"))
+	setup_clips(m, ["ref_idle", "walk", "run", "sprint", "walk_sword", "run_sword", "sprint_sword", "ref_stance"] + Swings.ALL.keys())
 	upper.resize(skel.get_bone_count())
 	for j in UPPER:
 		upper[joint(j)] = UPPER[j]
@@ -162,14 +169,30 @@ func update(delta: float, v: float) -> void:
 		var at := lerpf(Swings.WIND[0], Swings.WIND[1], raise)
 		var much := smoothstep(0.0, 0.45, raise)
 		var still := 1.0 - smoothstep(0.1, 0.9, v)
-		mix(clips.heavy, at, much * still, PackedFloat32Array(), true)
-		mix(clips.heavy, at, much * (1.0 - still), upper)
+		mix(clips.ref_heavy, at, much * still, PackedFloat32Array(), true)
+		mix(clips.ref_heavy, at, much * (1.0 - still), upper)
+	_sway(delta, v)
 	fade_in(delta)
 	if v < 0.12 and delta > 0.0:
 		_stand(delta)
 	else:
-		_pins.clear()
+		_set_off(delta)
 	_finish(delta)
+
+
+## What his own weight does to him on the move: he leans into a start and into a turn, sits back on his heels
+## when he stops and comes up from it; hips and shoulders work against each other with every step.
+func _sway(delta: float, v: float) -> void:
+	var want := Vector3(clampf(push.x * 0.021, -0.20, 0.17), clampf(push.y * 0.016, -0.17, 0.17), clampf(-push.x * 0.007, 0.0, 0.07))
+	var parts := maxi(1, ceili(delta / 0.012))
+	var h := delta / parts
+	for i in parts:
+		_weight_v += ((want - _weight) * 130.0 - _weight_v * 14.0) * h
+		_weight += _weight_v * h
+		_lag_v += ((clampf(-lead * 0.35, -0.3, 0.3) - _lag) * 110.0 - _lag_v * 15.0) * h
+		_lag += _lag_v * h
+	var stride := bone_at("LeftFoot").origin.z - bone_at("RightFoot").origin.z
+	weigh(Vector2(_weight.x, _weight.y), _lag + stride * 0.20 * smoothstep(0.2, 1.2, v), _weight.z)
 
 
 func _name(c: Dictionary) -> String:
@@ -235,6 +258,7 @@ static func hop_time(extra: float) -> float:
 func swing(n: String, time: float, k: float, extra: float, gone: float, way: float, delta: float) -> void:
 	t += delta
 	_pins.clear()
+	_slack.clear()
 	ready = 1.0 if sheath.armed() else 0.0
 	var m: Dictionary = Swings.ALL[n]
 	mix(clips[n], time, 1.0, PackedFloat32Array(), true)
@@ -330,7 +354,9 @@ func _eyes(delta: float) -> void:
 		if absf(off) < 1.9:
 			want.x = wrapf(c + clampf(off, -1.25, 1.25) - atan2(face.x, face.z), -PI, PI)
 			want.y = clampf(atan2(to.y, Vector2(to.x, to.z).length()), -0.35, 0.35) * 0.8
-	_look = _look.lerp(want, 1.0 - exp(-7.0 * delta))
+	elif absf(lead) > 0.05:
+		want.x = clampf(lead * 0.8, -0.8, 0.8)
+	_look = _look.lerp(want, 1.0 - exp(-(7.0 if watch != null else 11.0) * delta))
 	if _look.length() < 0.004:
 		return
 	for b in [["neck", 0.4], ["Head", 0.6]]: # (the neck carries the head along: it ends on the whole turn)
@@ -341,6 +367,21 @@ func _eyes(delta: float) -> void:
 		var f := (g * skel.get_bone_global_rest(i).basis.get_rotation_quaternion().inverse()) * Vector3.BACK
 		var side := Vector3.UP.cross(f * Vector3(1, 0, 1)).normalized()
 		q[i] = (parent.inverse() * Quaternion(Vector3.UP, _look.x * share) * Quaternion(side, -_look.y * share) * g).normalized()
+
+
+## Off he goes: the boots leave the spots they stood on over a moment, not in one frame.
+func _set_off(delta: float) -> void:
+	var x := model.global_transform
+	for s in _pins:
+		_slack[s] = (_pins[s] - x * bone_at(s + "ToeBase").origin) * Vector3(1, 0, 1)
+	_pins.clear()
+	for s in _slack.keys():
+		_slack[s] *= exp(-13.0 * delta)
+		if _slack[s].length() < 0.004:
+			_slack.erase(s)
+			continue
+		var p: Vector3 = bone_at(s + "Foot").origin + x.affine_inverse().basis * _slack[s]
+		leg_to(s, Vector2(p.x, p.z), 1.0)
 
 
 ## Standing: the boots stay where they are; when the body has moved on, one at a time steps after it.
