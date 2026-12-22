@@ -49,3 +49,31 @@ on_top={
 "type": "vec4",
 "value": Vector4(0, 0, 0, 0)
 }
+people_light={
+"type": "sampler2D",
+"value": "res://assets/club/people_light.png"
+}
+club_main={
+"type": "vec4",
+"value": Vector4(1, 0, 1, 0)
+}
+club_back={
+"type": "vec4",
+"value": Vector4(1, 0, 0, 0)
+}
+beam0={
+"type": "vec4",
+"value": Vector4(0, -1, 0, 0)
+}
+beam1={
+"type": "vec4",
+"value": Vector4(0, -1, 0, 0)
+}
+beam2={
+"type": "vec4",
+"value": Vector4(0, -1, 0, 0)
+}
+beam3={
+"type": "vec4",
+"value": Vector4(0, -1, 0, 0)
+}

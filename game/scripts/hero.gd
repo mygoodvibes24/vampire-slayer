@@ -526,8 +526,13 @@ func _bind(delta: float) -> void:
 		bound.emit()
 
 
+var looks_to = null # in a scene (cinema.gd): the place he looks at
+
+
 ## Whole again, for a new try.
 func revive() -> void:
+	looks_to = null
+	anim.say = 0.0
 	health = HEALTH
 	since_hurt = 99.0
 	safe_t = 0.0
@@ -1158,7 +1163,9 @@ func _flat(v: Vector3) -> float:
 ## Sword in hand, his eyes go to the next one: whoever is nearest that he can see. Not while he strikes,
 ## and never to the one he stabs behind him.
 func _watch() -> void:
-	anim.watch = null
+	anim.watch = looks_to
+	if looks_to != null:
+		return
 	if aiming or not _hip.is_empty():
 		anim.watch = pistol.point
 		return

@@ -1,6 +1,6 @@
 extends Node
 ## The game's sounds: a few players made once, every clip loaded up front. Ogg only: a WAV on the web
-## crashed the iPhone. Two volumes, both in Options: Sounds, and Rain and city.
+## crashed the iPhone. Three volumes, all in Options: Sounds, Music, and Rain and city.
 
 const DIR := "res://assets/audio/"
 ## name -> [clips, loudness (dB)]
@@ -37,9 +37,19 @@ const CLIPS := {
 	"horn_long": [["horn_2"], -14.0],
 	"brakes": [["brakes"], -14.0],
 	"bump": [["bump"], -3.0],
+	"paper": [["paper"], -12.0],
+	"door_big": [["door_big"], -6.0],
+	"crowd_hiss": [["crowd_hiss"], -5.0],
+	"music_stop": [["music_stop"], -5.0],
+	"switch_big": [["switch_big"], -6.0],
+	"lift_bell": [["lift_bell"], -12.0],
+	"lift_run": [["lift_run"], -10.0],
 }
 const BEDS := {"street": -13.0, "rain_patter": -20.0}
 const ROLL := -13.0 # a car going by: its engine and its tyres on the wet street
+## Music (tools/club/music.py), a loop at a time. The first two are the same music, heard in the room and through walls.
+const MUSIC := {"club_party": -12.0, "club_wall": -9.0, "club_fight": -12.0, "club_dread": -13.0}
+const SAME := ["club_party", "club_wall"]
 const FAR := [["siren_far", -25.0], ["wind_gust_1", -22.0], ["wind_gust_2", -23.0]]
 const FAR_EVERY := [22.0, 48.0] # seconds between far-off sounds
 
@@ -55,6 +65,9 @@ var _far := AudioStreamPlayer.new()
 var _far_t := 14.0
 var _bed_gain := 0.0
 var _last := {}
+var music_now := "" # what plays, or ""
+var _music: Array = [] # {player, name, gain, to, speed}
+var _in := false # indoors: no rain, no street
 
 
 func _init() -> void:
@@ -63,7 +76,7 @@ func _init() -> void:
 
 
 func _ready() -> void:
-	for b in ["Sounds", "Street"]:
+	for b in ["Sounds", "Street", "Music"]:
 		if AudioServer.get_bus_index(b) < 0:
 			AudioServer.add_bus()
 			AudioServer.set_bus_name(AudioServer.bus_count - 1, b)
@@ -110,7 +123,7 @@ func _ready() -> void:
 
 
 func apply() -> void:
-	for b in [["Sounds", Settings.sound_volume], ["Street", Settings.street_volume]]:
+	for b in [["Sounds", Settings.sound_volume], ["Street", Settings.street_volume], ["Music", Settings.music_volume]]:
 		var i := AudioServer.get_bus_index(b[0])
 		AudioServer.set_bus_volume_db(i, linear_to_db(maxf(b[1], 0.001)))
 		AudioServer.set_bus_mute(i, b[1] < 0.01)
@@ -181,6 +194,52 @@ func _roll(delta: float) -> void:
 		p.pitch_scale = clampf(0.72 + c.v * 0.045 + maxf(c.a, 0.0) * 0.03, 0.6, 1.35)
 
 
+## Changes the music over `secs`; "": none. `louder` in dB.
+func music(n: String, secs := 1.5, louder := 0.0) -> void:
+	music_now = n
+	if DisplayServer.get_name() == "headless" or not on:
+		return
+	var from := 0.0
+	var found := false
+	for m in _music:
+		if m.name == n:
+			m.to = db_to_linear(louder)
+			found = true
+		else:
+			if n in SAME and m.name in SAME and m.player.playing:
+				from = m.player.get_playback_position()
+			m.to = 0.0
+		m.speed = 1.0 / maxf(secs, 0.02)
+	if n == "" or found:
+		return
+	var p := AudioStreamPlayer.new()
+	var s: AudioStreamOggVorbis = load(DIR + n + ".ogg")
+	s.loop = true
+	p.stream = s
+	p.bus = "Music"
+	p.volume_db = -60.0
+	add_child(p)
+	p.play(from)
+	_music.append({"player": p, "name": n, "gain": 0.0, "to": db_to_linear(louder), "speed": 1.0 / maxf(secs, 0.02)})
+
+
+## The rain and the street are shut out.
+func indoors(yes: bool) -> void:
+	_in = yes
+
+
+func _play_music(delta: float) -> void:
+	for i in range(_music.size() - 1, -1, -1):
+		var m: Dictionary = _music[i]
+		var to: float = m.to * (0.35 if get_tree().paused else 1.0)
+		if absf(m.gain - to) > 0.001:
+			m.gain = move_toward(m.gain, to, delta * m.speed)
+			m.player.volume_db = MUSIC[m.name] + linear_to_db(maxf(m.gain, 0.001))
+		elif m.to <= 0.0:
+			m.player.queue_free()
+			_music.remove_at(i)
+
+
 func _free(list: Array) -> Node:
 	for p in list:
 		if not p.playing:
@@ -193,14 +252,15 @@ func _free(list: Array) -> Node:
 func _process(delta: float) -> void:
 	if not on or DisplayServer.get_name() == "headless":
 		return
-	var gain := move_toward(_bed_gain, 0.35 if get_tree().paused else 1.0, delta * 0.8)
+	_play_music(delta)
+	var gain := move_toward(_bed_gain, 0.0 if _in else 0.35 if get_tree().paused else 1.0, delta * 0.8)
 	if gain != _bed_gain: # (every write makes the engine swap a block its mixer may be reading)
 		_bed_gain = gain
 		for i in _beds.size():
 			_beds[i].volume_db = BEDS.values()[i] + linear_to_db(maxf(_bed_gain, 0.001))
 	_roll(delta)
 	_far_t -= delta
-	if _far_t <= 0.0 and not get_tree().paused:
+	if _far_t <= 0.0 and not _in and not get_tree().paused:
 		_far_t = randf_range(FAR_EVERY[0], FAR_EVERY[1])
 		var f: Array = FAR.pick_random()
 		_far.stream = load(DIR + f[0] + ".ogg")

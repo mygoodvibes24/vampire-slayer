@@ -91,7 +91,9 @@ const ALL := {
 			["left arm", "LeftForeArm", "LeftHand", 0.04], ["right arm", "RightForeArm", "RightHand", 0.04], ["left leg", "LeftUpLeg", "LeftLeg", 0.10], ["right leg", "RightUpLeg", "RightLeg", 0.10], ["left leg", "LeftLeg", "LeftFoot", 0.05], ["right leg", "RightLeg", "RightFoot", 0.05]],
 		"wear": [{"skin": Color(0.88, 0.89, 0.93)},
 			{"skin": Color(0.88, 0.89, 0.95), "cloth1": Color(1.0, 1.0, 1.0), "cloth2": Color(0.10, 1.0, 1.0), "hair": Color(46, 44, 37)},
-			{"skin": Color(0.79, 0.78, 0.79), "cloth1": Color(5.6, 1.0, 1.2), "cloth2": Color(0.16, 1.6, 1.4), "hair": Color(9.0, 2.2, 1.5)}],
+			{"skin": Color(0.79, 0.78, 0.79), "cloth1": Color(5.6, 1.0, 1.2), "cloth2": Color(0.16, 1.6, 1.4), "hair": Color(9.0, 2.2, 1.5)},
+			{"skin": Color(0.95, 0.94, 0.97), "cloth1": Color(6.5, 0.35, 0.45), "cloth2": Color(2.6, 0.20, 0.24), "hair": Color(0.45, 0.42, 0.50)}, # Vesper
+			{"skin": Color(1.45, 1.12, 0.95), "cloth1": Color(1.3, 1.5, 1.9), "cloth2": Color(1.2, 1.2, 1.3), "hair": Color(6.0, 4.6, 3.6)}],
 	},
 	"doorman": {
 		"scene": "res://assets/characters/doorman/doorman.glb",
@@ -105,7 +107,7 @@ const ALL := {
 		"claws": 0.32,
 		"hit": [["body", "Hips", "Spine01", 0.27], ["body", "Spine01", "Spine", 0.29], ["head", "neck", "Head", 0.15, 0.10], ["left arm", "LeftArm", "LeftForeArm", 0.11], ["right arm", "RightArm", "RightForeArm", 0.11],
 			["left arm", "LeftForeArm", "LeftHand", 0.09], ["right arm", "RightForeArm", "RightHand", 0.09], ["left leg", "LeftUpLeg", "LeftLeg", 0.13], ["right leg", "RightUpLeg", "RightLeg", 0.13], ["left leg", "LeftLeg", "LeftFoot", 0.09], ["right leg", "RightLeg", "RightFoot", 0.09]],
-		"wear": [{"skin": Color(0.88, 0.89, 0.93)}],
+		"wear": [{"skin": Color(0.88, 0.89, 0.93)}, {"skin": Color(0.80, 0.80, 0.86), "cloth1": Color(4.0, 0.6, 0.7), "cloth2": Color(0.5, 0.5, 0.6)}],
 	},
 }
 

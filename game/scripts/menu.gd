@@ -4,6 +4,7 @@ extends Control
 
 signal play
 signal story(anew: bool)
+signal chapter(n: int)
 signal resume
 signal to_title
 signal again
@@ -11,6 +12,8 @@ signal again
 const BONE := Color(0.93, 0.90, 0.84)
 const DIM := Color(0.93, 0.90, 0.84, 0.66)
 const RED := Color(0.50, 0.035, 0.035)
+
+const CHAPTERS := [["The Long Night", "Two nights without power. Walk up Merrow Street to The Lantern."], ["The Lantern", "A vampire nightclub. You are not on the list."]]
 
 var paused := false # pause menu instead of the main menu
 var page := "main"
@@ -111,14 +114,14 @@ func show_page(p: String) -> void:
 				sub.add_theme_font_size_override("font_size", 24)
 				col.add_child(sub)
 				_gap(col, 6)
-				if Settings.kept("long_night") > 0:
-					var both := HBoxContainer.new()
-					both.add_theme_constant_override("separation", 12)
-					col.add_child(both)
-					first = _button(both, "Continue story", func(): story.emit(false), true, 300)
-					_button(both, "New", func(): story.emit(true), false, 138)
+				var both := HBoxContainer.new()
+				both.add_theme_constant_override("separation", 12)
+				col.add_child(both)
+				if Settings.chapter() != "":
+					first = _button(both, "Continue story", func(): story.emit(false), true, 288)
 				else:
-					first = _button(col, "Story", func(): story.emit(true), true)
+					first = _button(both, "Story", func(): story.emit(true), true, 288)
+				_button(both, "Chapters", func(): show_page.call_deferred("chapters"), false, 138).add_theme_font_size_override("font_size", 24)
 				_button(col, "Practice", func(): play.emit())
 			_phone_switch(col)
 			var row := HBoxContainer.new()
@@ -128,6 +131,21 @@ func show_page(p: String) -> void:
 			_button(row, "Controls", func(): show_page.call_deferred("controls"), false, 219)
 			if paused:
 				_button(col, "Main menu", func(): to_title.emit())
+		"chapters":
+			_heading(col, "Chapters", 70)
+			_gap(col, 6)
+			for i in CHAPTERS.size():
+				var b := _button(col, "%d   %s" % [i + 1, CHAPTERS[i][0]], func(): chapter.emit(i), true, 520)
+				b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+				var about := Label.new()
+				about.text = CHAPTERS[i][1]
+				about.add_theme_color_override("font_color", DIM)
+				about.add_theme_font_size_override("font_size", 22)
+				col.add_child(about)
+				_gap(col, 6)
+				if i == 0:
+					first = b
+			_button(col, "Back", func(): show_page.call_deferred("main"))
 		"dead":
 			_heading(col, "The night\nhas you", 92)
 			_gap(col, 10)
@@ -161,6 +179,7 @@ func show_page(p: String) -> void:
 			_flag(cols[1], "Story reminders", "reminders", false, w)
 			_flag(cols[1], "Practice: they attack", "passive", true, w)
 			_slider(cols[2], "Sounds", "sound_volume", 0.0, 1.0, w)
+			_slider(cols[2], "Music", "music_volume", 0.0, 1.0, w)
 			_slider(cols[2], "Rain and city", "street_volume", 0.0, 1.0, w)
 			_flag(cols[2], "Show frame rate", "show_fps", false, w)
 			var note := Label.new()
@@ -190,6 +209,7 @@ func show_page(p: String) -> void:
 				["Reload", "By itself when it is empty or quiet", "R  /  D-pad down"],
 				["Finish", "ATTACK one on his knees or on the ground", "The same"],
 				["By the throat", "Hold ATTACK on one on his knees, or ATTACK one reeling at a wall", "The same"],
+				["Use, read, open", "USE, when something is in reach", "E  /  D-pad right"],
 				["Bandage", "Round button, top left; it takes a moment", "H  /  D-pad up"],
 				["One has you", "Tap anything, fast", "Space or any of these  /  A"],
 				["Look, distance", "Drag the right half, CAM button", "Mouse, C  /  right stick, Y"],

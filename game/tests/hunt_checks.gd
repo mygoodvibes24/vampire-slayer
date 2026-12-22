@@ -586,12 +586,13 @@ func _players() -> void:
 	# one who only ever taps ATTACK: they do not let him
 	skill = 0.0
 	var hits := 0
-	for s in 6:
+	for s in 12:
 		var r: Array = await _play_group(1, _simple, 120.0, 60 + s)
 		hits += r[3]
 		print("      masher %d: %s in %.0f s, health %.0f, struck %d times" % [s, "won" if r[0] else ("died" if h.dead() else "NOTHING"), r[1], r[2], r[3]])
 	skill = 1.0
-	check("one who only cuts is struck, in six fights with group 2", hits, 18, 99, "times")
+	# (three times a fight, as ever; over twelve of them, for six come out anywhere between 17 and 28)
+	check("one who only cuts is struck, in twelve fights with group 2", hits, 36, 198, "times")
 	check("  with health left, on the average", left, 25, 100)
 	# one who never dashes, never binds himself up and only now and then swings, from the start of the game on
 	skill = 0.0

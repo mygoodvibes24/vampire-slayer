@@ -14,15 +14,7 @@ var _closed := {} # cell -> how many of them close it
 
 
 func build(street: Node3D) -> void:
-	_from = Vector2(-street.PLAY_X, street.PLAY_MIN)
-	var many := Vector2i(int(ceil(street.PLAY_X * 2.0 / CELL)), int(ceil((street.PLAY_MAX - street.PLAY_MIN) / CELL)))
-	grid.region = Rect2i(Vector2i.ZERO, many)
-	grid.cell_size = Vector2(CELL, CELL)
-	grid.offset = _from + Vector2(CELL, CELL) * 0.5
-	grid.diagonal_mode = AStarGrid2D.DIAGONAL_MODE_ONLY_IF_NO_OBSTACLES
-	grid.default_compute_heuristic = AStarGrid2D.HEURISTIC_OCTILE
-	grid.default_estimate_heuristic = AStarGrid2D.HEURISTIC_OCTILE
-	grid.update()
+	var many := _lay(Vector2(-street.PLAY_X, street.PLAY_MIN), Vector2(street.PLAY_X, street.PLAY_MAX))
 	# the houses on the four corners
 	var side: float = street.WS.STREET_HALF - BODY
 	for z in many.y:
@@ -37,8 +29,35 @@ func build(street: Node3D) -> void:
 				_close(c)
 
 
+## The same for any other place: a field from corner to corner, and what stands in it.
+func build_in(from: Vector2, to: Vector2, bodies: Array) -> void:
+	_lay(from, to)
+	for b in bodies:
+		for c in b.get_children():
+			if c is CollisionShape3D:
+				_close(c)
+
+
+## Closes what `shape` covers, or opens it again (a door).
+func shut(shape: CollisionShape3D, yes: bool) -> void:
+	_close(shape, yes)
+
+
+func _lay(from: Vector2, to: Vector2) -> Vector2i:
+	_from = from
+	var many := Vector2i(int(ceil((to.x - from.x) / CELL)), int(ceil((to.y - from.y) / CELL)))
+	grid.region = Rect2i(Vector2i.ZERO, many)
+	grid.cell_size = Vector2(CELL, CELL)
+	grid.offset = _from + Vector2(CELL, CELL) * 0.5
+	grid.diagonal_mode = AStarGrid2D.DIAGONAL_MODE_ONLY_IF_NO_OBSTACLES
+	grid.default_compute_heuristic = AStarGrid2D.HEURISTIC_OCTILE
+	grid.default_estimate_heuristic = AStarGrid2D.HEURISTIC_OCTILE
+	grid.update()
+	return many
+
+
 ## Closes what a shape covers, a body's width wider.
-func _close(c: CollisionShape3D) -> void:
+func _close(c: CollisionShape3D, yes := true) -> void:
 	var lo := Vector3.INF
 	var hi := -Vector3.INF
 	if c.shape is BoxShape3D:
@@ -65,7 +84,7 @@ func _close(c: CollisionShape3D) -> void:
 			var p := inv * Vector3(_from.x + (i + 0.5) * CELL, x.origin.y, _from.y + (j + 0.5) * CELL)
 			var off := Vector2(maxf(maxf(lo.x - p.x, p.x - hi.x), 0.0), maxf(maxf(lo.z - p.z, p.z - hi.z), 0.0))
 			if off.length() < BODY:
-				grid.set_point_solid(Vector2i(i, j))
+				grid.set_point_solid(Vector2i(i, j), yes)
 
 
 ## A car that has come to a stand closes its place, and opens it again when it drives on. `half`: its half width and

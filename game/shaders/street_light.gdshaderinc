@@ -25,6 +25,62 @@ global uniform vec4 lamps;
 // where Dominic's feet are when he is up on a car or the bus (xyz), and how dark his shadow there is (w); main.gd
 global uniform vec4 on_top;
 
+// ---- inside The Lantern (everything beyond z 200, club.gd): its light was worked out beforehand (tools/club). People
+// read theirs from one picture of the whole club: how much comes there (left: as it is, right: with the other lights),
+// and below each, which way it comes from.
+global uniform sampler2D people_light : filter_linear, repeat_disable;
+global uniform vec4 club_main; // the big room: its two states of light, how hard the music goes (0: stopped), beats so far
+global uniform vec4 club_back; // the rooms behind it: battery light, mains, and how dark the cellar is
+global uniform vec4 beam0; // four lamps over the dance floor: which way each looks, how bright
+global uniform vec4 beam1;
+global uniform vec4 beam2;
+global uniform vec4 beam3;
+
+bool in_club(vec3 p) {
+	return p.z > 200.0;
+}
+
+vec2 club_state(vec3 p) {
+	if (p.x < -11.2) {
+		return club_back.xy;
+	}
+	if (p.x > 12.0 && p.z > 315.0) { // the cellar
+		return vec2(1.0 - club_back.z, 0.0);
+	}
+	return p.z < 310.2 || p.x > 12.0 ? vec2(1.0, 0.0) : club_main.xy;
+}
+
+vec3 club_mean(vec3 p) {
+	vec2 u = clamp((p.xz - vec2(-32.0, 300.0)) / 128.0, vec2(0.002), vec2(0.498));
+	vec2 w = club_state(p);
+	vec3 a = texture(people_light, u).rgb;
+	vec3 b = texture(people_light, u + vec2(0.5, 0.0)).rgb;
+	return (a * a * w.x + b * b * w.y) * 4.0;
+}
+
+vec3 club_way(vec3 p) {
+	vec2 u = clamp((p.xz - vec2(-32.0, 300.0)) / 128.0, vec2(0.002), vec2(0.498)) + vec2(0.0, 0.5);
+	vec2 w = club_state(p);
+	return ((texture(people_light, u).rgb - 0.5) * w.x + (texture(people_light, u + vec2(0.5, 0.0)).rgb - 0.5) * w.y) * 4.0 / max(w.x + w.y, 0.01);
+}
+
+vec3 one_beam(vec3 p, vec3 n, vec3 at, vec4 b, vec3 col) {
+	vec3 d = p - at;
+	float l2 = dot(d, d);
+	d /= sqrt(l2);
+	float c = smoothstep(0.955, 0.985, dot(d, b.xyz));
+	return col * (c * b.w * 26.0 / l2 * (0.25 + 0.75 * max(-dot(n, d), 0.0)));
+}
+
+// the lamps that swing over the dance floor (club.gd turns them)
+vec3 beams(vec3 p, vec3 n) {
+	if (p.z < 310.4 || p.x < -11.0 || p.x > 11.0) {
+		return vec3(0.0);
+	}
+	return one_beam(p, n, vec3(-5.6, 5.3, 315.2), beam0, vec3(1.0, 0.10, 0.25)) + one_beam(p, n, vec3(5.6, 5.3, 315.2), beam1, vec3(0.45, 0.15, 1.0))
+		+ one_beam(p, n, vec3(-5.6, 5.3, 322.8), beam2, vec3(0.15, 0.35, 1.0)) + one_beam(p, n, vec3(5.6, 5.3, 322.8), beam3, vec3(1.0, 0.20, 0.55));
+}
+
 float under_him(vec3 p, vec3 n) {
 	vec3 d = p - on_top.xyz;
 	float r = dot(d.xz, d.xz);
@@ -68,6 +124,9 @@ float haze_amount(float dist, float y) {
 vec3 with_haze(vec3 col, vec3 p, vec3 eye) {
 	vec3 d = p - eye;
 	float l = length(d);
+	if (in_club(p)) { // smoke, lit by what is lit there
+		return mix(col, (club_mean(p - d * 0.35) * vec3(0.17, 0.15, 0.19) + 0.002), 1.0 - exp(-max(l - 1.5, 0.0) * 0.026));
+	}
 	return mix(col, haze_color(d / max(l, 0.001)), haze_amount(l, p.y));
 }
 

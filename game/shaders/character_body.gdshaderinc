@@ -103,10 +103,30 @@ void fragment() {
 	float g = clamp(mix(gloss, 1.0 - orm.g, has_orm * 0.6) + 0.10, 0.05, 0.62);
 	vec3 diff;
 	vec3 spec;
-	lamp_light(wp, n, v, g, vec4(0.0), diff, spec);
-	vec4 sp = spill_at(wp);
 	float low = smoothstep(-0.1, 0.9, wp.y);
-	vec3 light = diff + ambient(n) * (1.25 + 1.3 * lift) + spill_light(wp, n, sp);
+	vec4 sp;
+	vec3 light;
+	bool club = in_club(wp);
+	vec3 mean = vec3(0.0);
+	if (club) {
+		mean = club_mean(wp) * 1.9;
+		vec3 way = club_way(wp);
+		float much = min(length(way), 1.0);
+		vec3 l = normalize(way + vec3(0.0, 0.05, 0.0));
+		diff = mean * max(1.0 + dot(way, n) * 1.25, 0.06) + beams(wp, n);
+		float shin = exp2(3.0 + g * 6.5);
+		spec = mean * much * pow(max(dot(n, normalize(l + v)), 0.0001), shin) * (shin + 8.0) * 0.10;
+		if (flash.w > 0.0) {
+			vec3 to = flash.xyz - wp;
+			diff += vec3(1.0, 0.70, 0.40) * flash.w / (dot(to, to) + 0.1) * (max(dot(n, normalize(to)), 0.0) * 0.9 + 0.1);
+		}
+		sp = vec4(mean, 1.0);
+		light = diff * (1.0 + 0.55 * lift) + mean * 0.12 + 0.012 + 0.020 * lift;
+	} else {
+		lamp_light(wp, n, v, g, vec4(0.0), diff, spec);
+		sp = spill_at(wp);
+		light = diff + ambient(n) * (1.25 + 1.3 * lift) + spill_light(wp, n, sp);
+	}
 #ifdef PARTS
 	// marble: skin takes more of a little light, cool, and never more than so much of a lamp's
 	vec3 cool = light * vec3(1.62, 1.80, 2.05) + vec3(0.010, 0.013, 0.018);
@@ -116,17 +136,17 @@ void fragment() {
 	float nv = dot(n, v);
 	float f = nv > 0.0 ? pow(1.0 - min(nv, 1.0), 4.0) : 0.0; // folds that face away get no rim
 	col += spec * (0.035 + 0.05 * g) * ao;
-	col += (haze_color(reflect(-v, n)) * 1.5 + sp.rgb * 0.10) * (0.05 + f * 0.7) * (0.35 + g) * ao * rim;
+	col += ((club ? mean * 0.55 : haze_color(reflect(-v, n)) * 1.5) + sp.rgb * 0.10) * (0.05 + f * 0.7) * (0.35 + g) * ao * rim;
 	if (lift > 0.0) { // the lit haze behind and above him catches his outline, strongest from above
 		float e = 1.0 - clamp(nv, 0.0, 1.0);
-		col += (haze_color(vec3(0.0, 0.10, 1.0)) * 0.5 + LAMP_COL * 0.035) * lift * (e * e * (0.45 + 0.55 * n.y) * 1.0 + 0.010) * mix(0.4, 1.0, ao) * step(0.0, nv);
+		col += (club ? mean * 0.30 + 0.012 : haze_color(vec3(0.0, 0.10, 1.0)) * 0.5 + LAMP_COL * 0.035) * lift * (e * e * (0.45 + 0.55 * n.y) * 1.0 + 0.010) * mix(0.4, 1.0, ao) * step(0.0, nv);
 	}
 	float mt = metal < 0.0 ? orm.b : metal;
 	if (mt > 0.0) {
 		vec3 r = reflect(-v, n);
 		float edge = 0.55 + 0.45 * f;
 		// silver shows what it faces: the glowing haze above, the dark wet street below
-		vec3 sheen = haze_color(r) * mix(0.9, 8.0, smoothstep(-0.35, 0.55, r.y)) + sp.rgb * 0.45 + ambient(r) * 1.2 + LAMP_COL * 0.35 * smoothstep(0.35, 0.95, r.y);
+		vec3 sheen = club ? mean * mix(0.5, 2.2, smoothstep(-0.35, 0.75, r.y)) + 0.02 : haze_color(r) * mix(0.9, 8.0, smoothstep(-0.35, 0.55, r.y)) + sp.rgb * 0.45 + ambient(r) * 1.2 + LAMP_COL * 0.35 * smoothstep(0.35, 0.95, r.y);
 		col = mix(col, (alb * 0.75 + 0.10) * (sheen + diff * 0.10 + spec * 0.55) * edge * mix(0.7, 1.0, ao), mt);
 	}
 #ifdef PARTS

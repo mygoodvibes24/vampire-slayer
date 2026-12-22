@@ -39,3 +39,6 @@ Nothing from outside. The radio's clicks and static, the pounding, the payphone,
 
 ## Traffic
 Nothing from outside. The driving cars are the parked cars' two models with wheels of our own (`scripts/traffic.gd`). Their sounds (`car_by`, `horn_1`, `horn_2`, `brakes`, `bump`) are made from noise and sine waves by `tools/make_traffic_sounds.py`.
+
+## The Lantern, 2026-12
+Nothing from outside but surfaces already listed above. The rooms, furniture, signs, posters and light (`club/`) are built, painted and baked by `tools/club/` (letters: Cormorant Garamond, listed above, and DejaVu Sans, free licence, only as painted pixels); the crowd is a lighter copy of the vampires above. The music (`club_*`) is an own composition, played by `tools/club/music.py` from sine, saw and noise; so are `paper`, `door_big`, `crowd_hiss`, `music_stop`, `switch_big`, `lift_*`.

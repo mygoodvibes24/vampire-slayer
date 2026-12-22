@@ -16,6 +16,7 @@ var passive := false # practise in peace: the vampires only stand there
 var shake := true # the camera is knocked when the sword lands
 var sound_volume := 0.8
 var street_volume := 0.7
+var music_volume := 0.8
 var subtitles := true
 var subtitle_size := 0 # 0 normal, 1 large, 2 largest
 var reminders := true # after a while without getting on, a mission says again what there is to do
@@ -61,6 +62,7 @@ func _load() -> void:
 	passive = bool(c.get_value("play", "peace", false))
 	shake = bool(c.get_value("play", "shake", true))
 	sound_volume = clampf(float(c.get_value("play", "sound_volume", sound_volume)), 0.0, 1.0)
+	music_volume = clampf(float(c.get_value("play", "music_volume", music_volume)), 0.0, 1.0)
 	subtitles = bool(c.get_value("play", "subtitles", true))
 	subtitle_size = clampi(int(c.get_value("play", "subtitle_size", 0)), 0, 2)
 	reminders = bool(c.get_value("play", "reminders", true))
@@ -76,6 +78,15 @@ func kept(mission: String) -> int:
 	return int(at) if at is int or at is float else 0
 
 
+## The chapter of the story he is in the middle of, or "".
+func chapter() -> String:
+	for n in ["lantern", "long_night"]:
+		var s = saves.get(n)
+		if kept(n) > 0 or (s is Dictionary and s.get("going", false)):
+			return n
+	return ""
+
+
 func save() -> void:
 	var c := ConfigFile.new()
 	c.set_value("play", "phone_mode", phone_mode)
@@ -86,6 +97,7 @@ func save() -> void:
 	c.set_value("play", "shake", shake)
 	c.set_value("play", "sound_volume", sound_volume)
 	c.set_value("play", "street_volume", street_volume)
+	c.set_value("play", "music_volume", music_volume)
 	c.set_value("play", "subtitles", subtitles)
 	c.set_value("play", "subtitle_size", subtitle_size)
 	c.set_value("play", "reminders", reminders)

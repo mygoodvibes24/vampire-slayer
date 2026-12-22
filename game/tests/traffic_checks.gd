@@ -448,3 +448,28 @@ func _story() -> void:
 		check("   nearest to one of them", near, 0.2, 9, "m")
 		check("   stood", stood, 0, 1.5, "s")
 	t.clear()
+	# the game's own one, past the car he came in
+	m._start("long_night", true)
+	m.mode.cinema.drop()
+	m.set_process(false)
+	t.set_process(false)
+	var n: Node = m.mode
+	t.clear()
+	m.street.gate(0, true)
+	n.scene = false
+	n.beat = "walk"
+	n._did["flees"] = true
+	n._did["fled"] = true
+	h.place(Vector3(11, 0, 0), 0.0)
+	n._flees = t.send(1, 13.0)
+	n._flees.z = -40.0
+	var by := [9.0]
+	for i in int(12.0 / dt):
+		t._process(dt)
+		n._cars()
+		for c in t.out():
+			by[0] = minf(by[0], maxf(absf(c.x - 1.2) - 1.9, absf(c.z + 105.6) - 5.2))
+	check("past the car he came in, the nearest", by[0], 0.8, 3.0, "m")
+	check("   and gone", float(t.out().size()), 0, 0)
+	m._title()
+	t.clear()

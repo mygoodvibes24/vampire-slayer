@@ -7,7 +7,7 @@ signal skipped
 
 const BONE := Color(0.93, 0.91, 0.86)
 const LAMP := Color(1.0, 0.80, 0.50)
-const NAMES := {"TESS": Color(1.0, 0.80, 0.50), "DOMINIC": Color(0.78, 0.86, 0.95), "GIRL": Color(0.72, 0.92, 0.80)}
+const NAMES := {"TESS": Color(1.0, 0.80, 0.50), "DOMINIC": Color(0.78, 0.86, 0.95), "GIRL": Color(0.72, 0.92, 0.80), "JUNE": Color(0.72, 0.92, 0.80), "RUTH": Color(0.95, 0.80, 0.72)}
 const OTHERS := Color(0.93, 0.46, 0.38) # whoever is dead and talks
 const PX := [[27, 33, 40], [30, 36, 42]] # letters: normal, large, largest, on a big screen and on a phone
 const SKIP := Vector2(78, 74) # from the top right corner, where Pause is in play
@@ -30,6 +30,11 @@ var caption := ["", ""]
 var caption_in := 0.0
 var card := ["", ""]
 var card_in := 0.0
+var use := "" # what the thing in reach is for: a hand over it
+var use_at := Vector3.ZERO
+var note := [] # a paper he reads: [heading, line, line, ...]
+var note_in := 0.0
+var flash := 0.0 # white, for an instant
 var _goal_in := 0.0
 var _title: Font
 
@@ -58,6 +63,10 @@ func clear() -> void:
 	caption_in = 0.0
 	card = ["", ""]
 	card_in = 0.0
+	use = ""
+	note = []
+	note_in = 0.0
+	flash = 0.0
 
 
 func _process(delta: float) -> void:
@@ -66,14 +75,16 @@ func _process(delta: float) -> void:
 	if not get_tree().paused:
 		goal_t -= delta
 		_goal_in = move_toward(_goal_in, 1.0 if goal_t > 0.0 and goal != "" else 0.0, delta * 2.0)
-		bars = move_toward(bars, 1.0 if scene else 0.0, delta * 1.6)
+		bars = move_toward(bars, 1.0 if scene and note.is_empty() else 0.0, delta * 1.6)
+		note_in = move_toward(note_in, 1.0 if not note.is_empty() else 0.0, delta * 6.0)
+		flash = move_toward(flash, 0.0, delta * 2.5)
 	queue_redraw()
 
 
 func _input(e: InputEvent) -> void:
 	if not is_visible_in_tree() or not scene or not e is InputEventScreenTouch or get_tree().paused:
 		return
-	if e.pressed and (card_in > 0.6 or e.position.distance_to(_skip_at()) < 66.0):
+	if e.pressed and (card_in > 0.6 or (not note.is_empty() and note_in > 0.9) or e.position.distance_to(_skip_at()) < 66.0):
 		skipped.emit()
 	get_viewport().set_input_as_handled()
 
@@ -113,6 +124,11 @@ static func in_rows(f: Font, s: String, px: int, wide: float) -> PackedStringArr
 func _draw() -> void:
 	if dark > 0.0:
 		draw_rect(Rect2(Vector2.ZERO, size), Color(0.006, 0.006, 0.008, dark))
+	if flash > 0.0:
+		draw_rect(Rect2(Vector2.ZERO, size), Color(1.0, 0.92, 0.90, flash))
+	if not note.is_empty():
+		_paper()
+		return
 	if bars > 0.0:
 		var h := size.y * 0.075 * smoothstep(0.0, 1.0, bars)
 		draw_rect(Rect2(0, 0, size.x, h), Color.BLACK)
@@ -129,6 +145,10 @@ func _draw() -> void:
 	elif not hero.dead():
 		if _goal_in > 0.0:
 			_goal()
+		if use != "" and cam != null and not cam.is_position_behind(use_at):
+			var p := cam.unproject_position(use_at)
+			var s: String = use if device == "touch" else ("E: " if device == "keys" else "D-pad right: ") + use
+			_put(ThemeDB.fallback_font, s, Vector2(clampf(p.x, 200.0, size.x - 200.0), clampf(p.y - 20.0, 190.0, size.y * 0.72)), 27 if phone else 24, LAMP, true)
 		if prompt_in > 0.0 and hero.held_by == null:
 			_prompt()
 	if Settings.subtitles and lines.who != "" and not hero.dead():
@@ -215,6 +235,27 @@ func _prompt() -> void:
 	draw_rect(Rect2(box.position, Vector2(3, box.size.y)), Color(LAMP, 0.9 * prompt_in))
 	for i in rows.size():
 		_put(f, rows[i], Vector2(r.get_center().x, top + 8 + px * (1.0 + 1.25 * i)), px, Color(BONE, prompt_in), true)
+
+
+## A sheet of paper before him, with typewriter-plain words.
+func _paper() -> void:
+	draw_rect(Rect2(Vector2.ZERO, size), Color(0, 0, 0, 0.55 * note_in))
+	var f := ThemeDB.fallback_font
+	var px := 27 if phone else 25
+	var wide := minf(size.x - margins.x - margins.z - 160.0, 720.0)
+	var rows: Array = []
+	for i in range(1, note.size()):
+		rows.append_array(in_rows(f, note[i], px, wide - 90.0) if note[i] != "" else [""])
+	var high := 118.0 + rows.size() * px * 1.32 + 30.0
+	var at := Vector2(size.x * 0.5 - wide * 0.5, size.y * 0.5 - high * 0.5 + 24.0 * (1.0 - note_in))
+	var ink := Color(0.13, 0.10, 0.09, note_in)
+	draw_rect(Rect2(at + Vector2(7, 9), Vector2(wide, high)), Color(0, 0, 0, 0.5 * note_in))
+	draw_rect(Rect2(at, Vector2(wide, high)), Color(0.83, 0.78, 0.67, note_in))
+	draw_rect(Rect2(at + Vector2(45, 82), Vector2(wide - 90, 2)), Color(0.50, 0.05, 0.04, 0.8 * note_in))
+	draw_string(_title, at + Vector2(45, 66), note[0], HORIZONTAL_ALIGNMENT_LEFT, -1, 44, ink)
+	for i in rows.size():
+		draw_string(f, at + Vector2(45, 122 + i * px * 1.32), rows[i], HORIZONTAL_ALIGNMENT_LEFT, -1, px, ink)
+	_put(f, {"touch": "Tap to put it down", "pad": "A: put it down"}.get(device, "Space: put it down"), Vector2(size.x * 0.5, minf(at.y + high + 40.0, size.y - 14.0)), 22, Color(BONE, 0.85 * note_in), true)
 
 
 func _skip() -> void:

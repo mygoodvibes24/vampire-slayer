@@ -15,6 +15,7 @@ var s: Node # Settings
 var p: RefCounted
 var dt := 1.0 / 60.0
 var clock := 0.0
+var films := 0.0 # how much of it was watched, not played
 
 
 func _initialize() -> void:
@@ -80,8 +81,14 @@ func step(secs: float, player := true, stop := Callable()) -> void:
 				v._process(dt)
 			n.hud._process(dt)
 		clock += dt
+		films += dt if n.scene else 0.0
 		if stop.is_valid() and stop.call():
 			return
+
+
+## June's door has been opened and the story has gone on into The Lantern (club_checks.gd has the rest).
+func over() -> bool:
+	return m.state == m.PLAY and m.mode == m.modes.lantern
 
 
 ## The story from checkpoint `at` (0: from the beginning), its opening skipped.
@@ -99,7 +106,7 @@ func from(at: int, seed_ := 1) -> void:
 
 
 func to_end(secs: float) -> void:
-	await step(secs, true, func(): return m.state == m.TITLE or h.dead())
+	await step(secs, true, func(): return over() or h.dead())
 
 
 # ----------------------------------------------------------------
@@ -107,6 +114,7 @@ func _whole() -> void:
 	var won := 0
 	var times: Array = []
 	var struck := 0
+	var watched: Array = []
 	for i in 6:
 		seed(20 + i)
 		s.saves = {}
@@ -116,28 +124,31 @@ func _whole() -> void:
 		p.pace = 0.5 if i % 2 == 0 else 1.0
 		p.skill = 0.6
 		clock = 0.0
+		films = 0.0
 		n.lines.said.clear()
 		var marks := []
 		var deaths := 0
 		var was := 0
-		while clock < 700.0 and m.state != m.TITLE:
-			await step(20.0, true, func(): return m.state == m.TITLE or m.state == m.OVER or n.at != was)
+		while clock < 700.0 and not over():
+			await step(20.0, true, func(): return over() or m.state == m.OVER or n.at != was)
 			if n.at != was:
 				was = n.at
 				marks.append("%d at %.0f s (health %.0f)" % [n.at, clock, h.health])
 			if m.state == m.OVER:
 				deaths += 1
 				m._retry()
-		won += 1 if m.state == m.TITLE and s.saves.get("long_night", {}).get("done", false) else 0
+		won += 1 if over() and s.saves.get("long_night", {}).get("done", false) else 0
 		struck += deaths
 		times.append(clock)
-		print("      player %d (%s): %.0f s, died %d times, checkpoints %s, %d lines" % [i, "walks" if i % 2 == 0 else "runs", clock, deaths, ", ".join(marks), n.lines.said.size()])
+		watched.append(films)
+		print("      player %d (%s): %.0f s, %.0f of them scenes, died %d times, checkpoints %s, %d lines" % [i, "walks" if i % 2 == 0 else "runs", clock, films, deaths, ", ".join(marks), n.lines.said.size()])
 		if i == 0:
 			var last := ""
 			for l in n.lines.said:
 				last += "\n          %s: %s" % l
 			print("      what was said:", last)
 	check("played from start to end", won, 6, 6, "of 6")
+	check("  scenes watched, at the most", watched.max(), 60, 150, "s")
 	check("  the quickest took", times.min(), 90, 420, "s")
 	check("  the slowest took", times.max(), 150, 480, "s")
 	check("  deaths in all six", struck, 0, 4)
@@ -163,7 +174,7 @@ func _dies() -> void:
 			yes("  the opening is not shown again", not n.scene)
 		await step(1.0)
 		yes("  what was said is not said again", n.lines.said.size() == heard)
-		await step(420.0, true, func(): return n.at > at or h.dead() or m.state == m.TITLE)
+		await step(420.0, true, func(): return n.at > at or h.dead() or over())
 		while h.dead() and clock < 900.0:
 			await step(5.0, true, func(): return m.state == m.OVER)
 			m._retry()
@@ -192,7 +203,7 @@ func _saved() -> void:
 	for b in m.menu.find_children("*", "Button", true, false):
 		if not b.is_queued_for_deletion():
 			words.append(b.text)
-	yes("the menu offers to continue, and a new one", "Continue story" in words and "New" in words and "Practice" in words)
+	yes("the menu offers to continue, and the chapters", "Continue story" in words and "Chapters" in words and "Practice" in words)
 	m._start("long_night", false)
 	yes("continued: there, without the opening", n.at == 1 and not n.scene and h.global_position.distance_to(n.BY_BUS) < 0.6)
 	m._title()
@@ -224,7 +235,7 @@ func _words() -> void:
 			m._title()
 			m._start("long_night", true)
 			n.lines.said.clear()
-		await step(400.0, true, func(): return n.at > at or m.state == m.TITLE or m.state == m.OVER)
+		await step(400.0, true, func(): return n.at > at or over() or m.state == m.OVER)
 		for l in n.lines.said:
 			said[l[1]] = l[0]
 	m._start("long_night", true)
@@ -274,11 +285,11 @@ func _past() -> void:
 	p.goal = null
 	for i in 4:
 		await to_end(300.0)
-		if m.state == m.TITLE:
+		if over():
 			break
 		await step(5.0, true, func(): return m.state == m.OVER)
 		m._retry()
-	yes("  and the story goes on to its end", m.state == m.TITLE)
+	yes("  and the story goes on to its end", over())
 
 
 ## Kills them before their time: the driver at his work from behind, those at the door with the pistol from afar.
@@ -291,8 +302,8 @@ func _early() -> void:
 		v.hurt(500.0, true, v.chest_at(), Vector3.RIGHT, h.global_position, 0.0, "head", "shot")
 	await step(10.0, true, func(): return n.at == 3)
 	check("those at the door too, from afar", n.at, 3, 3)
-	await step(60.0, true, func(): return m.state == m.TITLE)
-	yes("  and the door still opens, and the menu comes", m.state == m.TITLE)
+	await step(120.0, true, func(): return over())
+	yes("  and the door still opens, and the story goes on", over())
 	# the one with the pole dies on his way to it, and with it in his hand
 	for when in ["go", "done"]:
 		await from(2)
@@ -341,11 +352,11 @@ func _wrong() -> void:
 	p.goal = null
 	for i in 5:
 		await to_end(300.0)
-		if m.state == m.TITLE:
+		if over():
 			break
 		await step(5.0, true, func(): return m.state == m.OVER)
 		m._retry()
-	yes("led a hundred metres away from the door they are dealt with all the same", m.state == m.TITLE)
+	yes("led a hundred metres away from the door they are dealt with all the same", over())
 
 
 ## On the bus.
@@ -400,13 +411,14 @@ func _pauses() -> void:
 	m._start("long_night", true)
 	p = Player.new(m)
 	await step(6.0)
-	var t: float = n._shot
+	var t: float = n.cinema.t
+	var at: int = n.cinema.i
 	m._pause()
 	await step(5.0)
-	yes("paused in the opening: it waits", n._shot == t and paused)
+	yes("paused in the opening: it waits", n.cinema.t == t and n.cinema.i == at and paused)
 	m._resume()
 	await step(1.0)
-	yes("  and goes on", n.scene and n._shot > t)
+	yes("  and goes on", n.scene and (n.cinema.i > at or n.cinema.t > t))
 	n.skip()
 	n.lines.cut([["TESS", "One line, and in its middle somebody rings at the door."]])
 	await step(0.8)
@@ -494,7 +506,8 @@ func _practice() -> void:
 	m._title()
 	m._start("practice")
 	await step(0.5, false)
-	yes("Practice in peace: all six at their posts, Walter not among them, nobody hunts", m.vampires.all(func(v): return not v.alive() and not v.model.visible if v == n.driver else v.alive() and not v.told.is_valid() and v.stance == "" and v.armed == null and v.global_position.distance_to(v.home) < 0.5) and not m.mode.pack.on)
+	yes("Practice in peace: all six at their posts, none of the missions' own among them, nobody hunts", m.vampires.all(func(v): return not v.alive() and not v.model.visible if not m.mode._posts.has(v) else v.alive() and not v.told.is_valid() and v.stance == "" and v.armed == null and v.global_position.distance_to(v.home) < 0.5) and not m.mode.pack.on)
+	check("  and they are", m.mode._posts.size(), 6, 6)
 	m._title()
 	s.passive = false
 	m._start("practice")
