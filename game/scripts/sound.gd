@@ -10,6 +10,9 @@ const CLIPS := {
 	"cut": [["sword_hit_1", "sword_hit_2"], -6.0],
 	"flesh": [["flesh_hit_1", "flesh_hit_2", "flesh_hit_3"], -4.0],
 	"hiss": [["vamp_hiss"], -12.0],
+	"growl": [["growl_1", "growl_2"], -3.0],
+	"cloth": [["cloth"], -9.0],
+	"heart": [["heartbeat"], -8.0],
 	"fall": [["body_fall"], -5.0],
 	"burn": [["vamp_burn"], -9.0],
 	"step": [["step_wet_1", "step_wet_2"], -17.0],
@@ -90,13 +93,20 @@ func apply() -> void:
 
 func start() -> void:
 	on = true
+	if DisplayServer.get_name() == "headless": # (see play())
+		return
 	for p in _beds:
 		if not p.playing:
 			p.play()
 
 
 func play(n: String, at = null, louder := 0.0, pitch := 1.0) -> void:
-	if not on or DisplayServer.get_name() == "headless": # (the checks: at their speed the engine's mixer thread now and then crashes)
+	if not on:
+		return
+	if DisplayServer.get_name() == "headless":
+		# The checks only count. Nothing plays there: Godot's mixer runs in a thread of its own, and at thousands of
+		# frames a second it now and then read a player's volumes after the engine had freed them, and crashed.
+		played[n] = int(played.get(n, 0)) + 1
 		return
 	var now := Time.get_ticks_msec()
 	if now - int(_last.get(n, -1000)) < 45:
@@ -123,11 +133,13 @@ func _free(list: Array) -> Node:
 
 
 func _process(delta: float) -> void:
-	if not on:
+	if not on or DisplayServer.get_name() == "headless":
 		return
-	_bed_gain = move_toward(_bed_gain, 0.35 if get_tree().paused else 1.0, delta * 0.8)
-	for i in _beds.size():
-		_beds[i].volume_db = BEDS.values()[i] + linear_to_db(maxf(_bed_gain, 0.001))
+	var gain := move_toward(_bed_gain, 0.35 if get_tree().paused else 1.0, delta * 0.8)
+	if gain != _bed_gain: # (every write makes the engine swap a block its mixer may be reading)
+		_bed_gain = gain
+		for i in _beds.size():
+			_beds[i].volume_db = BEDS.values()[i] + linear_to_db(maxf(_bed_gain, 0.001))
 	_far_t -= delta
 	if _far_t <= 0.0 and not get_tree().paused:
 		_far_t = randf_range(FAR_EVERY[0], FAR_EVERY[1])
