@@ -49,7 +49,7 @@ func shots() -> Array:
 		{"begin": _shop, "tick": _sounds, "eye": [Y + Vector3(5.4, 1.15, 7.6), Y + Vector3(3.9, 0.95, 6.4)], "at": [Y + Vector3(-7.0, 3.1, 1.6), Y + Vector3(-7.0, 1.9, 2.2)], "lens": 46.0, "soft": true, "fade_in": 1.4,
 			"caption": ["Across the river", "Harrow Point, twelve years ago. The second night without power"], "lines": [tell(0, 0.8)], "tail": 0.1},
 		# and what is under it
-		{"begin": _cellar, "tick": _loads, "eye": [L + Vector3(2.9, 1.42, 8.5), L + Vector3(2.35, 1.38, 7.9)], "at": [L + (Vector3(-3.0, 0.95, 4.2) if tall else Vector3(-1.9, 0.95, 3.4)), L + (Vector3(-3.1, 1.0, 4.2) if tall else Vector3(-2.2, 1.0, 3.5))], "lens": 47.0, "soft": true, "lines": [tell(1, 0.4)]},
+		{"begin": _cellar, "tick": _loads, "eye": [L + Vector3(2.9, 1.42, 8.1), L + Vector3(2.35, 1.38, 7.7)], "at": [L + (Vector3(-3.0, 0.95, 4.2) if tall else Vector3(-1.9, 0.95, 2.8)), L + (Vector3(-3.1, 1.0, 4.2) if tall else Vector3(-2.2, 1.0, 3.2))], "lens": 47.0, "soft": true, "lines": [tell(1, 0.4)]},
 		{"begin": _silver, "tick": _loads, "eye": [L + Vector3(-4.62, 1.10, 2.62), L + Vector3(-4.66, 1.14, 2.74)], "at": [L + Vector3(-3.98, 1.24, 4.0), L + Vector3(-3.94, 1.28, 4.02)], "lens": 46.0, "lines": [tell(2)]},
 		{"tick": _reads, "eye": [L + Vector3(-4.32, 1.40, 4.96), L + Vector3(-4.42, 1.38, 5.04)], "at": [L + Vector3(-4.97, 1.33, 5.13), L + Vector3(-4.97, 1.33, 5.13)], "lens": 74.0 if tall else 40.0, "lines": [tell(3, 0.2)]},
 		{"begin": _sword, "tick": _sheathes, "eye": [L + Vector3(-1.7, 1.30, 5.1), L + Vector3(-1.85, 1.35, 5.0)], "at": [L + Vector3(-3.62, 1.32, 4.15), L + Vector3(-3.62, 1.36, 4.15)], "lens": 40.0, "secs": 2.0},
