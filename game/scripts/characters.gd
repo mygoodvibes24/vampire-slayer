@@ -7,6 +7,7 @@ extends RefCounted
 ##           own AnimationPlayer
 ##   moves   the hand-posed clips of tools/ref_moves.gd, baked for this body
 ##   rig     which of those moves it gets: "hero" or "vampire"
+##   kin     another body whose own moves (stance, walk, waking) it shares
 ##   bones   joint (body_anim.gd JOINTS) -> its bone in this skeleton, for those named differently
 ##   rest_fix  joint -> Basis: turns the bone from the way it lies at rest to the neutral way (body upright,
 ##           facing +Z, soles flat, palms to the thighs), in skeleton space; only where they differ
@@ -58,9 +59,25 @@ const ALL := {
 		"hang": 0.32,
 		"hit": [["body", "Hips", "Spine01", 0.20], ["body", "Spine01", "Spine", 0.18], ["head", "neck", "Head", 0.10, 0.10], ["left arm", "LeftArm", "LeftForeArm", 0.06], ["right arm", "RightArm", "RightForeArm", 0.06],
 			["left arm", "LeftForeArm", "LeftHand", 0.05], ["right arm", "RightForeArm", "RightHand", 0.05], ["left leg", "LeftUpLeg", "LeftLeg", 0.09], ["right leg", "RightUpLeg", "RightLeg", 0.09], ["left leg", "LeftLeg", "LeftFoot", 0.065], ["right leg", "RightLeg", "RightFoot", 0.065]],
-		"wear": [{},
-			{"skin": Color(0.80, 0.74, 0.70), "cloth1": Color(0.92, 0.80, 0.62), "cloth2": Color(1.9, 1.5, 1.1), "hair": Color(2.6, 2.4, 2.2)},
-			{"skin": Color(0.55, 0.47, 0.43), "cloth1": Color(0.62, 0.72, 0.70), "cloth2": Color(1.0, 1.5, 1.3), "hair": Color(0.45, 0.45, 0.45)}],
+		"wear": [{"skin": Color(0.88, 0.89, 0.93)},
+			{"skin": Color(0.89, 0.90, 0.95), "cloth1": Color(5.0, 1.1, 1.3), "cloth2": Color(0.14, 1.2, 1.2), "hair": Color(42, 40, 33)},
+			{"skin": Color(0.82, 0.79, 0.82), "cloth1": Color(1.7, 1.9, 2.5), "cloth2": Color(4.5, 60, 42), "hair": Color(5.0, 3.2, 2.2)}],
+	},
+	"busman": {
+		"scene": "res://assets/characters/busman/busman.glb",
+		"clips": "res://assets/characters/busman/clips.res",
+		"moves": "res://assets/characters/busman/moves.res",
+		"rig": "vampire",
+		"kin": "driver",
+		"textures": "res://assets/characters/busman/busman_%s_%s",
+		"height": WS.DRIVER_H,
+		"bulk": 1.1,
+		"idle": "ref_idle_driver",
+		"claws": 0.16,
+		"hang": 0.32,
+		"hit": [["body", "Hips", "Spine01", 0.20], ["body", "Spine01", "Spine", 0.18], ["head", "neck", "Head", 0.10, 0.10], ["left arm", "LeftArm", "LeftForeArm", 0.06], ["right arm", "RightArm", "RightForeArm", 0.06],
+			["left arm", "LeftForeArm", "LeftHand", 0.05], ["right arm", "RightForeArm", "RightHand", 0.05], ["left leg", "LeftUpLeg", "LeftLeg", 0.09], ["right leg", "RightUpLeg", "RightLeg", 0.09], ["left leg", "LeftLeg", "LeftFoot", 0.065], ["right leg", "RightLeg", "RightFoot", 0.065]],
+		"wear": [{"skin": Color(0.88, 0.89, 0.93)}],
 	},
 	"waitress": {
 		"scene": "res://assets/characters/waitress/waitress.glb",
@@ -73,13 +90,11 @@ const ALL := {
 		"idle": "ref_idle_waitress",
 		"claws": 0.24,
 		"hang": 0.05,
-		"twitch": 0.55,
-		"stoop": 0.21,
 		"hit": [["body", "Hips", "Spine01", 0.145], ["body", "Spine01", "Spine", 0.13], ["head", "neck", "Head", 0.09, 0.10], ["left arm", "LeftArm", "LeftForeArm", 0.045], ["right arm", "RightArm", "RightForeArm", 0.045],
 			["left arm", "LeftForeArm", "LeftHand", 0.04], ["right arm", "RightForeArm", "RightHand", 0.04], ["left leg", "LeftUpLeg", "LeftLeg", 0.10], ["right leg", "RightUpLeg", "RightLeg", 0.10], ["left leg", "LeftLeg", "LeftFoot", 0.05], ["right leg", "RightLeg", "RightFoot", 0.05]],
-		"wear": [{},
-			{"skin": Color(0.84, 0.78, 0.70), "cloth1": Color(1.5, 2.3, 2.5), "cloth2": Color(0.92, 0.90, 0.80), "hair": Color(0.35, 0.40, 0.50)},
-			{"skin": Color(0.52, 0.44, 0.40), "cloth1": Color(3.4, 1.0, 1.1), "cloth2": Color(0.82, 0.86, 0.90), "hair": Color(0.22, 0.24, 0.28)}],
+		"wear": [{"skin": Color(0.88, 0.89, 0.93)},
+			{"skin": Color(0.88, 0.89, 0.95), "cloth1": Color(1.0, 1.0, 1.0), "cloth2": Color(0.10, 1.0, 1.0), "hair": Color(46, 44, 37)},
+			{"skin": Color(0.79, 0.78, 0.79), "cloth1": Color(5.6, 1.0, 1.2), "cloth2": Color(0.16, 1.6, 1.4), "hair": Color(9.0, 2.2, 1.5)}],
 	},
 	"doorman": {
 		"scene": "res://assets/characters/doorman/doorman.glb",
@@ -94,7 +109,7 @@ const ALL := {
 		"hang": 0.12,
 		"hit": [["body", "Hips", "Spine01", 0.27], ["body", "Spine01", "Spine", 0.29], ["head", "neck", "Head", 0.15, 0.10], ["left arm", "LeftArm", "LeftForeArm", 0.11], ["right arm", "RightArm", "RightForeArm", 0.11],
 			["left arm", "LeftForeArm", "LeftHand", 0.09], ["right arm", "RightForeArm", "RightHand", 0.09], ["left leg", "LeftUpLeg", "LeftLeg", 0.13], ["right leg", "RightUpLeg", "RightLeg", 0.13], ["left leg", "LeftLeg", "LeftFoot", 0.09], ["right leg", "RightLeg", "RightFoot", 0.09]],
-		"wear": [{}],
+		"wear": [{"skin": Color(0.88, 0.89, 0.93)}],
 	},
 }
 

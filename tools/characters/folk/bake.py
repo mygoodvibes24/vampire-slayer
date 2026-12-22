@@ -15,8 +15,10 @@ import texture as T
 import people
 C = people.ALL[WHO]
 exec(open(os.path.join(HERE_, "paint_folk.py")).read(), T.__dict__)
+T.WHO = WHO
+exec(open(os.path.join(HERE_, "paint_night.py")).read(), T.__dict__)
 exec(open(os.path.join(HERE_, f"paint_{WHO}.py")).read(), T.__dict__)
-T.DENS = {**T.__dict__["DENSITY"]}
+T.DENS = T.__dict__["DENSITY"]
 names = [n for n in T.P if not n.startswith("hair") and n not in ("lashes",)]
 names.sort(key=lambda n: n != "head")
 T.bake(names, "body", 0.0016)

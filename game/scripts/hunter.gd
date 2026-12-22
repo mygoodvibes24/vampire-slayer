@@ -51,7 +51,7 @@ var _again := false # this is already his second blow of the same turn
 
 func setup(body: CharacterBody3D) -> void:
 	v = body
-	w = WAYS[v.who]
+	w = WAYS[v.kin]
 	drift = randf_range(0.18, 0.4) * (1.0 if randf() < 0.5 else -1.0)
 
 

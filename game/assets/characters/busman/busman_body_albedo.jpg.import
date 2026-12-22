@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://dcwp4bxiohwx8"
-path="res://.godot/imported/driver_hair_albedo.png-c0316f3868fef9b634f5645dadebefdd.ctex"
+uid="uid://d3b1hjaajl2k"
+path="res://.godot/imported/busman_body_albedo.jpg-21b057bfd98da9067abba4a25a52d001.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/characters/driver/driver_hair_albedo.png"
-dest_files=["res://.godot/imported/driver_hair_albedo.png-c0316f3868fef9b634f5645dadebefdd.ctex"]
+source_file="res://assets/characters/busman/busman_body_albedo.jpg"
+dest_files=["res://.godot/imported/busman_body_albedo.jpg-21b057bfd98da9067abba4a25a52d001.ctex"]
 
 [params]
 

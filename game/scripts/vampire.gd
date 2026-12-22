@@ -17,6 +17,7 @@ const BodyAnim = preload("res://scripts/body_anim.gd")
 const Street = preload("res://scripts/street.gd")
 const Hands = preload("res://scripts/hands.gd")
 const Hunter = preload("res://scripts/hunter.gd")
+const Tails = preload("res://scripts/tails.gd")
 
 enum { STAND, STAGGER, DYING, BURNING, GONE, RETURNING, KNOCKED, KNEEL, HELD, WAKE, ATTACK, CLIMB, BITE }
 
@@ -52,6 +53,7 @@ const TRUNK := [["Spine02", 0.35], ["Spine01", 0.35], ["Spine", 0.4], ["neck", 0
 
 var kind := ""
 var who := "" # his entry in characters.gd
+var kin := "" # whose moves and ways he has: his own, or those of the body he is like
 var height := 1.8
 var bulk := 1.0
 var tough := false # only a heavy swing makes him flinch
@@ -65,6 +67,12 @@ var mat: ShaderMaterial
 var burn_mat: ShaderMaterial
 var hair_mat: ShaderMaterial
 var jaw := -1
+var tails := Tails.new() # his coat, her hair
+var _snarl := [] # lips and brows: [bone, where it is at rest, how far it goes when he bares his teeth]
+var _eye_at := []
+var _eye_way := Vector3.BACK
+var _went := Vector3.ZERO
+var _was_at := Vector3.ZERO
 var _limbs := [] # where he can be hit, in his own space, for the pose he is in
 var _gape := 0.0 # his mouth, wider than it hangs
 var mesh: MeshInstance3D
@@ -134,6 +142,7 @@ func setup(n: String, w: String, at: Vector3, yaw: float, variant: int, spill: T
 	kind = n
 	who = w
 	var c: Dictionary = Characters.ALL[who]
+	kin = c.get("kin", who)
 	height = c.height
 	bulk = c.bulk
 	health = hp
@@ -179,15 +188,15 @@ func setup(n: String, w: String, at: Vector3, yaw: float, variant: int, spill: T
 		var h := Hands.new()
 		if h.setup(model.get_node("Skeleton3D"), s):
 			h.pose(c.get("claws", 0.1))
-	var mine := ["ref_claw", "ref_claw_left", "ref_pounce", "ref_bite", OWN[who].climb, OWN[who].wake[0], OWN[who].prowl]
-	if OWN[who].run != OWN[who].prowl:
-		mine.append(OWN[who].run)
+	var mine := ["ref_claw", "ref_claw_left", "ref_pounce", "ref_bite", OWN[kin].climb, OWN[kin].wake[0], OWN[kin].prowl]
+	if OWN[kin].run != OWN[kin].prowl:
+		mine.append(OWN[kin].run)
 	mine.append("ref_pound")
-	_ends = {OWN[who].wake[0]: OWN[who].wake[1]}
-	for n2 in OWN[who]:
+	_ends = {OWN[kin].wake[0]: OWN[kin].wake[1]}
+	for n2 in OWN[kin]:
 		if n2.begins_with("ref_"):
 			mine.append(n2)
-			_ends[n2] = OWN[who][n2]
+			_ends[n2] = OWN[kin][n2]
 	anim.setup_clips(model, mine + [c.idle, "death", "ref_reel_back", "ref_reel_left", "ref_reel_right", "ref_leg_left", "ref_leg_right", "ref_kneel", "ref_die_back", "ref_die_knees", "ref_die_headless", "ref_knocked", "ref_grab_down", "ref_grab_up"])
 	for p in PLAY:
 		if p.begins_with("ref_") and anim.clips.has(p):
@@ -200,6 +209,12 @@ func setup(n: String, w: String, at: Vector3, yaw: float, variant: int, spill: T
 		_upper[anim.joint(j[0])] = j[1]
 	anim.clips.idle = anim.clips[c.idle]
 	jaw = anim.skel.find_bone("Jaw")
+	tails.setup(anim)
+	for b in [["LipLeft", Vector3(0, 0.0066, 0.0005)], ["LipRight", Vector3(0, 0.0066, 0.0005)], ["BrowLeft", Vector3(-0.002, -0.0035, 0)], ["BrowRight", Vector3(0.002, -0.0035, 0)]]:
+		var i := anim.skel.find_bone(b[0])
+		if i >= 0:
+			var g := anim.skel.get_bone_global_rest(anim.skel.get_bone_parent(i)).basis.get_rotation_quaternion()
+			_snarl.append([i, anim.skel.get_bone_rest(i).origin, g.inverse() * (b[1] as Vector3) * height / 1.8])
 	_idle_t = randf() * 3.0
 	_pose(0.0)
 
@@ -213,7 +228,7 @@ func _stuff(shader: String, part: String, spill: Texture2D, wear: Dictionary) ->
 			var p: String = (Characters.ALL[who].textures as String) % [part, t] + e
 			if ResourceLoader.exists(p):
 				m.set_shader_parameter(t + "_tex", load(p))
-	for k in ["skin", "cloth1", "cloth2"]:
+	for k in ["skin", "cloth1", "cloth2", "hair"]:
 		if wear.has(k):
 			m.set_shader_parameter(k + "_tint", wear[k])
 	return m
@@ -230,6 +245,27 @@ func _burn(k: String, v: Variant) -> void:
 	burn_mat.set_shader_parameter(k, v)
 	if hair_mat != null:
 		hair_mat.set_shader_parameter(k, v)
+
+
+## His eyes for eyes.gd: where each is and which way it looks.
+func eyes_at() -> Array:
+	var h := anim.skel.global_transform * anim.skel.get_bone_global_pose(anim.joint("Head"))
+	if _eye_at.is_empty():
+		var r := anim.skel.get_bone_global_rest(anim.joint("Head")).affine_inverse()
+		for n in ["LeftEye", "RightEye"]:
+			_eye_at.append(r * (anim.skel.get_bone_global_rest(anim.skel.find_bone(n)).origin + Vector3(0, 0, 0.012)))
+		_eye_way = r.basis * Vector3.BACK
+	var way := (h.basis * _eye_way).normalized()
+	return [[h * _eye_at[0], way], [h * _eye_at[1], way]]
+
+
+## How bright they burn: a glow while he watches, a flare when he shows his teeth, out with him.
+func eyes_burn() -> float:
+	if state == GONE or state == RETURNING or _head != null:
+		return 0.0
+	if state == DYING or state == BURNING:
+		return maxf(1.0 - _dead_t * 1.6, 0.0)
+	return 0.85 + 1.0 * _gape
 
 
 func alive() -> bool:
@@ -915,7 +951,7 @@ func _go(m: Vector3) -> void:
 func wake() -> void:
 	if state != STAND:
 		return
-	_act(OWN[who].wake[0], WAKE, model.rotation.y, 1.0)
+	_act(OWN[kin].wake[0], WAKE, model.rotation.y, 1.0)
 	pack.told(self)
 
 
@@ -1088,7 +1124,7 @@ func off_him(shove: float) -> void:
 
 ## Up on to something, to `at`.
 func climb(at: Vector3) -> void:
-	_act(OWN[who].climb, CLIMB, atan2(at.x - global_position.x, at.z - global_position.z), 1.0)
+	_act(OWN[kin].climb, CLIMB, atan2(at.x - global_position.x, at.z - global_position.z), 1.0)
 	_rate = (0.8 if tough else 1.0) * clampf(1.7 / maxf(at.y - global_position.y, 0.1), 0.55, 1.0) # (a bus takes longer than a bonnet)
 	_drawn = [global_position, at]
 	_gait_speed = 0.0
@@ -1257,15 +1293,21 @@ func _pose(delta: float) -> void:
 	if jaw >= 0:
 		var wide := 1.0 if state in [STAGGER, KNEEL, HELD, DYING, BURNING, BITE, CLIMB] or (state == WAKE and _t > 0.2) or (state == ATTACK and _clip_t() < _blow.hit[1] + 0.2) or (state == KNOCKED and _t < 0.9) or since_hit < 0.45 else 0.0
 		_gape = move_toward(_gape, wide, delta * (9.0 if wide > _gape else 2.5))
-		anim.q[jaw] = anim.rest_q[jaw] * Quaternion(anim.skel.get_bone_global_rest(jaw).basis.inverse() * Vector3.RIGHT, _gape * 0.22)
+		anim.q[jaw] = anim.rest_q[jaw] * Quaternion(anim.skel.get_bone_global_rest(jaw).basis.inverse() * Vector3.RIGHT, _gape * 0.23)
+		for f in _snarl:
+			anim.skel.set_bone_pose_position(f[0], f[1] + f[2] * _gape)
 	anim.fade_in(delta)
 	anim.show_pose()
+	if delta > 0.0:
+		_went = _went.lerp((global_position - _was_at) / delta, 0.4)
+	_was_at = global_position
+	tails.update(delta, _went.rotated(Vector3.UP, -model.rotation.y))
 
 
 ## Walking and running: the clip goes on by the ground he has really covered, so that his boots stand.
 func _legs(delta: float) -> void:
-	var fast: float = mind.w.prowl + (0.25 if _gait == OWN[who].run else 0.55)
-	var n := "" if _gait_speed < 0.12 else (OWN[who].run as String if _gait_speed > fast or tough else OWN[who].prowl as String)
+	var fast: float = mind.w.prowl + (0.25 if _gait == OWN[kin].run else 0.55)
+	var n := "" if _gait_speed < 0.12 else (OWN[kin].run as String if _gait_speed > fast or tough else OWN[kin].prowl as String)
 	if n != _gait:
 		anim.ease_from_here(0.22)
 		if n == "" or _gait == "":

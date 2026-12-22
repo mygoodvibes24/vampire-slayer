@@ -88,7 +88,7 @@ func _initialize() -> void:
 			if src.has("mirror"):
 				src = mirrored(data.MOVES[src.mirror])
 			var rig: String = src.get("rig", "hero")
-			if rig == who or (rig == "vampire" and c.rig == "vampire"):
+			if rig == c.get("kin", who) or (rig == "vampire" and c.rig == "vampire"):
 				lib.add_animation(n, bake(n, src))
 		print("saved ", ResourceSaver.save(lib, c.moves, ResourceSaver.FLAG_COMPRESS))
 		model.free()
@@ -281,6 +281,8 @@ func solve(m: Dictionary, t: float) -> Dictionary:
 		var e := track(m, k + "e", t - lag * 2.0)
 		# the collarbone goes with a raised arm
 		var up: float = clampf((way(h[0], h[1]).y + 0.1) * h[2], 0.0, 1.0)
+		if not has_sword: # and lies down with one that hangs (a coat's shoulders stand up otherwise)
+			up -= 0.36 * smoothstep(0.75, 1.0, -way(h[0], h[1]).y) * h[2]
 		put(s + "Shoulder", c * Basis(Vector3.BACK, (0.42 if s == "Left" else -0.42) * up) * rest(s + "Shoulder").basis)
 		var j := a.bone_at(s + "Arm").origin
 		var arm := rest(s + "Arm").origin.distance_to(rest(s + "ForeArm").origin) + rest(s + "ForeArm").origin.distance_to(rest(s + "Hand").origin)

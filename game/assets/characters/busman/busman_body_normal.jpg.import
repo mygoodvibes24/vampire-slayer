@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://b16deuuies4na"
-path="res://.godot/imported/waitress_hair_albedo.png-e10ea051dd0e394d098886270b8557fe.ctex"
+uid="uid://dp18cymwbmrvf"
+path="res://.godot/imported/busman_body_normal.jpg-142ca5794d616bdbb21325be14329d85.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/characters/waitress/waitress_hair_albedo.png"
-dest_files=["res://.godot/imported/waitress_hair_albedo.png-e10ea051dd0e394d098886270b8557fe.ctex"]
+source_file="res://assets/characters/busman/busman_body_normal.jpg"
+dest_files=["res://.godot/imported/busman_body_normal.jpg-142ca5794d616bdbb21325be14329d85.ctex"]
 
 [params]
 

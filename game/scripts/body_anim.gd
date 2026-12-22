@@ -51,7 +51,7 @@ func setup_clips(model: Node3D, list: Array) -> void:
 		rest.append(skel.get_bone_rest(i).origin)
 		rest_q.append(q[i])
 		var bone := skel.get_bone_name(i)
-		own.append(1 if bone.ends_with("Twist") or (bone.contains("Hand") and not bone.ends_with("Hand")) else 0)
+		own.append(1 if bone.begins_with("Coat") or bone.begins_with("Hair") or bone.begins_with("Lip") or bone.begins_with("Brow") or bone.ends_with("Twist") or (bone.contains("Hand") and not bone.ends_with("Hand")) else 0)
 	for s in ["Left", "Right"]:
 		var at := skel.find_bone(s + "ForeArmTwist")
 		if at >= 0:

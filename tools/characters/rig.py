@@ -112,8 +112,8 @@ def limit(W, k=4):
     return W / W.sum(1, keepdims=True)
 
 
-def armature(J):
-    B = bones(J)
+def armature(J, more=None):
+    B = {**bones(J), **(more or {})}
     a = bpy.data.armatures.new("Skeleton")
     o = bpy.data.objects.new("Skeleton", a)
     bpy.context.scene.collection.objects.link(o)

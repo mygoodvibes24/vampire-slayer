@@ -11,11 +11,12 @@ uniform float lift = 0.0; // the hero is easier to see than the street would hav
 uniform float metal = 0.0; // a blade: its light is what it mirrors (below 0: the orm map says where)
 #ifdef PARTS
 // a vampire's orm map says in blue what each place is, so that a crowd can wear other colours:
-// 0.25 skin, 0.5 first cloth, 0.75 second cloth, 1 the eyes; 0 is left alone
+// 0.25 skin, 0.5 first cloth, 0.75 second cloth, 0.875 hair, 1 the eyes; 0 is left alone
 uniform vec4 skin_tint = vec4(1.0);
 uniform vec4 cloth1_tint = vec4(1.0);
 uniform vec4 cloth2_tint = vec4(1.0);
-uniform vec3 shine = vec3(1.0, 0.72, 0.30); // his eyes throw the light back
+uniform vec4 hair_tint = vec4(1.0);
+uniform float eyes = 1.0; // how brightly they burn
 #endif
 #ifdef WOUNDS
 uniform vec4 wound0 = vec4(0.0); // place in the world, w = how hot
@@ -95,8 +96,8 @@ void fragment() {
 	vec3 alb = lin(texture(albedo_tex, UV).rgb) * tint.rgb;
 	vec3 orm = texture(orm_tex, UV).rgb;
 #ifdef PARTS
-	vec3 is = 1.0 - smoothstep(vec3(0.07), vec3(0.12), abs(orm.bbb - vec3(0.25, 0.5, 0.75)));
-	alb *= mix(vec3(1.0), skin_tint.rgb, is.x) * mix(vec3(1.0), cloth1_tint.rgb, is.y) * mix(vec3(1.0), cloth2_tint.rgb, is.z);
+	vec4 is = 1.0 - smoothstep(vec4(0.035), vec4(0.06), abs(orm.bbbb - vec4(0.25, 0.5, 0.75, 0.875)));
+	alb *= mix(vec3(1.0), skin_tint.rgb, is.x) * mix(vec3(1.0), cloth1_tint.rgb, is.y) * mix(vec3(1.0), cloth2_tint.rgb, is.z) * mix(vec3(1.0), hair_tint.rgb, is.w);
 #endif
 	float ao = mix(1.0, orm.r, has_orm);
 	float g = clamp(mix(gloss, 1.0 - orm.g, has_orm * 0.6) + 0.10, 0.05, 0.62);
@@ -124,8 +125,7 @@ void fragment() {
 		col = mix(col, (alb * 0.75 + 0.10) * (sheen + diff * 0.10 + spec * 0.55) * edge * mix(0.7, 1.0, ao), mt);
 	}
 #ifdef PARTS
-	float back = max(nv, 0.0);
-	col += shine * smoothstep(0.80, 0.92, orm.b) * alb.g * (0.5 + 2.2 * back * back);
+	col += alb * vec3(3.4, 2.4, 2.4) * eyes * smoothstep(0.94, 0.98, orm.b);
 #endif
 #ifdef WOUNDS
 	col += wound_light(wp, wound0, wound_dir0) + wound_light(wp, wound1, wound_dir1);

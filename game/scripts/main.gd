@@ -5,6 +5,7 @@ extends Node3D
 
 const WS = preload("res://scripts/world_scale.gd")
 const Street = preload("res://scripts/street.gd")
+const Eyes = preload("res://scripts/eyes.gd")
 const Hero = preload("res://scripts/hero.gd")
 const FollowCamera = preload("res://scripts/follow_camera.gd")
 const Reflection = preload("res://scripts/reflection.gd")
@@ -79,6 +80,9 @@ func _ready() -> void:
 	mode.setup(self)
 	hero.folk = vampires
 	hero.place(mode.START, mode.START_YAW)
+	var eyes := Eyes.new()
+	eyes.list = vampires
+	add_child(eyes)
 	effects = Effects.new()
 	effects.hero = hero
 	add_child(effects)

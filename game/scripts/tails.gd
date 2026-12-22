@@ -1,0 +1,85 @@
+extends RefCounted
+## What hangs on a vampire and has bones of its own: the skirts of a coat (CoatFL1, CoatFL2: front left, from the waist
+## to the knee and on to the hem; FR, BL, BR) and long hair (Hair1, Hair2). Not simulated: every frame each piece hangs
+## straight down, trails behind the way he goes, and is pushed out by the leg it lies on.
+
+const PIECES := [["FL", "Left", true], ["FR", "Right", true], ["BL", "Left", false], ["BR", "Right", false]]
+
+var a # body_anim.gd
+var skel: Skeleton3D
+var _coat := [] # [upper bone, lower bone, thigh, shin, front, side, rest way of the thigh]
+var _hair := PackedInt32Array()
+var _hips := -1
+var _head := -1
+var _rest := {} # bone -> its turn at rest, in skeleton space
+var _swing := Vector2.ZERO # how far it trails: ahead (+) and to his left (+), radians
+var _swing_v := Vector2.ZERO
+var _sway := Vector2.ZERO
+var _sway_v := Vector2.ZERO
+
+
+func setup(anim) -> void:
+	a = anim
+	skel = a.skel
+	_hips = a.joint("Hips")
+	_head = a.joint("Head")
+	for p in PIECES:
+		var u := skel.find_bone("Coat%s1" % p[0])
+		if u >= 0:
+			var th: int = a.joint(p[1] + "UpLeg")
+			var way := (skel.get_bone_global_rest(a.joint(p[1] + "Leg")).origin - skel.get_bone_global_rest(th).origin).normalized()
+			_coat.append([u, skel.find_bone("Coat%s2" % p[0]), p[1] + "UpLeg", p[1] + "Leg", p[2], 1.0 if p[1] == "Left" else -1.0, way])
+	for n in ["Hair1", "Hair2"]:
+		if skel.find_bone(n) >= 0:
+			_hair.append(skel.find_bone(n))
+	for i in skel.get_bone_count():
+		_rest[i] = skel.get_bone_global_rest(i).basis.get_rotation_quaternion()
+
+
+static func _turn(ahead: float, left: float) -> Quaternion:
+	return Quaternion(Vector3.RIGHT, -ahead) * Quaternion(Vector3.BACK, left)
+
+
+func _put(bone: int, parent: int, turn: Quaternion) -> void:
+	skel.set_bone_pose_rotation(bone, (_rest[parent] as Quaternion).inverse() * turn * _rest[bone])
+
+
+## `go`: how he moves, metres a second, in his own space (+Z ahead). After the pose is shown.
+func update(delta: float, go: Vector3) -> void:
+	delta = minf(delta, 0.033)
+	var want := Vector2(-go.z, -go.x) * 0.085
+	want = want.limit_length(0.75)
+	_swing_v += ((want - _swing) * 70.0 - _swing_v * 9.0) * delta
+	_swing += _swing_v * delta
+	_sway_v += ((want * 0.8 - _sway) * 55.0 - _sway_v * 7.0) * delta
+	_sway += _sway_v * delta
+	if not _coat.is_empty():
+		var hips: Quaternion = (a.bone_at("Hips").basis.get_rotation_quaternion() * (_rest[_hips] as Quaternion).inverse()).normalized()
+		var back := hips.inverse()
+		var down := back * Vector3.DOWN
+		var hang := Vector2(clampf(atan2(down.z, -down.y), -1.1, 1.1), clampf(atan2(down.x, -down.y), -0.8, 0.8)) + _swing
+		for c in _coat:
+			var th: Vector3 = back * a.bone_at(c[2]).basis.get_rotation_quaternion() * (_rest[a.joint(c[2])] as Quaternion).inverse() * (c[6] as Vector3)
+			var sh: Vector3 = back * a.bone_at(c[3]).basis.get_rotation_quaternion() * (_rest[a.joint(c[3])] as Quaternion).inverse() * (c[6] as Vector3)
+			var thigh := atan2(th.z, maxf(-th.y, 0.02))
+			var shin := atan2(sh.z, maxf(-sh.y, 0.05))
+			var side: float = clampf((atan2(th.x, maxf(-th.y, 0.3)) - atan2(c[6].x, -c[6].y)) * 0.62 + _swing.y * 0.4, -0.5, 0.5)
+			var up: float
+			var low: float
+			if c[4]:
+				up = clampf(maxf(thigh * 1.06, minf(hang.x, 0.25)), -0.10, 1.75)
+				low = clampf(maxf(shin, lerpf(up, hang.x, 0.75)), -0.30, 1.6)
+			else:
+				up = clampf(minf(thigh * 1.06, hang.x), -1.5, 0.10)
+				low = clampf(minf(shin, lerpf(up, hang.x, 0.6)), -1.7, 0.25)
+			var t1 := _turn(up, side)
+			_put(c[0], _hips, t1)
+			_put(c[1], c[0], t1.inverse() * _turn(low, side * 0.8))
+	if _hair.size() > 1:
+		var head: Quaternion = (a.bone_at("Head").basis.get_rotation_quaternion() * (_rest[_head] as Quaternion).inverse()).normalized()
+		var d := head.inverse() * Vector3.DOWN
+		var h := Vector2(clampf(atan2(d.z, -d.y), -1.2, 0.30), clampf(atan2(d.x, -d.y), -0.5, 0.5)) + _sway * Vector2(0.9, 0.7)
+		h.x = clampf(h.x, -1.3, 0.22)
+		var t := _turn(h.x * 0.6, h.y * 0.6)
+		_put(_hair[0], _head, t)
+		_put(_hair[1], _hair[0], t.inverse() * _turn(h.x, h.y))

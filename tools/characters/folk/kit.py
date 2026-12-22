@@ -52,6 +52,8 @@ class Figure:
         s.joints()
         s.names = list(rig.bones(s.J))
         s.W = rig.base_weights(b, s.names)
+        s.more = {}
+        s.face_bones(data)
         s.C = C
         bpy.data.objects.remove(b)
         if "shape" in C:
@@ -64,9 +66,41 @@ class Figure:
             k = (C["height"] - C.get("hair", 0.0)) / (s.v[body, 2].max() - lo)
             s.v = (s.v - [0, 0, lo]) * k
         s.joints()
+        for S in ("Left", "Right"):  # (measured again: he has been shaped and scaled since)
+            for b_ in ("Lip", "Brow"):
+                k = s.W[:, s.names.index(b_ + S)]; at = (s.v * k[:, None]).sum(0) / k.sum()
+                s.bone(b_ + S, "Head", at + [0, 0.02, 0], at + [0, -0.01, 0])
         m = np.zeros(len(s.v), bool); m[body] = True
         s.bodyf = [i for i, f in enumerate(s.faces) if all(m[j] for j in f)]
         s.skin = Surface(s.v[:13380], [s.faces[i] for i in s.bodyf])
+
+    def bone(s, name, parent, head, tail):
+        """A side bone of his own beside the 59 (rig.py): lips, brows, coat tails, long hair."""
+        s.more[name] = (parent, np.array(head, float), np.array(tail, float))
+        if name not in s.names:
+            s.names.append(name); s.W = np.c_[s.W, np.zeros(len(s.W))]
+
+    def face_bones(s, data):
+        """The upper lip and the brow, each side: how far a face target moves a place is how much it follows the bone."""
+        s.lift = {}
+        red = np.zeros(len(s.v))   # the red of the lips: what a target that swells them moves
+        for t in ("mouth-upperlip-volume-incr", "mouth-lowerlip-volume-incr"):
+            i, x = read_target(os.path.join(data, "mouth", t + ".target.gz")); n = np.linalg.norm(x, axis=1); red[i] = np.maximum(red[i], n / np.percentile(n, 95))
+        s.red = np.clip(red, 0, 1)
+        for bone, ts in (("Lip", ("mouthUpperUp", "noseSneer")), ("Brow", ("browDown",))):
+            for S in ("Left", "Right"):
+                d = np.zeros((len(s.v), 3))
+                for t in ts:
+                    i, x = read_target(glob.glob(os.path.join(PACKS, "*", "targets", "*", t + S + ".target"))[0]); d[i] += x
+                n = np.linalg.norm(d, axis=1); k = np.clip(n / np.percentile(n[n > 0], 97), 0, 1)
+                if bone == "Lip":  # the lip goes up over the fangs, less in the middle
+                    k = k * (0.87 + 0.13 * sstep(0.004, 0.015, np.abs(s.v[:, 0])))
+                k[13380:] = 0
+                at = (s.v * k[:, None]).sum(0) / k.sum()
+                s.bone(bone + S, "Head", at + [0, 0.02, 0], at + [0, -0.01, 0])
+                c = s.names.index(bone + S)
+                s.lift[bone + S] = (d * k[:, None]).sum(0) / k.sum()
+                s.W *= (1 - k)[:, None]; s.W[:, c] = k; s.lift[bone] = k
 
     def joints(s):
         s.J = {n[6:]: s.v[ix].mean(0) for n, ix in s.grp.items() if n.startswith("joint-")}
@@ -107,7 +141,7 @@ class Garment:
         path = os.path.join(PACKS, path)
         s.dir = path
         clo = open(glob.glob(path + "/*.mhclo")[0], encoding="utf-8", errors="replace").read().split("\n")
-        if "cc0" not in "\n".join(clo[:40]).lower():
+        if "cc0" not in "\n".join(clo[:40]).lower().replace("cc-0", "cc0"):
             raise SystemExit("not marked CC0: " + path)
         rows, scale, on, s.hide, obj = [], {}, "", set(), None
         for l in clo:
@@ -269,7 +303,11 @@ class Maker:
         mo = s.mouth()
         dm = np.linalg.norm((v - mo) * [0.8, 1, 1.2], axis=1); nose = np.linalg.norm(v - (mo + [0, -0.015, 0.035]), axis=1)
         keep = np.maximum.reduce([0.75 * sstep(0.032, 0.018, de), 0.65 * sstep(0.040, 0.022, dm), 0.45 * sstep(0.035, 0.02, nose)])
-        keep = np.maximum(keep, 0.35 * sstep(m[2] + 0.12, m[2] + 0.16, v[:, 2]))  # a round skull
+        keep = np.maximum(keep, 0.45 * sstep(m[2] + 0.10, m[2] + 0.15, v[:, 2]))  # a round skull
+        ey = J["l-eye"]; H = fig.C["height"] / 1.8; X_ = np.abs(v[:, 0]); keep = np.maximum(keep, 0.62 * ((X_ > 0.066 * H) & (np.abs(v[:, 2] - ey[2]) < 0.07 * H) & (v[:, 1] > ey[1] + 0.05 * H)))  # his ears
+        keep = np.maximum(keep, 0.40 * (v[:, 2] > m[2] - 0.05 * H) * (v[:, 1] < ey[1] + 0.06 * H))  # and the bones of his face
+        near_ = np.nonzero((fig.v[:13380, 1] < ey[1]) & (np.linalg.norm((fig.v[:13380] - mo) * [1, 1, 1.3], axis=1) < 0.055 * H))[0]
+        bpy.context.scene["lips"] = np.c_[fig.v[near_], fig.red[near_]].ravel().tolist()
         return s.part("head", v, f, uv, fig.W[old], target, keep, detail or (lambda a, n: np.zeros(len(a))), sub=sub)
 
     def mouth(s):
@@ -309,7 +347,7 @@ class Maker:
         bpy.data.objects.remove(ob)
         s.part("eyes", np.array(ev), ef, np.array(euv), W)
 
-    def teeth(s, target=110, fang=0.013, wide=0.0044, x=0.0135):
+    def teeth(s, target=110, fang=0.013, wide=0.0044, x=0.0135, low=0.6):
         """Teeth from the base, and four long canines."""
         fig = s.fig
         for nm, g, bone in (("teethU", "helper-upper-teeth", "Head"), ("teethL", "helper-lower-teeth", "Jaw")):
@@ -323,7 +361,7 @@ class Maker:
                 fx = x * sd * (1.0 if up else 0.80)
                 near = v[np.abs(v[:, 0] - fx) < 0.003]
                 y = near[:, 1].min() - 0.0009 if len(near) else v[:, 1].min()
-                L = fang * (1.0 if up else 0.6); d = -1 if up else 1
+                L = fang * (1.0 if up else low); d = -1 if up else 1
                 root = np.array([fx, y + 0.0012, edge - d * 0.004])
                 o = len(fv)
                 for t, r in ((0, 1.0), (0.55, 0.80)):

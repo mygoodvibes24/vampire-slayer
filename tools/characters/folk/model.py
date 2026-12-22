@@ -12,8 +12,11 @@ fig = Figure(C)
 sc = bpy.context.scene
 B0, J, NAMES, BW = fig.v, fig.J, fig.names, fig.W
 sc["joints"] = json.dumps({k: list(map(float, x)) for k, x in J.items()})
-arm = rig.armature(J)
-__import__("wear_" + WHO).dress(fig, arm, C)
+wear = __import__("wear_" + WHO)
+if hasattr(wear, "side_bones"):
+    wear.side_bones(fig)
+arm = rig.armature(J, fig.more)
+wear.dress(fig, arm, C)
 for o in list(bpy.data.objects):
     if o.type == "MESH" and not o.name.startswith(("P_", "H_")):
         bpy.data.objects.remove(o)
