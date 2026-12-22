@@ -15,6 +15,7 @@ One at a time, in order. **Play link:** https://mygoodvibes24.github.io/vampire-
 - [x] 8. **Jump and dash**, and what they lead into in a fight (Dec 22). As built, below. Not yet played on a real phone
 - [x] 9. **The vampires hunt**: they wake, chase, attack and bite; his health, bandages, death and retry; groups that get harder (Dec 22). As built, below. Not yet played on a real phone
 - [x] 10. **Prologue part 1, "The Long Night"** (beats 1-3): Story on the main menu, objectives, radio lines with subtitles, checkpoints (Dec 22). As built, below. Not yet played on a real phone, or by a first-time player
+- [x] 10B. **The enemies look like vampires** (owner, Dec 22): four new bodies, new stances, gaits and claws, glowing eyes, fangs, coats and hair that move; Walter drives the 14. No number of the fight changed. As built: [`CHARACTERS.md`](CHARACTERS.md). Not yet played on a real phone
 - [ ] 11. **Next:** Parry, dodge, stake finisher
 - [ ] 12. **Prologue part 2** (beats 4-5): the laundry, June, the Doorman
 - [ ] 13. **Prologue part 3** (beats 6-7): Isolde, the bite, the title
@@ -38,8 +39,8 @@ The order follows "Building order" in [`CAMPAIGN.md`](CAMPAIGN.md). Searching, t
 - **Weak spots:** times and difficulty come from a scripted player who never hesitates. The three at the door are easy for one who dashes. The end picture is a door and a light, nothing behind it.
 
 ## Task 9 as built
-- **Waking:** they see him at up to 13 m ahead of them, feel him at 3.4 m, hear him run up at 7 m and a shot at 20 m. The head snaps round, a hiss, and whoever wakes wakes those within 7 m. A quiet walk up to someone's back works.
-- **Moving:** driver 3.3 m/s, lurching; waitress 3.9, low and quick; the Doorman 1.65, never faster, never round anyone. Each has his own hand-posed gait, played by the ground he covers. `way.gd` is the street as a grid of 0.4 m, read from the collision shapes, so new cars and bins need nothing.
+- **Waking:** they see him at up to 13 m ahead of them, feel him at 3.4 m, hear him run up at 7 m and a shot at 20 m. The head turns, the eyes flare, a hiss, and whoever wakes wakes those within 7 m. A quiet walk up to someone's back works.
+- **Moving:** the Man 3.3 m/s, low, arms swept back; the Woman 3.9, quicker still; the Doorman 1.65, never faster, never round anyone. Each has his own hand-posed gait, played by the ground he covers. `way.gd` is the street as a grid of 0.4 m, read from the collision shapes, so new cars and bins need nothing.
 - **On a car or the bus** he is clawed at from the street, or they climb up after him, the Doorman too; the Doorman's blows knock him off.
 - **Turns** (`pack.gd`): one strikes at a time, two from group 2 on when there are enough of them; the rest go round him. Never two within half a second. One he cannot see hisses first, a red claw mark shows the side, and the blow comes about half a second later.
 - **Blows** (`hunter.gd` BLOWS): claw 16, bite 8 and then 5 every 0.55 s, the Doorman's swing 30 and shove 14. Wind-up about 0.6-0.7 s, the Doorman's swing 1.05 s, with a sound. A dash gets out of all of them; so does running off at once. A cut or kick stops a fledgling's blow, only a heavy the Doorman's.

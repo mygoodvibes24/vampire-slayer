@@ -13,6 +13,7 @@ A slayer who survived a vampire's bite hunts whoever is killing the bite's other
 2. **How they die.** Heart destroyed, or sunlight. Silver burns them and stops them healing.
 3. **They must be let in** to a home someone living calls theirs. Hospitals, shops and streets are open to them.
 4. **They stay who they were.** The newly turned repeat their last night: a bus driver calls stops on a dead bus, a waiter lays tables for no one, a guard keeps locking doors. Old vampires remember everything.
+   Three kinds, then: the **newly turned**, still in the clothes of their last night; the **night people**, long turned, pale and elegant, who own the streets after dark; and the **old ones** like Isolde, who made them.
 5. **Every vampire obeys the one that made it.** Kill the maker and its line goes quiet.
 
 ## Twelve years ago: the Long Night

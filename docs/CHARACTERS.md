@@ -15,11 +15,12 @@ The owner wants every Daywalker body gone: Sol as the hero and one vampire model
 | | Look |
 |---|---|
 | **Dominic**, 1.83 m | 34, lean and strong. Short dark fitted jacket to the waist, dark shirt, work trousers, boots, one glove, scabbard on a chest strap. Tired face, a scar at the neck where he was bitten. Not Sol, not Blade: no long coat, no locs, no sunglasses, no tattoos |
-| **The driver**, 1.78 m | Fifties, heavy round the middle, city bus uniform, tie loose, blood down the collar |
-| **The waitress**, 1.68 m | Late twenties, thin, black waitress dress and apron, one shoe gone. Fast |
-| **The Doorman**, 2.30 m | His own body: huge neck, hands and shoulders, short legs for his size, dinner suit split at the seams |
+| **The Man** (`driver`), 1.78 m | A night-club predator of today: slicked hair, long black leather coat with a low sharp collar and red lining, red shirt |
+| **The Woman** (`waitress`), 1.68 m | Long heavy black hair, belted leather coat to the thigh, tall boots. Fast |
+| **The Doorman** (`doorman`), 2.30 m | Bald, massive, still as a statue; long double-breasted black coat, red tie |
+| **Walter** (`busman`), 1.78 m | The dead driver of the 14, only in the Story: his uniform coat and cap, neat, turned not long ago |
 
-Vampires: grey skin, dark round the eyes, eyes that catch light, longer canines. Colour and clothing variants so a crowd is not twins.
+Vampires (owner, Dec 22: they must read as vampires at once): skin smooth and pale as marble, slightly pointed ears, dark lips, long upper fangs that show when they hiss, eyes that glow red across the street, long dark nails. Clothes dark, whole and elegant. No rot, no rags, and no film character's look. Colour sets so that a crowd is not twins.
 
 ## Order
 1. **Dominic**, in game and moving, for the owner to approve
@@ -73,23 +74,29 @@ Everything is in `tools/characters/look.py`. Then run `tools/characters/build.sh
 
 Colours are linear light, not the numbers a colour picker shows. The bite scar is `BITE` and the lines after it in `paint.py`.
 
-## The three vampires, as built (task 6)
-In `game/assets/characters/driver/`, `waitress/`, `doorman/`, on Dominic's skeleton (59 bones).
+## The vampires, as built (redesigned Dec 22)
+In `game/assets/characters/driver/`, `waitress/`, `doorman/`, `busman/`: the names in the code are the old ones. On Dominic's skeleton (its 59 bones, names and heights unchanged) with side bones for lips, brows, coat and hair.
 
-| | Driver | Waitress | Doorman |
-|---|---|---|---|
-| Height as built | 1.78 m | 1.67 m, stands about 1.47 hunched | 2.30 m |
-| Triangles, near / far | 10,076 / 2,647 | 11,912 / 3,169 | 12,358 / 3,256 |
-| Draw calls | 2: all of him, hair | 2 | 1 |
-| Colours in Practice | 3 sets | 3 sets | 1 |
+| | The Man | The Woman | The Doorman | Walter |
+|---|---|---|---|---|
+| Height | 1.78 m | 1.68 m | 2.30 m | 1.78 m |
+| Triangles, near / far | 11,957 / 2,809 | 12,060 / 2,896 | 11,792 / 2,592 | 11,215 / 2,537 |
+| Draw calls | 1 | 1 | 1 | 1 |
+| Colour sets | 3 | 3 | 1 | 1 |
 
-- **Pictures:** one 1024 set each for everything (colour, relief, shade/roughness/part) and a 512 for hair. The lighter copy takes over at 15 m, 8 m in Phone Mode (`NEAR` in `vampire.gd`).
-- **A crowd without twins:** `wear` in `characters.gd` is a list of colour sets over the same pictures: skin, first cloth, second cloth, hair. The blue channel of the `orm` picture says which is which (nothing on them is metal); 1 is the eyes, which throw light back. `main.vampire(name, who, at, yaw, variant, health, tough)` picks one.
-- **Hit zones:** `hit` in `characters.gd`: "head", "body", "left arm", "right arm", "left leg", "right leg", capsules that follow the pose. `vampire.touched_by(a, b)` gives `[point, zone]` for a blade, `vampire.shot_by(a, b)` gives `[point, zone, metres]` for a bullet: the first part a straight shot goes into. Nothing reacts to the zone yet: task 7.
-- **Stance:** `ref_idle_driver`, `ref_idle_waitress`, `ref_idle_doorman` in `tools/ref_moves.gd`. `twitch` makes her go through hers in snatches. The jaw drops when they are hurt.
+- **Pictures:** one 1024 set each for everything, hair too (colour, relief, shade/roughness/part). The lighter copy takes over at 15 m, 8 m in Phone Mode (`NEAR` in `vampire.gd`).
+- **Colours:** `wear` in `characters.gd`: skin, first cloth, second cloth, hair over the same pictures. The blue channel of `orm` says which is which: 0.25 skin, 0.5 and 0.75 cloth, 0.875 hair, 1 eyes. Skin takes more of a little light and never more than so much of a lamp's (`character_body.gdshaderinc`).
+- **Eyes:** `eyes.gd` draws the glow of all of them in one go, never smaller than a few pixels. Dim at rest; they flare when he wakes, hisses or strikes.
+- **Hiss:** `Jaw`, `LipLeft/Right`, `BrowLeft/Right` in `vampire.gd`: the corners of the lips go up over the fangs.
+- **Hands:** hang open, palm to the thigh; the fingers bend to claws to strike (`claws` in `characters.gd`).
+- **Coat and hair:** `tails.gd`. Not simulated: each piece hangs, trails behind the way he goes, is pushed out by the leg under it and stays above the street. The Woman's front locks are bones of her head kept to her breast, so they leave with it.
+- **Walter** has `"kin": "driver"`: numbers and moves are the Man's. He is a seventh vampire made by `long_night.gd`; Practice sends him away.
+- **Hit zones:** `hit` in `characters.gd`, unchanged. `vampire.touched_by(a, b)` gives `[point, zone]` for a blade, `vampire.shot_by(a, b)` gives `[point, zone, metres]` for a bullet.
+- **Moves:** `tools/ref_moves.gd`: at rest upright and still; the head turns slowly, then eyes and teeth; a straight unhurried walk; runs low with the arms swept back. Lengths, strides and hit moments are the old ones.
 - **Kicked:** `ref_knocked`: folds, lands on his seat, rolls up over his shoulders, drops crooked on one side, gets up. The Doorman is never knocked down.
-- **Rebuild:** `tools/characters/folk/build.sh driver` (needs `CHAR_WORK` and `PY`). `people.py`: figure, face, triangles. `wear_<who>.py`: clothes and hair. `paint_<who>.py`: colours, blood, badges. Then import, `tools/retarget.gd` if the figure changed, `tools/bake_moves.gd -- --who=driver`.
-- **Weak spots:** stagger and death are still the old clips; badge and name tag are only readable close up; the Doorman's death puts a hand through the road for a moment while he burns.
+- **Rebuild:** `tools/characters/folk/build.sh driver` (needs `CHAR_WORK` and `PY`). `people.py`: figure, face, triangles. `wear_<who>.py`: clothes and hair, cut by `tailor.py`. `paint_night.py`: colours. Then import, `tools/bake_moves.gd -- --who=driver`.
+- **See them:** `tests/lineup.gd` (all of them in the street, from near and far) and `tests/moves.gd` (strips of what they do), both with `-- --out=DIR`.
+- **Weak spots:** in a wide lunge the rear leg can show through the coat for a frame or two; stagger and death are still the old clips.
 
 ### Lessons for the next body
 - Same skeleton (`export.py`) means fingers, twist bones and moves work at once: an entry in `characters.gd`, `retarget.gd` for the old clips, `bake_moves.gd`, done. The vampires' stagger and death now live in `driver/clips.res`: `--from=res://assets/characters/driver/driver.glb --from-clips=res://assets/characters/driver/clips.res`.
