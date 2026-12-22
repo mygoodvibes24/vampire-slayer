@@ -11,3 +11,14 @@ All carried over from the owner's earlier game unless it says "made here". Nothi
 ## Sword and moves
 - Sword: Tripo through Higgsfield, 2026-11-13. The blade is redrawn and the scabbard built here, in `tools/bake_characters.gd`
 - Swing, hit and fall clips: Meshy's auto-rigger library, re-timed here
+
+## Dominic (`characters/dominic/`), made here in Blender, 2026-12. Not in the game yet
+Built by the scripts in `tools/characters/`. Everything outside those scripts is CC0:
+- Base body, its shape targets and weights: MakeHuman, through the MPFB add-on (base and targets CC0), extensions.blender.org
+- From the MakeHuman community packs marked CC0 (https://static.makehumancommunity.org/assets/assetpacks.html):
+  - `hands01`: finger correction, thenar and hypothenar (Mindfront), knobby knuckles (jujube)
+  - `ears01`: ear details; `nose01`: alar crease (Mindfront); `cheek01`: sunken cheeks 1 (Elvaerwyn)
+  - `skins02`: male african middle age (Mindfront). Only its fine detail is used, the colour is painted here
+  - `faceunits01`, `visemes02` (Mika Suominen): the face shapes
+- Clothes, boots, hair, beard, strap, scabbard, sword hilt and all other surfaces: modelled and painted by the scripts
+- Sword blade: the one above, carried over

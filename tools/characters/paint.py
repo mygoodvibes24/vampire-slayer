@@ -536,12 +536,12 @@ def paint_eyes(q, n, cu, br, uv, nl):
     iris = iris * (1 - 0.85 * sstep(0.78, 1.0, rr))[:, None]
     iris = mix(iris, np.array([0.002, 0.002, 0.002]), sstep(0.40, 0.34, rr))
     white = np.array([0.36, 0.30, 0.255]) * (1 - 0.10 * fbm(d, 0.006, 112))[:, None]
-    white = white * (1 - np.array([0.30, 0.62, 0.62]) * sstep(34, 80, a)[:, None])
+    white = white * (1 - np.array([0.30, 0.62, 0.62]) * sstep(40, 80, a)[:, None])
     vein = line(vnoise(np.stack([b * 2.0, a * 0.02, b * 0], 1) + 0.3 * vnoise(d, 0.004, 113)[:, None], 0.35, 114), 0.045) * sstep(32, 52, a)
     white = white * (1 - np.array([0.05, 0.5, 0.5]) * (vein * 0.7)[:, None])
     c = mix(iris, white, sstep(0.94, 1.08, rr))
     shade = 1 - 0.55 * sstep(0.0035, 0.0085, d[:, 2]) * 1.0  # the lid's shadow
-    return np.zeros(len(q)), c * shade[:, None], np.full(len(q), 0.03), np.zeros(len(q)), np.ones(len(q))
+    return np.zeros(len(q)), c * shade[:, None], np.full(len(q), 0.10), np.zeros(len(q)), np.ones(len(q))
 
 
 def paint_teeth(q, n, cu, br, uv, nl):

@@ -105,7 +105,7 @@ def pack(names, margin):
         nf = len(f)
         use = np.ones(nf, bool)
         if n == "eyes":
-            use[nf // 2:] = False  # both eyes share one picture
+            use = v[f[:, 0]][:, 0] > 0  # both eyes share one picture
         area3 = 0.5 * np.linalg.norm(np.cross(v[f[:, 1]] - v[f[:, 0]], v[f[:, 2]] - v[f[:, 0]]), axis=1)
         t = u.reshape(-1, 3, 2)
         area2 = 0.5 * np.abs((t[:, 1, 0] - t[:, 0, 0]) * (t[:, 2, 1] - t[:, 0, 1]) - (t[:, 1, 1] - t[:, 0, 1]) * (t[:, 2, 0] - t[:, 0, 0]))
@@ -144,7 +144,9 @@ def pack(names, margin):
         k = int(use.sum())
         q = r[s:s + k]
         if n == "eyes":
-            q = np.concatenate([q, q])
+            u0 = uvs(P[n]).reshape(-1, 2)  # one disc, moved and turned as a whole: the other eye goes the same way
+            A = np.c_[u0, np.ones(len(u0))]
+            q = A @ np.linalg.lstsq(A[np.repeat(use, 3)], q.reshape(-1, 2), rcond=None)[0]
         P[n].data.uv_layers["UVMap"].data.foreach_set("uv", q.astype(np.float32).ravel())
     k = spans[names[0]][1].sum()
     f = np.array(polys(P[names[0]].data))[spans[names[0]][1]]; v = coords(P[names[0]].data)

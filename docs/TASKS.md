@@ -8,7 +8,8 @@ One at a time, in order. **Play link:** https://mygoodvibes24.github.io/vampire-
 - [x] **2. Owner's size check.** Approved Dec 21, exactly as built: no size, lens or normal camera distance changes without the owner. All three CAM distances stay.
 - [x] **3. Sword: quick swing and heavy swing, on vampires that react.** Details below.
 - [x] **4. Sword moves posed by hand, and the KICK button**, from [`MOVES_FROM_VIDEO.md`](MOVES_FROM_VIDEO.md) (test only, named `ref_*`). Details below.
-- [ ] 5. **Next, the owner's priority: Dominic's new body, made in Blender** ([`CHARACTERS.md`](CHARACTERS.md)), replacing Sol
+- [x] 5A. **Dominic's new body, made in Blender**: modelled, rigged, pose-tested and seen in the street, not in the live game ([`CHARACTERS.md`](CHARACTERS.md))
+- [ ] 5B. **Next, once the owner has approved his looks: put him in**, replacing Sol. Retarget his moves, sword in hand and on the back, then test on a phone. Steps at the end of `CHARACTERS.md`
 - [ ] 6. **The driver, the waitress and the Doorman**, made in Blender, replacing the shared vampire
 - [ ] 7. **Jump and dash** (owner, Dec 21). Details below.
 - [ ] 8. Pistol, and sword, kick and gun as one fighting style (same file)

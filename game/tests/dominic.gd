@@ -87,15 +87,17 @@ static func stand(sk: Skeleton3D) -> void:
 		for f in ["Index", "Middle", "Ring", "Pinky"]:
 			for j in 3:
 				curl(sk, n, f, j + 1, [14, 20, 14][j] + (4 if f == "Pinky" else 0))
+		curl(sk, n, "Thumb", 3, 14)
 
 
-## Closes a finger joint: about the line across the knuckles.
+## Closes a finger joint about the line across the knuckles; a thumb about its own hinge.
 static func curl(sk: Skeleton3D, side: String, finger: String, joint: int, deg: float) -> void:
 	var at := func(n: String) -> Vector3: return sk.get_bone_global_rest(sk.find_bone(side + "Hand" + n)).origin
-	var across: Vector3 = at.call("Index1") - at.call("Pinky1")
+	var axis: Vector3 = (at.call("Index1") - at.call("Pinky1")) * (-1.0 if side == "Left" else 1.0)
 	if finger == "Thumb":
-		across = (at.call("Middle1") - sk.get_bone_global_rest(sk.find_bone(side + "Hand")).origin) * (1.0 if side == "Left" else -1.0)
-	turn(sk, side + "Hand" + finger + str(joint), across if side == "Right" else -across, -deg if finger != "Thumb" else deg)
+		var last := sk.get_bone_global_rest(sk.find_bone(side + "HandThumb3")).basis.y
+		axis = ((at.call("Thumb3") - at.call("Thumb2")) as Vector3).cross(last)
+	turn(sk, side + "Hand" + finger + str(joint), axis, deg)
 
 
 func _run() -> void:

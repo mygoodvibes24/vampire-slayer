@@ -34,20 +34,21 @@ def twist(a):
 def curl(a, side, amount, thumb=None):
     b = a.data.bones
     at = lambda n: b[side + "Hand" + n].head_local
-    across = (at("Index1") - at("Pinky1")).normalized() * (1 if side == "Left" else -1)
+    across = (at("Index1") - at("Pinky1")).normalized() * (-1 if side == "Left" else 1)
     hand = b[side + "Hand"].head_local
     along = (at("Middle1") - hand).normalized()
     for f in ("Index", "Middle", "Ring", "Pinky"):
         for j, k in ((1, 0.85), (2, 1.05), (3, 0.75)):
             turn(a, f"{side}Hand{f}{j}", across, amount * k * (1.08 if f in ("Ring", "Pinky") else 1))
-    # the thumb folds towards a grip lying in the palm
+    # the thumb swings in a little at its root, then bends about its own hinge and lies over the first two fingers
     t = amount if thumb is None else thumb
     s = 1 if side == "Left" else -1
-    palm = (across * s).cross(along).normalized() * s
-    grip = at("Middle1") + palm * 0.030 - along * 0.012
-    for j, k in ((1, 0.40), (2, 0.45), (3, 0.60)):
-        p = b[f"{side}HandThumb{j}"]
-        turn(a, p.name, (p.tail_local - p.head_local).cross(grip - p.head_local).normalized(), t * k)
+    palm = (across.cross(along)).normalized()
+    p = [b[f"{side}HandThumb{j}"] for j in (1, 2, 3)]
+    hinge = (p[1].tail_local - p[1].head_local).cross(p[2].tail_local - p[2].head_local).normalized()
+    turn(a, p[0].name, palm, 0.19 * t * s)
+    turn(a, p[1].name, hinge, 0.42 * t)
+    turn(a, p[2].name, hinge, 0.61 * t)
 
 
 def rest(a):
@@ -115,6 +116,9 @@ POSES = {
     "torsion": (torsion, [(0, (0, 0, 1.3), 3.0, 75), (60, (0, 0, 1.3), 3.0, 75), (180, (0, 0, 1.3), 3.0, 75)]),
     "bent": (bent, [(0, (0, 0, 1.3), 3.0, 75), (-60, (0, 0, 1.3), 3.0, 75), (180, (0, 0, 1.3), 3.0, 75)]),
     "fist": (fist, [(60, (.50, -.22, 1.15), .9, 80), (150, (.50, -.22, 1.15), .9, 80), (-60, (-.50, -.22, 1.15), .9, 80), (-150, (-.50, -.22, 1.15), .9, 80)]),
+    "shoulder": (overhead, [(0, (-.15, 0, 1.50), 1.5, 75), (100, (-.15, 0, 1.50), 1.5, 75), (200, (-.15, 0, 1.50), 1.5, 75)]),
+    "crotch": (kick, [(0, (0, 0, .92), 1.5, 70), (-45, (0, 0, .92), 1.5, 70), (180, (0, 0, .92), 1.5, 70)]),
+    "grip": (fist, [(0, (-.54, -.28, 1.10), .7, 130), (-60, (-.54, -.28, 1.10), .7, 130), (60, (-.54, -.28, 1.10), .7, 130)]),
     "stand": (arms_down, [(0, (0, 0, .95), 4.2, 72), (40, (0, 0, .95), 4.2, 72), (90, (0, 0, .95), 4.2, 72), (180, (0, 0, .95), 4.2, 72)]),
 }
 if __name__ == "__main__":
@@ -123,6 +127,13 @@ if __name__ == "__main__":
     ps = []
     for n in names:
         rest(a); f, views = POSES[n]; f(a); twist(a)
+        if n == "grip":  # a 3 cm bar through the closed right hand
+            bpy.context.view_layer.update()
+            w = lambda b: a.pose.bones["RightHand" + b].head
+            ax = (w("Index1") - w("Pinky1")).normalized()
+            c = sum((w(f"{q}{j}") for q in ("Index", "Middle", "Ring", "Pinky") for j in (1, 2, 3)), Vector()) / 12
+            c = c + ((w("Middle3") + a.pose.bones["RightHand"].head * 0.0) - c) * 0.35
+            bpy.ops.mesh.primitive_cylinder_add(radius=0.015, depth=0.30, location=c, rotation=ax.to_track_quat("Z", "Y").to_euler())
         for i, (t, at, d, l) in enumerate(views):
             p = f"{out}.{n}{i}.png"
             shot(p, at, t, d, 0.05, l, (460, 520) if n != "stand" else (420, 780), 16); ps.append(p)
