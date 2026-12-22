@@ -532,6 +532,7 @@ var looks_to = null # in a scene (cinema.gd): the place he looks at
 func revive() -> void:
 	looks_to = null
 	anim.say = 0.0
+	anim.phone = false
 	health = HEALTH
 	since_hurt = 99.0
 	safe_t = 0.0

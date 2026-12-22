@@ -57,7 +57,7 @@ func _run() -> void:
 			only = q.trim_prefix("--only=").split(",")
 		elif q.begins_with("--rate="):
 			dt = 1.0 / int(q.trim_prefix("--rate="))
-	for t in ["_whole", "_scenes", "_dies", "_leaves", "_rooms", "_on", "_words", "_camera"]:
+	for t in ["_whole", "_looks", "_scenes", "_dies", "_leaves", "_rooms", "_lifts", "_switches", "_on", "_words", "_camera"]:
 		if only.is_empty() or t.trim_prefix("_") in only:
 			print(" ", t.trim_prefix("_"))
 			await call(t)
@@ -100,16 +100,17 @@ func over() -> bool:
 ## Whatever is on, he, the picture and the others are where they belong.
 func sound_() -> String:
 	var w := ""
-	if n.scene and not n.cinema.on and n.beat != "card":
+	if n.scene and not n.cinema.on and n.beat != "card" and n.hud.board.is_empty() and n.hud.note.is_empty():
 		w += " a scene nobody plays;"
 	if not n.scene:
 		if n.cinema.on: w += " a film goes on behind play;"
 		if not h.model.visible: w += " he is not to be seen;"
 		if h.looks_to != null or h.anim.say != 0.0: w += " he is still acting;"
-		if n.hud.dark > 0.99 and n.beat != "hall": w += " dark;"
+		if n.hud.dark > 0.99 and n.beat != "hall" and not (n.beat == "cellar" and n._t < 1.0): w += " dark (%s, %.1f s);" % [n.beat, n._t]
 		if m.inside and n.pack.way.solid(h.global_position) and n.pack.way.room_near(h.global_position).distance_to(h.global_position) > 0.7: w += " he stands in something;"
+		if m.inside and m.club.room_of(h.global_position) == "": w += " he is outside the rooms, at %s;" % h.global_position
 		for v in n.out:
-			if v.alive() and (v.say >= 0.0 or not v.hand.is_empty() and v != n.doorman): w += " %s is still acting;" % v.name
+			if v.alive() and (v.say >= 0.0 or not v.hand.is_empty() and v != n.doorman) and v != n.ruth: w += " %s is still acting;" % v.name
 	if m.inside != (h.global_position.z > 200.0): w += " he is not where the club is;"
 	if m.inside == m.street.visible: w += " street and club;"
 	return w
@@ -121,6 +122,7 @@ func _whole() -> void:
 	var won := 0
 	var times: Array = []
 	var died := 0
+	var been := {} # by any of them: one in two looks at everything
 	for i in 5:
 		seed(40 + i)
 		s.saves = {}
@@ -128,6 +130,7 @@ func _whole() -> void:
 		m._start("lantern", true)
 		p = Player.new(m)
 		p.skill = 0.55
+		p.curious = i % 2 == 1
 		p.pace = 0.6 if i % 2 == 0 else 1.0
 		clock = 0.0
 		seen = {}
@@ -147,6 +150,7 @@ func _whole() -> void:
 				m._retry()
 		won += 1 if over() and s.saves.get("lantern", {}).get("done", false) else 0
 		died += deaths
+		been.merge(seen)
 		times.append(clock)
 		print("      player %d: %.0f s, died %d times, %s, rooms %s%s" % [i, clock, deaths, ", ".join(marks), ", ".join(seen.keys()), wrong])
 		if not over():
@@ -156,14 +160,26 @@ func _whole() -> void:
 			for l in n.lines.said:
 				print("          %s: %s" % l)
 	check("played from start to end", won, 5, 5, "of 5")
-	check("  the quickest took", times.min(), 100, 1200, "s")
-	check("  the slowest took", times.max(), 100, 1200, "s")
+	check("  the quickest took", times.min(), 240, 1200, "s")
+	check("  the slowest took", times.max(), 240, 1200, "s")
 	check("  deaths in all five", died, 0, 10)
 	for r in ROOMS_SEEN:
-		yes("  he was in the %s" % r, seen.has(r))
+		yes("  the %s was walked through" % r, been.has(r))
 
 
-const ROOMS_SEEN := ["hall", "floor"]
+const ROOMS_SEEN := ["hall", "floor", "corridor", "kitchen", "dressing", "office", "cellar"]
+
+
+## Someone who looks at everything, from the corridor on.
+func _looks() -> void:
+	await from(7)
+	p.curious = true
+	seen = {}
+	await step(400.0, true, func(): return n.at == 11)
+	check("looks at everything behind the staff door and below, and gets on", n.at, 11, 11)
+	if n.at < 11:
+		print("      he is at %s, spots %s" % [h.global_position, n.spots.map(func(q): return [q.word, q.at])])
+	yes("  the dressing room and the cold room too", seen.has("dressing") and n._saw.has("behind") and n._saw.has("tin") and n._saw.has("tin2"))
 
 
 ## Every scene: left at once, at each second of it, and seen to its end; the same comes after it.
@@ -200,10 +216,21 @@ func _scenes() -> void:
 
 
 ## name, how to get there, how long it lasts
-const FILMS := [["what has been", "so far", 12.0, 32.0], ["the Doorman's talk", "door", 18.0, 40.0], ["every head turns", "floor", 40.0, 80.0]]
+const FILMS := [["what has been", "so far", 12.0, 32.0], ["the Doorman's talk", "door", 18.0, 40.0], ["every head turns", "floor", 40.0, 80.0],
+	["the staff door", 5, 1.5, 6.0, "_staff_door"], ["someone behind him", 7, 3.0, 12.0, "_behind_him"], ["the cold room opens", 7, 6.0, 16.0, "_cold_opens"], ["the lift up", 9, 3.0, 10.0, "_lift_up"],
+	["the telephone", 9, 15.0, 32.0, "_the_key", "_office"], ["the lift down", 9, 3.0, 10.0, "_lift_down", "_office"], ["Ruth, and Vesper", 10, 20.0, 50.0, "_found"], ["Vesper's last words", 11, 12.0, 32.0, "_her_last"], ["the end", 12, 25.0, 55.0, "_last_film"]]
 
 
 func _to_film(q: Array) -> void:
+	if q.size() > 4:
+		await from(q[1])
+		await step(0.5, false)
+		if q.size() > 5:
+			n.call(q[5])
+			await step(1.5, false)
+		n.call(q[4])
+		await step(0.1, false)
+		return
 	match q[1]:
 		"so far":
 			await from(0)
@@ -273,6 +300,56 @@ func _rooms() -> void:
 		check("  walked", h.global_position.distance_to(b), 0.0, 1.15, "m short of it")
 	p.goal = null
 	m._title()
+
+
+## An open lift is no way out of the building.
+func _lifts() -> void:
+	for q in [[9, "lift", Vector3(-12.85, 0, 312.0), Vector3(-12.85, 0, 308.0)], [9, "lift_office", Vector3(23.4, 0, 306.7), Vector3(27.5, 0, 306.7)], [10, "lift_cellar", Vector3(21.5, 0, 319.0), Vector3(21.5, 0, 314.0)]]:
+		await from(q[0])
+		await step(0.3, false)
+		m.club.door(q[1], 1.0, 0.0)
+		h.place(q[2], atan2(q[3].x - q[2].x, q[3].z - q[2].z))
+		m.cam.snap_behind(h.heading)
+		await step(0.1, false)
+		for i in int(3.0 / dt):
+			m.touch.stick = Vector2(0, 1)
+			await step(dt * 1.01, false)
+		m.touch.stick = Vector2.ZERO
+		check("%s: how far he gets into it, to %s" % [q[1], h.global_position], h.global_position.distance_to(q[2]), 0.3, 1.7, "m")
+	m._title()
+
+
+## The switch board under a thumb: too much puts it out, the right two open the cold room, and he can leave it.
+func _switches() -> void:
+	await from(7)
+	await step(0.3, false)
+	n._board()
+	await step(0.3, false)
+	await _thumb(0)
+	yes("the lift on top of the rest: it goes out", not n.hud.board.on.has(true))
+	await step(1.5, false)
+	yes("  and comes back as it was", n.hud.board.on == [false, true, false, true])
+	await _thumb(4)
+	await step(0.2, false)
+	yes("Leave it: he is back in the kitchen", not n.scene and n.at == 7 and sound_() == "")
+	n._board()
+	await step(0.2, false)
+	for i in [1, 3, 0]:
+		await _thumb(i)
+	await step(2.0, false)
+	yes("the freezer and the stage off, the lift on: the cold room opens", n.cinema.on)
+	n.skip()
+	await step(0.3, false)
+	check("  and they come", n.at, 8, 8)
+	m._title()
+
+
+func _thumb(i: int) -> void:
+	var e := InputEventScreenTouch.new()
+	e.pressed = true
+	e.position = n.hud._switch(i).get_center()
+	n.hud._input(e)
+	await step(0.2, false)
 
 
 ## Part 1 goes straight on into part 2, and the menu knows where he is.

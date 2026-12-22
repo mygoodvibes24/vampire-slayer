@@ -412,6 +412,7 @@ func _choke(delta: float) -> void:
 
 var say := 0.0 # how far his mouth is open: he speaks in a scene (cinema.gd)
 var _said := 0.0
+var phone := false # his left hand holds something to his ear
 var _jaw := -1
 
 
@@ -433,6 +434,16 @@ func _live(delta: float) -> void:
 		if _blink < -0.16:
 			_blink = randf_range(1.6, 5.5)
 		face.set_blend_shape_value(_lids, clampf(1.0 - absf(_blink + 0.07) / 0.08, 0.0, 1.0))
+	if phone:
+		# fingers up along it, palm to his cheek (a hand's y is where the fingers go, its z where the palm looks)
+		var up := Vector3(-0.12, 0.93, -0.10).normalized()
+		var palm := Vector3(-0.98, 0.0, 0.12)
+		palm = (palm - up * palm.dot(up)).normalized()
+		arm_to("Left", Transform3D(Basis(up.cross(palm), up, palm), ear() + Vector3(0.058, -0.150, 0.012)), 1.0, Vector3(0.6, -0.8, 0.2))
+
+
+func ear() -> Vector3:
+	return bone_at("Head").origin + Vector3(0.088, 0.06, 0.055)
 
 
 func model_side() -> Vector3:

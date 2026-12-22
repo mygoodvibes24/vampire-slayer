@@ -93,7 +93,7 @@ const ALL := {
 			{"skin": Color(0.88, 0.89, 0.95), "cloth1": Color(1.0, 1.0, 1.0), "cloth2": Color(0.10, 1.0, 1.0), "hair": Color(46, 44, 37)},
 			{"skin": Color(0.79, 0.78, 0.79), "cloth1": Color(5.6, 1.0, 1.2), "cloth2": Color(0.16, 1.6, 1.4), "hair": Color(9.0, 2.2, 1.5)},
 			{"skin": Color(0.95, 0.94, 0.97), "cloth1": Color(6.5, 0.35, 0.45), "cloth2": Color(2.6, 0.20, 0.24), "hair": Color(0.45, 0.42, 0.50)}, # Vesper
-			{"skin": Color(1.45, 1.12, 0.95), "cloth1": Color(1.3, 1.5, 1.9), "cloth2": Color(1.2, 1.2, 1.3), "hair": Color(6.0, 4.6, 3.6)}],
+			{"skin": Color(0.74, 0.50, 0.38), "cloth1": Color(1.3, 1.5, 1.9), "cloth2": Color(1.2, 1.2, 1.3), "hair": Color(1.0, 0.9, 0.8)}],
 	},
 	"doorman": {
 		"scene": "res://assets/characters/doorman/doorman.glb",
