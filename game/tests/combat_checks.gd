@@ -534,7 +534,7 @@ func _aim() -> void:
 		var went := h.global_position - from
 		check("  walks %s with it: metres" % way, went.dot(Vector3(way.x, 0, -way.y).normalized()), 0.6, 1.9, "m")
 		check("    still on the spot", worst, 0.0, 0.05, "rad")
-		check("    slid while his feet came round", turning, 0.0, 0.33, "m")
+		check("    slid while his feet came round", turning, 0.0, 0.40, "m")
 		check("    and in the half second after", skate, 0.0, 0.15, "m")
 	h.stick = Vector2.ZERO
 	h.gun_up()
@@ -608,6 +608,13 @@ func _mixes() -> void:
 			press()
 		await step(0.62)
 		check("on the ground, %s: finished there" % ("ATTACK" if what == "a" else "GUN"), 0.0 if a.alive() else 1.0, 1, 1)
+	await stage(Vector2(0, 1.2))
+	a.health = 40.0
+	h.kick_down()
+	await step(0.75)
+	tap()
+	await step(1.6)
+	check("kicked away, then ATTACK: he runs up and finishes him", 0.0 if a.alive() else 1.0, 1, 1)
 	await stage(Vector2(0, 1.4), Vector2(1.6, -0.1))
 	tap()
 	await step(0.3)

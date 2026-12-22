@@ -99,6 +99,11 @@ func _run() -> void:
 				"run": m.touch.run_on = c[1] == "1"
 				"look": look = Vector3(float(c[1]), float(c[2]), 0.25)
 				"view": m.cam.view = int(c[1])
+				"sight": # turn the picture onto one of them, as a player would: which, "head" or "chest", seconds
+					var v: Node3D = h.folk.filter(func(f): return f.alive() and f.global_position.distance_to(h.global_position) < 40.0)[int(c[1])]
+					var on: Vector3 = v.chest_at() if c[2] == "chest" else v.model.global_transform * v.anim.bone_at("Head").origin + Vector3.UP * 0.09
+					on -= m.cam.global_position
+					look = Vector3(wrapf(atan2(-on.x, -on.z) - m.cam.yaw, -PI, PI), atan2(on.y, Vector2(on.x, on.z).length()) - m.cam.pitch, 0.25)
 		if look.z > 0.0:
 			var s := minf(tick, look.z)
 			m.cam.look(Vector2(-look.x, -look.y) * s / 0.25)

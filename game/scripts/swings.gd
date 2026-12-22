@@ -27,6 +27,7 @@ const SPRINT_KICK := 3.0 # m/s and more: KICK leaves the ground
 const QUICK := ["ref_cut_down", "ref_cut_low", "ref_cut_rise"]
 const NECK := 2.5 # metres: one on his knees this near loses his head to the next cut
 const PIN := 2.4 # and one on the ground gets the boot
+const RUN_UP := 4.6 # farther off than that but this near: he runs to them first
 const TAP := 0.20 # GUN held longer than this is aiming
 const SHOT_EVERY := 0.24 # seconds between two shots
 const SHOT := {"head": 15.0, "body": 12.0, "left arm": 8.0, "right arm": 8.0, "left leg": 8.0, "right leg": 8.0}

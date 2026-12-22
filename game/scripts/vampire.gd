@@ -883,8 +883,8 @@ func _show_wounds(delta: float) -> void:
 			var x := _chest()
 			var p := x * Vector3(w.x, w.y, w.z)
 			mat.set_shader_parameter("wound%d" % i, Vector4(p.x, p.y, p.z, w.w))
-			mat.set_shader_parameter("wound_dir%d" % i, (x.basis * _wound_dir[i]).normalized())
+			mat.set_shader_parameter("wound_dir%d" % i, (x.basis * _wound_dir[i]).limit_length(1.0))
 			burn_mat.set_shader_parameter("wound%d" % i, Vector4(p.x, p.y, p.z, w.w))
-			burn_mat.set_shader_parameter("wound_dir%d" % i, (x.basis * _wound_dir[i]).normalized())
+			burn_mat.set_shader_parameter("wound_dir%d" % i, (x.basis * _wound_dir[i]).limit_length(1.0))
 		elif delta == 0.0:
 			mat.set_shader_parameter("wound%d" % i, Vector4.ZERO)
