@@ -86,6 +86,7 @@ func murmur(speaker: String, words: String) -> bool:
 func hush() -> void:
 	if sound != null:
 		sound.voice(null)
+		sound.told = false
 	_next.clear()
 	who = ""
 	text = ""
@@ -111,6 +112,8 @@ func tick(delta: float) -> void:
 			return
 		who = ""
 		text = ""
+		if sound != null:
+			sound.told = false
 		_gap = GAP
 		var then := _now_then
 		_now_then = Callable()
@@ -140,6 +143,7 @@ func _begin(l: Dictionary) -> void:
 	said.append([who, text])
 	if sound != null:
 		sound.voice(voice_of(l.get("voice", "")))
+		sound.told = who == "NARRATOR"
 		if who in RADIO:
 			sound.play("radio")
 		elif who in GROWLS:

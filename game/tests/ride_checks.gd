@@ -51,9 +51,14 @@ func _run() -> void:
 	h.set_process(false)
 	for v in m.vampires:
 		v.set_process(false)
-	for t in ["_all", "_skips", "_menu", "_again", "_parked", "_voices"]:
-		print("\n", t.trim_prefix("_"))
-		await call(t)
+	var only := []
+	for q in OS.get_cmdline_user_args():
+		if q.begins_with("--only="):
+			only = q.trim_prefix("--only=").split(",")
+	for t in ["_all", "_skips", "_menu", "_again", "_parked", "_voices", "_spoken"]:
+		if only.is_empty() or t.trim_prefix("_") in only:
+			print("\n", t.trim_prefix("_"))
+			await call(t)
 	print("\n%s" % ("ALL GOOD" if bad == 0 else "%d CHECKS FAILED" % bad))
 	quit(1 if bad > 0 else 0)
 
@@ -244,3 +249,50 @@ func _voices() -> void:
 	n.lines.hush()
 	s.subtitle_size = was
 	check("rows of letters, the largest", most, 1, 4)
+
+
+## With a voice of 7 s to every line the shots wait for it, he stays on the road and the rest is quieter meanwhile.
+func _spoken() -> void:
+	const SECS := 7.0
+	var had := []
+	for r in RideFilm.TELLS:
+		var w := AudioStreamWAV.new()
+		w.mix_rate = 8000
+		var b := PackedByteArray()
+		b.resize(int(8000 * SECS))
+		w.data = b
+		w.take_over_path(Lines.VOICES + r[0] + ".ogg") # (as if the file were there)
+		had.append(w)
+	check("a line with a voice of 7 s lasts", Lines.lasts("Short.", RideFilm.TELLS[0][0]), SECS + 0.1, SECS + 0.5, "s")
+	begin()
+	slip = 0.0
+	under = 0.0
+	sudden = 0.0
+	var at := {} # line -> how long it was on, and in how many shots
+	var t := [0.0, 1.0, 0.0] # how long, the least and the most that was left of the music while he told it
+	await step(200.0, func():
+		t[0] += dt
+		if n.lines.who == "NARRATOR":
+			var q: Array = at.get(n.lines.text, [0.0, {}])
+			q[0] += dt
+			q[1][n.cinema.i] = true
+			at[n.lines.text] = q
+			if q[0] > 1.0:
+				t[2] = maxf(t[2], m.sound.dip)
+		return not n.scene)
+	print("      all of it, with voices of 7 s: %.0f s" % t[0])
+	yes("every line was told", at.size() == RideFilm.TELLS.size())
+	yes("  to its end, in its own shot", at.values().all(func(q): return q[0] > SECS and q[1].size() == 1))
+	check("his hands and boots off the motorcycle, at the most", slip, 0.0, 0.02, "m")
+	check("a wheel off the road, at the most", under, 0.0, 0.02, "m")
+	check("the motorcycle jumped, at the most", sudden, 0.0, 0.12, "m")
+	check("left of the music and the engine under his voice, at the most", t[2], 0.2, 0.5)
+	ready_to_play("seen to the end")
+	await step(1.5)
+	check("and all of it again after", m.sound.dip, 1.0, 1.0)
+	begin()
+	await step(3.0)
+	n.skip()
+	await step(1.5)
+	check("skipped in the middle of a line: all of it too", m.sound.dip, 1.0, 1.0)
+	had.clear()

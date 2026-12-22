@@ -76,6 +76,10 @@ var music_now := "" # what plays, or ""
 var _music: Array = [] # {player, name, gain, to, speed}
 var _loops := {} # name -> its player
 var _voice: AudioStreamPlayer
+const UNDER := 0.38 # what is left of the music and of what runs on (LOOPS) while the story is told over it
+var told := false # it is being told (lines.gd)
+var dip := 1.0 # and so much is left of them now
+var _dipped := 1.0
 var _in := false # indoors: no rain, no street
 
 
@@ -254,7 +258,7 @@ func loop(n: String, gain: float, pitch := 1.0) -> void:
 		add_child(p)
 		p.play()
 		_loops[n] = p
-	p.volume_db = LOOPS[n] + linear_to_db(gain)
+	p.volume_db = LOOPS[n] + linear_to_db(maxf(gain * dip, 0.001))
 	p.pitch_scale = pitch
 
 
@@ -282,12 +286,13 @@ func _play_music(delta: float) -> void:
 	for i in range(_music.size() - 1, -1, -1):
 		var m: Dictionary = _music[i]
 		var to: float = m.to * (0.35 if get_tree().paused else 1.0)
-		if absf(m.gain - to) > 0.001:
+		if absf(m.gain - to) > 0.001 or dip != _dipped and m.to > 0.0:
 			m.gain = move_toward(m.gain, to, delta * m.speed)
-			m.player.volume_db = MUSIC[m.name] + linear_to_db(maxf(m.gain, 0.001))
+			m.player.volume_db = MUSIC[m.name] + linear_to_db(maxf(m.gain * dip, 0.001))
 		elif m.to <= 0.0:
 			m.player.queue_free()
 			_music.remove_at(i)
+	_dipped = dip
 
 
 func _free(list: Array) -> Node:
@@ -300,6 +305,8 @@ func _free(list: Array) -> Node:
 
 
 func _process(delta: float) -> void:
+	if not get_tree().paused:
+		dip = move_toward(dip, UNDER if told else 1.0, delta * (3.0 if told else 1.2))
 	if not on or DisplayServer.get_name() == "headless":
 		return
 	_play_music(delta)
