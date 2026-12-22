@@ -41,7 +41,7 @@ Each step is one agent's task and ends in something the owner can play from the 
 1. Sword (done)
    - then the moves from the owner's clips and the kick, then the pistol and sword-kick-gun mixes (`MOVES_FROM_VIDEO.md`)
 2. Fledglings that wake, chase, attack; player health, death, retry
-3. **Prologue part 1:** beats 1-3 as a real mission: Story on the main menu, objectives, radio lines with subtitles, checkpoints
+3. **Prologue part 1:** beats 1-3 as a real mission: Story on the main menu, objectives, radio lines with subtitles, checkpoints (done)
 4. Parry, dodge, stake finisher
 5. **Prologue part 2:** beats 4-5: the laundry interior, June, the Doorman
 6. **Prologue part 3:** beats 6-7: Isolde, the bite, the title

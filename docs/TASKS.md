@@ -14,14 +14,28 @@ One at a time, in order. **Play link:** https://mygoodvibes24.github.io/vampire-
 - [x] 7. **Animations, and sword + kick + gun as one fight** (owner's priority, Dec 22). As built, below. Not yet played on a real phone
 - [x] 8. **Jump and dash**, and what they lead into in a fight (Dec 22). As built, below. Not yet played on a real phone
 - [x] 9. **The vampires hunt**: they wake, chase, attack and bite; his health, bandages, death and retry; groups that get harder (Dec 22). As built, below. Not yet played on a real phone
-- [ ] 10. **Next: Prologue part 1** (beats 1-3): Story on the main menu, objectives, radio lines with subtitles, checkpoints
-- [ ] 11. Parry, dodge, stake finisher
+- [x] 10. **Prologue part 1, "The Long Night"** (beats 1-3): Story on the main menu, objectives, radio lines with subtitles, checkpoints (Dec 22). As built, below. Not yet played on a real phone, or by a first-time player
+- [ ] 11. **Next:** Parry, dodge, stake finisher
 - [ ] 12. **Prologue part 2** (beats 4-5): the laundry, June, the Doorman
 - [ ] 13. **Prologue part 3** (beats 6-7): Isolde, the bite, the title
 - [ ] 14. Tess, June and Isolde in Blender, then voices. Ask the owner before spending credits
 - [ ] 15. Act 1
 
 The order follows "Building order" in [`CAMPAIGN.md`](CAMPAIGN.md). Searching, the three powers and day and night come in with the missions that need them.
+
+## Task 10 as built
+- **Menu:** Story first; once there is a checkpoint it is "Continue story" and "New". Then Practice, as it was.
+- **The mission** (`long_night.gd`, on `mission.gd`): the opening (skippable); the walk down from z -92 with the lamps going out behind him, a suitcase, somebody under the lamp he has passed, a payphone that rings (answer it or not), an empty car, a woman running across Canal, small shoes; the dead driver of the 14; The Lantern's door, which is shut; the three at Dove Laundry; the door opening a crack; "To be continued". June is a voice behind the door.
+- **Checkpoints:** past Canal, the driver dead, the three dead. Kept with the options in the browser (`Settings.saves`); if the browser refuses to store, they last for the visit. What was said is not said again on a retry.
+- **For the next mission:** a script on `mission.gd`, added to `modes` in `main.gd`. `aim()` is the goal and its mark (with what Tess says after 24 s without getting on, or 15 m the wrong way), `lines.say/cut/murmur` the talk, `teach()` a prompt in the words of the device in use, shown until he has done it, `reach()` a checkpoint, `shoot()` the camera of a scene. A vampire with `told` set does as the mission says.
+- **Not to get stuck:** a hunter who has come no nearer for 11 s is put somewhere nearer, out of sight; the dead count wherever they died; the driver notices whoever is past him, on his roof or shoots him; the pole can be dropped anywhere; the phone stops ringing.
+- **The third one** goes for the scaffold pole by the wall while the first two attack (blow 22, longer reach, longer wind-up). Struck on the way he forgets it. Two strike at once only after he has it.
+- **Subtitles** stay between the stick and the buttons, three sizes, 1.25 s and more by length. No voices: a radio click for Tess, a key click for him.
+- **The street changed a little:** Dove Laundry is now one shop with a door that opens (13 m left, z 52); its two old copies are Tobin Grocery and Kessler Drugs, and the second Lantern sign at the north end is Marlowe Tailor. The bus's seats are empty. Lamps can be put out (`Street.lamps()`).
+- **Draw calls:** kerbs, cars' extras, trees, bins and barriers are one mesh, the touch buttons one picture. Worst frame in Phone Mode with the buttons went from 210 to 147 (both at the north end), at the south end from 192 to 133; fights are 48-113.
+- **Leftovers of task 9:** "Main menu" on the death page is pressed in `story_checks.gd` and in the browser. Up on a car or the bus he had **no** shadow, only none on the street either; now there is a soft one under his feet on whatever he stands on.
+- **Tests:** `story_checks.gd`, also in the GitHub build (there at 30 frames a second only). The scripted player needs 243 s walking and 150 s running, without a pause; a person who looks about should need 4-6 minutes. Tests started with `godot -s` now begin from plain options and never write the player's file: before, a saved "they attack" made `combat_checks.gd` fail.
+- **Weak spots:** times and difficulty come from a scripted player who never hesitates. The three at the door are easy for one who dashes. The end picture is a door and a light, nothing behind it.
 
 ## Task 9 as built
 - **Waking:** they see him at up to 13 m ahead of them, feel him at 3.4 m, hear him run up at 7 m and a shot at 20 m. The head snaps round, a hiss, and whoever wakes wakes those within 7 m. A quiet walk up to someone's back works.
@@ -33,10 +47,10 @@ The order follows "Building order" in [`CAMPAIGN.md`](CAMPAIGN.md). Searching, t
 - **Dominic:** health 100. After a blow nothing touches him for 1 s (1.6 s after a hard one), nor in the first 0.34 s of a dash, nor during a finisher. He can walk on after a third of a second. **Held:** five taps of anything throw it off; it lets go by itself after about 2.75 s.
 - **Bandages**, because in the Prologue he is only human: 2 at the start, one more for each group, 3 at most. 1.25 s to wind on, gives 45; he can walk meanwhile; a blow or an attack of his own stops it and the bandage is not lost.
 - **Death:** he falls, the picture goes dark, "Try again" or "Main menu" (deaf for half a second, so that nobody chooses by accident). The same group again, where he met it, without loading.
-- **Practice** (`practice.gd` GROUPS): two in the road who know nothing; three; the Doorman at his door with a driver; then groups that come hunting out of the dark, 4 or 5 of them, tougher and faster each time, without end. About 7 s of quiet between. **Options, "Vampires attack: Off"** is the old Practice: they stand and come back.
+- **Practice** (`practice.gd` GROUPS): two in the road who know nothing; three; the Doorman at his door with a driver; then groups that come hunting out of the dark, 4 or 5 of them, tougher and faster each time, without end. About 7 s of quiet between. **Options, "Practice: they attack: Off"** is the old Practice: they stand and come back.
 - **Tests:** `hunt_checks.gd`, also in the GitHub build. Scripted players: one who does nothing is dead after about 48 s (they first notice him at about 24 s); one who cuts and often dashes wins group 1 eight times in eight; one who never dashes or heals, and swings only now and then, dies before the end of group 3 (48 of 48 runs).
-- **Also:** his shadow goes up on a car with him; the foot jerk of the back dash went from 22 to 8 m/s a frame.
-- **Weak spots:** the thresholds come from scripted players, not from people. On the south end of the street the worst frame is 159 draw calls (elsewhere 143).
+- **Also:** the foot jerk of the back dash went from 22 to 8 m/s a frame.
+- **Weak spots:** the thresholds come from scripted players, not from people. (Draw calls: see task 10.)
 
 **The crash in the headless tests (Godot, signal 11): not settled.** Seen in 4 of about 25 runs, then in 1 of 29 of the same code. The one core dump shows Godot's own sound thread copying a player's volume block that had been freed. `sound.gd` used to write the volume of the two street beds every frame, and each write swaps that block. It now writes only when the volume changes, and plays nothing at all in a headless run. A test of only that write, about 40 s a run, did not reproduce the crash, so the cause is likely, not proven. The web build has no sound thread of this kind.
 
