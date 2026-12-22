@@ -26,13 +26,13 @@ One at a time, in order. **Play link:** https://mygoodvibes24.github.io/vampire-
 The order follows "Building order" in [`CAMPAIGN.md`](CAMPAIGN.md). Searching, the three powers and day and night come in with the missions that need them.
 
 ## Task 10C, the cars drive, as built
-- **Traffic** (`traffic.gd`): four at once in Practice, three behind the title. They come out of the haze at one end of Merrow Street, keep to their lane and go into the haze at the other, then come again, never the same distance apart. The parked cars, the truck and the bus stay. A mode asks with `fill` / `drive(how many, lanes)`, `send(one car)`, `stand(cars left there)`, `clear()`.
+- **Traffic** (`traffic.gd`): four at once in Practice (three in Phone Mode), three behind the title. They come out of the haze at one end of Merrow Street, keep to their lane and go into the haze at the other, then come again, never the same distance apart. The parked cars, the truck and the bus stay. A mode asks with `fill` / `drive(how many, lanes)`, `send(one car)`, `stand(cars left there)`, `clear()`.
 - **Dominic in the road:** they brake, blow the horn, wait about 2 s and go round him. Stepping out right in front of one costs 8 to 24 health and throws him aside; it never kills him, and never touches him on the pavement, in a finisher or while he is bitten.
 - **Vampires** who hunt are knocked over (24). One who only stands there is gone round, and so is the Doorman.
 - **On a car:** he can jump on; it drives on at 6 m/s with him, stops before the end of the street, and a jump from it keeps its speed.
 - **The Long Night:** the six cars of the blackout still stand where they stood. Two flee past, one on the way to the bus and one after Walter; none in a scene.
 - **Changed in the street:** the lights are green for Merrow and red for Canal; the barriers at both ends are open in the middle for the cars, but still stop him.
-- **Cost:** four draw calls for all of them (two models, glows, light and shadow on the road), no real lights.
+- **Cost:** four draw calls for all of them (two models, glows, light and shadow on the road), no real lights. Phone Mode with three cars and five vampires all in view, worst spot: 161 draw calls and 275 000 triangles (156 and 257 000 before the cars drove, measured the same way), so a little over the 150 and 250 000 aimed at; elsewhere 66-152 and 114 000-262 000. Each car in view is some 8 500 triangles with its reflection.
 - **Checks:** `traffic_checks.gd`, at 60 and 30 frames a second. The other checks run with `traffic.held`: nobody drives and six cars stand where they always stood.
 
 ## Task 10 as built

@@ -107,6 +107,7 @@ var held := false: # nobody drives, those in LEFT stand there
 		clear()
 var seen := {"sent": 0, "gone": 0, "hits": 0, "knocked": 0, "horns": 0} # (the checks read this)
 var cars: Array[Car] = []
+var _shown := {} # MultiMesh: the node that shows it
 var _many := 0
 var _lanes: Array = [0, 1, 2, 3]
 var _bodies := {} # kind -> MultiMesh
@@ -180,6 +181,7 @@ func _mm(mesh: Mesh, mat: Material, layer: int) -> MultiMesh:
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	mi.custom_aabb = AABB(Vector3(-9, 0, -170), Vector3(18, 5, 340))
 	add_child(mi)
+	_shown[m] = mi
 	return m
 
 
@@ -222,7 +224,7 @@ func _model(k: String) -> ArrayMesh:
 		uv.append(Vector2(float(what < 3 and absf(p.x) < o.out - 0.2), 0)) # (1: the side of the wheel nobody polishes)
 		t.append_array([0, 0, 1, 1])
 		part.append(Vector2(what, 0))
-	const ROUND := 18
+	const ROUND := 12
 	for w in 2:
 		for s in [-1.0, 1.0]:
 			# rings from inside the arch out over the tread and in to the hub: [x, radius, how far its normal looks out]
@@ -723,8 +725,9 @@ func _draw() -> void:
 	for k in _bodies:
 		n[k] = 0
 	var many := 0
+	var cam := get_viewport().get_camera_3d() if is_inside_tree() else null
 	for c in cars:
-		if not c.on:
+		if not c.on or cam != null and (c.at.origin - cam.global_position).dot(-cam.global_basis.z) < -21.0: # (behind it, and its light too)
 			continue
 		var o: Dictionary = MODELS[c.kind]
 		var s: Vector3 = o.size
@@ -754,3 +757,5 @@ func _draw() -> void:
 		_bodies[k].visible_instance_count = n[k]
 	_road.visible_instance_count = many
 	_glow.visible_instance_count = many * 4
+	for mm in _shown:
+		_shown[mm].visible = mm.visible_instance_count > 0

@@ -20,6 +20,7 @@ const DOORMAN_HEALTH := 150.0
 const QUIET := 7.0 # seconds between two groups
 const LONG := 4.0 # nobody has noticed him for so long: they come looking
 const CARS := 4 # driving along the street at a time (traffic.gd)
+const CARS_PHONE := 3 # in Phone Mode: each is some 8 500 triangles with its reflection
 const BANDAGES := 2 # at the start; one more for every group, hero.gd BANDAGES at most
 ## Who, how many strike at once, seconds between two blows, how fast they are, health; "near": they do not know of
 ## him yet and stand together somewhere up the street, else they come out of the dark hunting.
@@ -106,7 +107,7 @@ func _cars(at: Vector3) -> void:
 		main.street.gate(i, true)
 	main.traffic.ways = [pack.way]
 	main.traffic.clear()
-	main.traffic.fill(CARS, at)
+	main.traffic.fill(CARS_PHONE if Settings.phone_mode else CARS, at)
 
 
 ## Everyone in place and whole, and back again after each death.
