@@ -6,7 +6,55 @@ const WS = preload("res://scripts/world_scale.gd")
 const Kit = preload("res://scripts/mesh_kit.gd")
 const Facades = preload("res://scripts/facades.gd")
 
+## The upper surface of everything he can land on, measured from the models: `along` [place from the middle toward
+## the front, height] and `across` [from the middle line out, the most it can be there], metres. Steep parts are
+## not stood on: he slides off them.
+const TOPS := {
+	"sedan": {"along": [[-2.45, 0.5], [-2.32, 0.98], [-1.25, 1.05], [-0.86, 1.43], [0.0, 1.45], [0.30, 1.42], [0.80, 1.02], [2.15, 0.93], [2.45, 0.5]],
+		"across": [[0.62, 1.46], [0.70, 1.41], [0.80, 1.0], [0.86, 0.90], [0.93, 0.2]]},
+	"pickup": {"along": [[-2.70, 0.6], [-2.64, 1.23], [-2.52, 1.23], [-2.44, 0.82], [-0.30, 0.80], [-0.24, 1.0], [0.08, 1.79], [0.72, 1.79], [0.90, 1.68], [1.10, 1.34], [1.28, 1.23], [2.5, 1.14], [2.70, 0.9]],
+		"across": [[0.60, 1.80], [0.70, 1.72], [0.82, 1.24], [0.94, 1.08], [0.99, 0.2]], "bed": [-2.6, -0.12, 0.67, 1.23]},
+	"bus": {"along": [[-6.0, 2.86], [-5.7, 3.10], [5.7, 3.10], [6.0, 2.86]], "across": [[1.02, 3.10], [1.26, 2.86], [1.275, 2.5]]},
+	"box_truck": {"along": [[-3.75, 3.50], [1.70, 3.50], [1.72, 2.46], [2.78, 2.44], [3.13, 1.51], [3.75, 1.42]], "across": [[1.2, 3.5]]},
+	"mailbox": {"along": [[-0.26, 1.02], [-0.12, 1.22], [0.12, 1.22], [0.26, 1.02]], "across": [[0.28, 1.22]]},
+	"bin": {"along": [[0.0, 0.89]], "across": [[0.33, 0.89]]},
+	"hydrant": {"along": [[-0.18, 0.2], [0.0, 0.75], [0.18, 0.2]], "across": [[0.0, 0.75], [0.18, 0.2]]},
+	"shelter": {"along": [[0.0, 2.52]], "across": [[2.0, 2.52]]},
+	"barrier": {"along": [[0.08, 0.85], [0.12, 0.30], [0.32, 0.0]], "across": [[14.0, 0.85]]},
+}
+## And what stops him, bullets and the camera: convex pieces, each a list of [along, up, half its width there].
+const SOLID := {
+	"sedan": [[[-2.44, 0.0, 0.90], [2.44, 0.0, 0.90], [-2.44, 0.6, 0.88], [2.44, 0.55, 0.88], [-2.32, 0.97, 0.84], [2.15, 0.92, 0.84], [0.80, 1.01, 0.82], [-1.25, 1.04, 0.82]],
+		[[-1.25, 1.0, 0.82], [0.80, 1.0, 0.82], [-0.86, 1.43, 0.66], [0.28, 1.43, 0.66]]],
+	"pickup": [[[-2.68, 0.0, 0.97], [2.68, 0.0, 0.97], [-2.68, 0.79, 0.97], [2.68, 0.79, 0.97]],
+		[[-0.2, 0.7, 0.97], [2.68, 0.7, 0.97], [-0.2, 1.10, 0.92], [2.60, 1.09, 0.90], [-0.15, 1.22, 0.82], [1.28, 1.22, 0.80]],
+		[[-0.15, 1.2, 0.82], [1.28, 1.2, 0.82], [0.08, 1.78, 0.62], [0.72, 1.78, 0.62]],
+		[[-2.68, 0.7, 0.97], [-2.52, 0.7, 0.97], [-2.68, 1.21, 0.94], [-2.52, 1.21, 0.94]]],
+	"bus": [[[-6.0, 0.0, 1.275], [6.0, 0.0, 1.275], [-6.0, 2.85, 1.275], [6.0, 2.85, 1.275], [-5.7, 3.09, 1.03], [5.7, 3.09, 1.03]]],
+	"box_truck": [[[-3.75, 0.0, 1.2], [1.64, 0.0, 1.2], [-3.75, 3.49, 1.2], [1.64, 3.49, 1.2]],
+		[[1.6, 0.0, 1.14], [2.8, 0.0, 1.14], [1.6, 2.44, 1.06], [2.80, 2.42, 1.06], [3.13, 1.5, 1.1], [3.13, 0.0, 1.14]],
+		[[2.8, 0.0, 1.14], [3.75, 0.0, 1.14], [2.8, 1.5, 1.14], [3.75, 1.41, 1.14]]],
+}
+
 const TYRE := Color(0.022, 0.022, 0.024)
+
+
+static func _on(l: Array, t: float) -> float:
+	if t <= l[0][0]:
+		return l[0][1]
+	for i in range(1, l.size()):
+		if t < l[i][0]:
+			return lerpf(l[i - 1][1], l[i][1], (t - l[i - 1][0]) / (l[i][0] - l[i - 1][0]))
+	return l[-1][1]
+
+
+## Height over its own foot at `u` from the middle line and `v` toward the front.
+static func top_of(kind: String, u: float, v: float) -> float:
+	var t: Dictionary = TOPS[kind]
+	var h := _on(t.along, v)
+	if t.has("bed") and v > t.bed[0] and v < t.bed[1] and u > t.bed[2]:
+		h = maxf(h, t.bed[3])
+	return minf(h, _on(t.across, u))
 
 
 ## The four sides of a box `size` (length, width, height) at `pos`, driving toward `dir`.

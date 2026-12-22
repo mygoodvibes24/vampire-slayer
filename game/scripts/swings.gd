@@ -15,6 +15,8 @@ extends RefCounted
 ##   round, dip  radians the camera comes round to his right and looks down
 ##   grab    the clip of the one he has by the throat; hit is when the sword goes in
 ##   fire    the pistol goes off at this moment of the clip (its `hit` is the same moment)     more  its damage times this
+##   air     he is off the ground: held at clip time `hang` until `land` seconds of it are what is left to fall
+##   dash    he only goes somewhere: his hands are free, and the clip's own steps carry him     rush  `extra` starts at full speed
 ##   shot    a press of GUN may break in this soon (since it began)     down  it is meant for one lying on the street
 
 const HOLD := 0.35 # the button held this long swings heavy, by itself
@@ -24,6 +26,7 @@ const CONE := 1.35 # radians to either side of where he is headed
 const CAM_CONE := 0.7 # or of where the camera looks
 const BEHIND := 2.1 # radians off his nose: he stabs back instead of turning
 const CROWD := 1.72 # two or more this near and the heavy swing goes all the way round
+const LUNGE := 4.0 # metres: ATTACK out of a dash reaches this far
 const SPRINT_KICK := 3.0 # m/s and more: KICK leaves the ground
 
 const QUICK := ["ref_cut_down", "ref_cut_low", "ref_cut_rise"]
@@ -66,6 +69,18 @@ const ALL := {
 		"extra": 1.8, "less": -1.0, "damage": 40.0, "heavy": true, "stop": 0.10, "kick": 1.3, "round": 0.50, "dip": -0.36},
 	"ref_grab_wall": {"play": [[0.0, 0.0], [2.0, 2.0]], "hit": [0.50, 0.50], "grab": "ref_grab_up", "chain": 1.15, "cancel": 1.22, "ideal": 0.72,
 		"extra": 2.6, "less": -1.0, "damage": 40.0, "heavy": true, "stop": 0.10, "kick": 1.3, "round": 0.55},
+	# out of a jump: up over his head, and down as he comes down
+	"ref_fall_cut": {"air": true, "hang": 0.17, "land": 0.27, "play": [[0.0, 0.0], [1.15, 1.15]], "hit": [0.18, 0.33], "chain": 0.46, "cancel": 0.60, "ideal": 1.0,
+		"extra": 0.0, "damage": 24.0, "heavy": true, "stop": 0.10, "drag": 0.12, "kick": 1.4},
+	"ref_jump_kick": {"air": true, "hang": 0.14, "land": 0.34, "play": [[0.0, 0.0], [0.95, 0.95]], "hit": [0.09, 0.27], "chain": 0.46, "cancel": 0.60, "shot": 0.42, "limb": ["RightLeg", "RightToeBase"],
+		"ideal": 0.72, "extra": 0.0, "shove": 7.0, "damage": 14.0, "heavy": true, "stop": 0.08, "kick": 1.3},
+	# out of a dash: long and low, flat across them
+	"ref_lunge": {"rush": true, "play": [[0.0, 0.0], [0.95, 0.95]], "hit": [0.15, 0.27], "chain": 0.34, "cancel": 0.42, "ideal": 1.10,
+		"extra": 1.9, "less": -1.1, "damage": 14.0, "heavy": true, "stop": 0.07, "kick": 0.9},
+	"ref_dash_ahead": {"dash": true, "play": [[0.0, 0.0], [0.70, 0.70]], "hit": [0.0, 0.0], "chain": 0.10, "cancel": 0.35, "ideal": 0.0, "extra": 0.0, "heavy": false, "damage": 0.0, "stop": 0.0, "kick": 0.0},
+	"ref_dash_back": {"dash": true, "play": [[0.0, 0.0], [0.72, 0.72]], "hit": [0.0, 0.0], "chain": 0.18, "cancel": 0.40, "ideal": 0.0, "extra": 0.0, "heavy": false, "damage": 0.0, "stop": 0.0, "kick": 0.0},
+	"ref_dash_left": {"dash": true, "play": [[0.0, 0.0], [0.72, 0.72]], "hit": [0.0, 0.0], "chain": 0.18, "cancel": 0.38, "ideal": 0.0, "extra": 0.0, "heavy": false, "damage": 0.0, "stop": 0.0, "kick": 0.0},
+	"ref_dash_right": {"dash": true, "play": [[0.0, 0.0], [0.72, 0.72]], "hit": [0.0, 0.0], "chain": 0.18, "cancel": 0.38, "ideal": 0.0, "extra": 0.0, "heavy": false, "damage": 0.0, "stop": 0.0, "kick": 0.0},
 	# the pistol out of the middle of a fight (hero.gd _choose() picks by what went before and where they are)
 	"ref_shot": {"play": [[0.0, 0.0], [0.66, 0.66]], "hit": [0.14, 0.14], "fire": 0.14, "chain": 0.27, "cancel": 0.32, "ideal": 0.0, "extra": 0.0, "stop": 0.0, "heavy": false, "damage": 0.0, "kick": 0.5},
 	"ref_shot_close": {"play": [[0.0, 0.0], [0.72, 0.72]], "hit": [0.135, 0.135], "fire": 0.135, "more": 1.4, "chain": 0.28, "cancel": 0.36, "ideal": 0.98, "extra": 1.0, "less": -0.5, "stop": 0.06, "heavy": false, "damage": 0.0, "kick": 0.9},

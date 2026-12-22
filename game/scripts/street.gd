@@ -30,6 +30,7 @@ var cars: Array = [] # [model, pos, yaw, paint, lights]
 var footprints: Array = [] # [pos, dir, length, width] darkened on the ground
 var measured := {"vehicles": {}, "lamps": [], "storeys": [], "towers": [], "trees": [], "signals": [], "props": {}, "walls": []}
 var club_door := {}
+var tops: Array = [] # what he can stand on: {at, x, z (its own axes, flat), hw, hl, kind, base, under}
 var spill_tex: Texture2D
 
 
@@ -371,6 +372,49 @@ const N := Vector3(0, 0, -1) # driving away from you
 const S := Vector3(0, 0, 1)
 
 
+## The height of whatever carries a foot at (x, z), not looking at anything higher than `below`: the street, a
+## bonnet, a roof, a wall (Vehicles.TOPS has their shapes).
+func top_y(x: float, z: float, below := 99.0) -> float:
+	var y := ground_y(x, z)
+	for t in tops:
+		var dx: float = x - t.at.x
+		var dz: float = z - t.at.z
+		if absf(dx) > t.far or absf(dz) > t.far:
+			continue
+		var u := absf(dx * t.x.x + dz * t.x.y)
+		var v: float = dx * t.z.x + dz * t.z.y
+		if u > t.hw or absf(v) > t.hl:
+			continue
+		var h: float = t.base + Vehicles.top_of(t.kind, u, v)
+		if h <= below and h > y:
+			y = h
+	return y
+
+
+## Which of `tops` carries him at a height, or an empty one on the street.
+func top_kind(x: float, z: float, y: float) -> String:
+	if y < ground_y(x, z) + 0.2:
+		return ""
+	for t in tops:
+		var d := Vector2(x - t.at.x, z - t.at.z)
+		if absf(d.dot(t.x)) <= t.hw + 0.1 and absf(d.dot(t.z)) <= t.hl + 0.1 and y < t.base + 3.7:
+			return t.kind
+	return ""
+
+
+## The underside of a roof over (x, z) for someone whose feet are at y.
+func under_y(x: float, z: float, y: float) -> float:
+	for t in tops:
+		if t.under > 0.0 and y < t.base + t.under and absf(x - t.at.x) < t.hw + 0.15 and absf(z - t.at.z) < t.hl + 0.15:
+			return t.base + t.under
+	return 99.0
+
+
+func _top(kind: String, pos: Vector3, dir: Vector3, size: Vector2, under := 0.0) -> void:
+	var f := Vector2(dir.x, dir.z).normalized()
+	tops.append({"kind": kind, "at": pos, "z": f, "x": Vector2(f.y, -f.x), "hw": size.x * 0.5, "hl": size.y * 0.5, "far": size.length() * 0.5, "base": pos.y, "under": under})
+
+
 func _vehicles() -> void:
 	var k := Kit.new()
 	var park := WS.ROAD_HALF - 1.12
@@ -437,7 +481,19 @@ func _vehicles() -> void:
 
 
 func _solid_vehicle(kind: String, pos: Vector3, dir: Vector3, size: Vector3) -> void:
-	_wall_box(pos + Vector3.UP * size.z * 0.5, Vector3(size.y, size.z, size.x), false, atan2(dir.x, dir.z))
+	for hull in Vehicles.SOLID[kind]: # (stepped like the thing itself, so that he and a bullet can pass over a bonnet)
+		var c := CollisionShape3D.new()
+		var s := ConvexPolygonShape3D.new()
+		var pts := PackedVector3Array()
+		for p in hull: # [along, up, half the width there]
+			pts.append(Vector3(p[2], p[1], p[0]))
+			pts.append(Vector3(-p[2], p[1], p[0]))
+		s.points = pts
+		c.shape = s
+		c.position = pos
+		c.rotation.y = atan2(dir.x, dir.z)
+		body.add_child(c)
+	_top(kind, pos, dir, Vector2(size.y, size.x))
 	footprints.append([pos, dir, size.x, size.y])
 	if not measured.vehicles.has(kind):
 		measured.vehicles[kind] = []
@@ -461,7 +517,7 @@ func _furniture() -> void:
 	_signal(k, Vector3(10.2, WS.CURB, CROSS_Z + 9.9), Vector3(0, 0, -1), Vector3(-1, 0, 0), 2, "CANAL")
 	for p in [[9.62, 21.0], [-9.62, 31.0], [9.62, -44.0], [-9.62, -70.0], [9.62, 66.0]]:
 		_hydrant(k, Vector3(p[0], WS.CURB, p[1]))
-	for p in [[9.95, 38.6, -1.0], [-9.95, 21.6, 1.0], [-9.95, -31.0, 1.0]]:
+	for p in [[9.95, 38.6, -1.0], [-9.95, 20.35, 1.0], [-9.95, -31.0, 1.0]]:
 		_mailbox(k, Vector3(p[0], WS.CURB, p[1]), Vector3(p[2], 0, 0))
 	for p in [[9.8, 26.2], [-9.8, 3.4], [-9.8, 41.0], [9.8, -29.6], [-9.8, -54.0], [9.8, 54.5]]:
 		_bin(k, Vector3(p[0], WS.CURB, p[1]))
@@ -501,7 +557,7 @@ func _lamp(k: Kit, s: float, z: float) -> void:
 		var dn := Vector3.DOWN * 0.24
 		k.lit(c + r1 * 0.6 + dn, c + r0 * 0.6 + dn, c + r0, c + r1, Facades.flat_px(4), Color.WHITE, 8.0)
 	fac.halos.append([Vector3(head.x, y - 0.12, z), Color(1.0, 0.74, 0.44) * 0.62, 6.5])
-	_wall_box(base + Vector3.UP * 1.2, Vector3(0.36, 2.4, 0.36), true)
+	_wall_box(base + Vector3.UP * 4.0, Vector3(0.36, 8.0, 0.36), true)
 	measured.lamps.append(top)
 
 
@@ -533,7 +589,7 @@ func _signal(k: Kit, base: Vector3, arm: Vector3, face: Vector3, state: int, roa
 	k.lit_rect(fw, -0.15, 0.15, -0.15, 0.15, 0.09, Rect2(704, 1984, 64, 64), Color.WHITE, 2.0)
 	var spot := Vector3(base.x, 0, base.z) + arm * 6.0 + face * 3.0
 	fac.lights.append([spot, ([Color(1, 0.08, 0.04), Color(1, 0.6, 0.1), Color(0.15, 1.0, 0.5)][state] as Color) * 0.22, 7.0])
-	_wall_box(base + Vector3.UP * 1.2, Vector3(0.36, 2.4, 0.36), true)
+	_wall_box(base + Vector3.UP * 4.0, Vector3(0.36, 8.0, 0.36), true)
 
 
 func _hydrant(k: Kit, p: Vector3) -> void:
@@ -546,6 +602,7 @@ func _hydrant(k: Kit, p: Vector3) -> void:
 	k.tube(p + Vector3(-0.18, h * 0.6, 0), p + Vector3(0.18, h * 0.6, 0), 0.05, 0.05, 8, c, Kit.PAINT, 0.7, true)
 	k.tube(p + Vector3(0, h * 0.55, 0), p + Vector3(0, h * 0.55, 0.2), 0.065, 0.065, 8, c, Kit.PAINT, 0.7, true)
 	_wall_box(p + Vector3.UP * 0.4, Vector3(0.36, 0.8, 0.36), true)
+	_top("hydrant", p, S, Vector2(0.36, 0.36))
 	measured.props["hydrant"] = h
 
 
@@ -566,6 +623,7 @@ func _mailbox(k: Kit, p: Vector3, out: Vector3) -> void:
 		k.quad(f.at(-0.27, h - 0.26, -0.25), f.at(-0.27, h - 0.26, -0.25), f.at(-0.27, prev.y, prev.x), f.at(-0.27, q.y, q.x), c, Kit.PAINT, 0.7)
 		prev = q
 	_wall_box(p - out * 0.25 + Vector3.UP * 0.6, Vector3(0.5, 1.2, 0.54), true)
+	_top("mailbox", p - out * 0.25, out, Vector2(0.56, 0.52))
 	measured.props["mailbox"] = h
 
 
@@ -579,6 +637,7 @@ func _bin(k: Kit, p: Vector3) -> void:
 		var d := Vector3(cos(TAU * a / 12.0), 0, sin(TAU * a / 12.0))
 		k.bar(p + d * 0.27 + Vector3.UP * 0.06, p + d * 0.34 + Vector3.UP * (h - 0.06), 0.022, c * 1.8)
 	_wall_box(p + Vector3.UP * 0.5, Vector3(0.6, 1.0, 0.6), true)
+	_top("bin", p, S, Vector2(0.66, 0.66))
 	measured.props["bin"] = h
 
 
@@ -611,6 +670,7 @@ func _shelter(k: Kit, p: Vector3) -> void:
 	fac.lights.append([p + Vector3(0.3, 0, 0), Color(0.8, 0.95, 1.0) * 0.42, 3.8])
 	_wall_box(p + Vector3(-0.7, 1.2, 0), Vector3(0.12, 2.4, 3.9), true)
 	_wall_box(p + Vector3(0.0, 1.2, -1.95), Vector3(1.3, 2.4, 0.14), true)
+	_top("shelter", p + Vector3(-0.025, 0, 0), S, Vector2(1.65, 4.0), 2.42)
 
 
 func _tree(k: Kit, p: Vector3, h: float) -> void:
@@ -647,7 +707,7 @@ func _tree(k: Kit, p: Vector3, h: float) -> void:
 			k.card(at - x - y, at + x - y, at + x + y, at - x + y, Kit.LEAVES, Color(g, g * 0.95, g * 0.8), 1.0, (at - c).normalized())
 	# the iron grate
 	k.box(Kit.Frame.new(p + Vector3(-0.7, 0, 0.7), S), 0, 1.4, 0, 0.012, -1.4, 0, Color(0.08, 0.08, 0.08), Kit.PAINT, 0.7, false)
-	_wall_box(p + Vector3.UP * 1.2, Vector3(0.4, 2.4, 0.4), true)
+	_wall_box(p + Vector3.UP * 3.0, Vector3(0.4, 6.0, 0.4), true)
 
 
 # ---------------------------------------------------------------- the ends of the walkable street
@@ -657,13 +717,21 @@ func _barriers() -> void:
 		var n: Vector3 = e[1]
 		var f := Kit.Frame.new(Vector3(-13.0 if n.z > 0 else 13.0, 0, e[0]), n)
 		_barrier_line(k, f, WS.STREET_W)
-		_wall_box(Vector3(0, 2, e[0] - n.z * 0.5), Vector3(WS.STREET_W, 4, 1.0))
+		_fence(Vector3(0, 0, e[0]), n)
 	for s in [-1.0, 1.0]:
 		var n := Vector3(-s, 0, 0)
 		var f := Kit.Frame.new(Vector3(s * PLAY_X, 0, CROSS_Z - 13.0 if s > 0 else CROSS_Z + 13.0), n)
 		_barrier_line(k, f, WS.STREET_W)
-		_wall_box(Vector3(s * (PLAY_X + 0.5), 2, CROSS_Z), Vector3(1.0, 4, WS.STREET_W))
+		_fence(Vector3(s * PLAY_X, 0, CROSS_Z), n)
 	_commit(k, "Barriers")
+
+
+## The low concrete can be stood on; the fence behind it cannot be passed at any height.
+func _fence(at: Vector3, n: Vector3) -> void:
+	var yaw := atan2(n.x, n.z)
+	_wall_box(at + Vector3.UP * 0.425 + n * 0.02, Vector3(WS.STREET_W, 0.85, 0.32), false, yaw)
+	_wall_box(at + Vector3.UP * 6.0 - n * 0.80, Vector3(WS.STREET_W, 12.0, 1.0), false, yaw)
+	_top("barrier", at, n, Vector2(WS.STREET_W, 0.8))
 
 
 func _barrier_line(k: Kit, f: Kit.Frame, w: float) -> void:

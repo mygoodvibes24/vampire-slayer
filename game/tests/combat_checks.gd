@@ -180,9 +180,19 @@ func _run() -> void:
 	var len: AABB = h.anim.sheath.sword.mesh.get_aabb()
 	check("the sword, pommel to tip", len.size.z * h.model.scale.x, 0.95, 1.05, "m")
 	_zones()
+	var only := ""
+	for q in OS.get_cmdline_user_args(): # --only=air: jump and dash alone
+		only = q.trim_prefix("--only=")
 	for rate in [60, 30]:
 		dt = 1.0 / rate
 		print("\n-- at %d frames a second" % rate)
+		if only == "air":
+			await _dashes()
+			await _jumps()
+			await _tops()
+			await _in_the_air()
+			await _mash_cars()
+			continue
 		await _quick()
 		await _heavy()
 		await _misses()
@@ -200,6 +210,11 @@ func _run() -> void:
 		await _cover()
 		await _mash()
 		await _walls()
+		await _dashes()
+		await _jumps()
+		await _tops()
+		await _in_the_air()
+		await _mash_cars()
 	print("\n%s" % ("ALL GOOD" if bad == 0 else "%d CHECKS FAILED" % bad))
 	quit(1 if bad > 0 else 0)
 
@@ -813,3 +828,357 @@ func _walls() -> void:
 	check("kicked back all over the street: went down", fell, 25, 60)
 	check("  frames with him inside something solid", worst, 0, 0)
 	check("  farthest from the middle of the road", out, 0.0, 12.6, "m")
+
+
+# ---------------------------------------------------------------- jump and dash
+func dash() -> void:
+	h.run_down()
+	h.run_up()
+
+
+## Alone, somewhere, looking down the street (or `yaw`).
+func alone(p: Vector3, yaw := PI, up := 0.0) -> void:
+	await stage(Vector2(0, -60), Vector2(2, -60), Vector2(4, -60))
+	h.place(p, yaw)
+	h.global_position.y += up
+	if up > 0.4:
+		h.leap.fall(Vector3.ZERO)
+	h.cam_yaw = yaw + PI
+	await step(0.1)
+
+
+## Is he in something solid, or under the street.
+func inside() -> bool:
+	var p := h.global_position
+	if p.y < m.street.ground_y(p.x, p.z) - 0.02:
+		return true
+	var q := PhysicsShapeQueryParameters3D.new()
+	var s := SphereShape3D.new()
+	s.radius = 0.16
+	q.shape = s
+	q.collision_mask = 3
+	for y in [0.75, 1.2, 1.6]:
+		q.transform = Transform3D(Basis(), p + Vector3.UP * y)
+		if not h.get_world_3d().direct_space_state.intersect_shape(q, 1).is_empty():
+			return true
+	return false
+
+
+func _dashes() -> void:
+	for armed in [false, true]:
+		for w in [["ahead", Vector2(0, 1)], ["back", Vector2(0, -1)], ["left", Vector2(-1, 0)], ["right", Vector2(1, 0)], ["with no stick", Vector2.ZERO], ["aslant", Vector2(0.7, 0.7)]]:
+			await alone(Vector3(0, 0, 30))
+			if armed:
+				h.anim.sheath.mode = Sheath.HAND
+			var from := h.global_position
+			h.stick = w[1]
+			dash()
+			await step(0.02)
+			h.stick = Vector2.ZERO
+			skate = 0.0
+			await step(0.8)
+			var d := h.global_position - from
+			var go: Vector2 = w[1] if w[1] != Vector2.ZERO else Vector2(0, -1)
+			check("dash %s%s: goes" % [w[0], ", sword out" if armed else ""], Vector2(d.x, -d.z).dot(go.normalized()), 2.7, 3.3, "m")
+			check("  and aside", absf(Vector2(d.x, -d.z).cross(go.normalized())), 0.0, 0.2, "m")
+			check("  slid on planted boots", skate, 0.0, 0.10, "m")
+			check("  the sword is where it was", 1.0 if h.anim.sheath.armed() == armed else 0.0, 1, 1)
+	await alone(Vector3(0, 0, 30))
+	var z := h.global_position.z
+	h.stick = Vector2(0, 1)
+	for i in 20:
+		dash()
+		await step(0.1)
+	h.stick = Vector2.ZERO
+	check("mashed for 2 s: metres a second", (z - h.global_position.z) / 2.0, 2.5, 5.0)
+	await alone(Vector3(0, 0, 30))
+	h.stick = Vector2(0, 1)
+	h.sprint = true
+	h.run_down()
+	await step(0.3)
+	check("RUN held: running after 0.3 s", h.ground_speed, 1.5, 5.2, "m/s")
+	h.run_up()
+	await step(0.3)
+	check("  and let go it was no dash", 1.0 if h.swing == "" else 0.0, 1, 1)
+	h.sprint = false
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 3
+	var in_it := 0
+	var past := 0
+	for i in 24: # at cars, walls and corners from everywhere
+		var c: Vector3 = m.street.cars[rng.randi() % m.street.cars.size()][1] if i % 3 else Vector3([-12.2, 12.2][i % 2], 0, rng.randf_range(20, 60))
+		var yaw := rng.randf() * TAU
+		var at: Vector3 = c + Vector3(sin(yaw), 0, cos(yaw)) * 2.9 if i % 3 else c
+		if absf(at.x) > 12.6 or at.z < -95 or absf(at.z + 14) < 11:
+			continue
+		await alone(Vector3(at.x, 0, at.z), yaw + PI)
+		if inside():
+			continue
+		var was := h.global_position
+		h.stick = Vector2(0, 1)
+		dash()
+		for k in int(0.7 / dt):
+			await step(dt)
+			in_it += 1 if inside() else 0
+		if i % 3 and not h.get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(was + Vector3.UP * 0.7, h.global_position + Vector3.UP * 0.7, 1)).is_empty() and (h.global_position - c).dot(was - c) < 0.0:
+			past += 1
+		h.stick = Vector2.ZERO
+	check("dashed at cars and walls: frames inside one", in_it, 0, 0)
+	check("  and through one", past, 0, 0)
+	for v in [["a cut", tap], ["a kick", h.kick_down], ["a shot", press]]:
+		await stage(Vector2(0, 1.6))
+		h.anim.sheath.mode = Sheath.HAND
+		h.pistol.mode = Pistol.HAND
+		(v[1] as Callable).call()
+		await step(0.42)
+		h.stick = Vector2(0, -1)
+		dash()
+		await step(0.14)
+		check("%s is cut short by a dash" % v[0], 1.0 if h.swing.begins_with("ref_dash") else 0.0, 1, 1)
+	h.stick = Vector2.ZERO
+
+
+## [how high, how far, seconds in the air, the most he moved up or down in a frame]
+func _hop(way: Vector2, run: bool, secs := 0.9) -> Array:
+	h.stick = way
+	h.sprint = run
+	await step(0.9 if way != Vector2.ZERO else 0.05)
+	var from := h.global_position
+	var y := from.y
+	var t0 := -1.0
+	var up := 0.0
+	var high := 0.0
+	var start := Vector3.ZERO
+	var end := Vector3.ZERO
+	h.jump_down()
+	for i in int(secs / dt):
+		await step(dt)
+		if h.leap.air:
+			if up == 0.0:
+				t0 = (i + 1) * dt
+				start = h.global_position
+			up += dt
+			end = h.global_position
+		high = maxf(high, h.global_position.y - y)
+	return [high, Vector2(end.x - start.x, end.z - start.z).length(), up, t0]
+
+
+func _jumps() -> void:
+	await alone(Vector3(0, 0, 40))
+	var r: Array = await _hop(Vector2.ZERO, false)
+	check("jump, standing: high", r[0], 0.95, 1.15, "m")
+	check("  off the ground after", r[3], 0.0, 0.09 + dt, "s")
+	check("  in the air", r[2], 0.6, 0.8, "s")
+	await step(0.8)
+	check("  and stands again", 1.0 if h.state == Hero.MOVE and not h.leap.air and h.global_position.y < 0.01 else 0.0, 1, 1)
+	await alone(Vector3(0, 0, 40))
+	r = await _hop(Vector2(0, 1), false)
+	check("jump, running: far", r[1], 1.9, 2.8, "m")
+	await alone(Vector3(0, 0, 40))
+	r = await _hop(Vector2(0, 1), true)
+	check("jump, sprinting: far", r[1], 3.0, 3.9, "m")
+	check("  off the ground after", r[3], 0.0, 0.06 + dt, "s")
+	check("  and runs on", h.ground_speed, 4.0, 5.2, "m/s")
+	h.stick = Vector2.ZERO
+	await alone(Vector3(0, 0, 40))
+	h.jump_down()
+	await step(0.66)
+	h.jump_down() # just before he lands
+	await step(0.3)
+	check("a press just before he lands jumps again", 1.0 if h.leap.air else 0.0, 1, 1)
+
+
+## On to every kind of thing, still there, and off it again.
+func _tops() -> void:
+	var seen := {}
+	for t in m.street.tops:
+		if seen.has(t.kind) or t.kind == "hydrant":
+			continue
+		seen[t.kind] = true
+		var f := Vector3(t.z.x, 0, t.z.y)
+		var places := [["", 0.0]]
+		match t.kind:
+			"sedan": places = [["bonnet", 1.6], ["roof", -0.2], ["boot", -1.8]]
+			"pickup": places = [["bonnet", 1.9], ["roof", 0.4], ["bed", -1.4]]
+			"box_truck": places = [["cab", 2.2], ["roof", -1.0]]
+			"bus": places = [["roof", 0.0], ["end", 5.4]]
+			"barrier": places = [["", 0.0]]
+		for p in places:
+			var at: Vector3 = t.at + f * p[1]
+			var y: float = m.street.top_y(at.x, at.z)
+			await alone(at, atan2(f.x, f.z), y - m.street.ground_y(at.x, at.z) + 0.9)
+			await step(1.4)
+			var off := absf(h.global_position.y - y)
+			check("%s %s (%.2f m): he stands on it" % [t.kind, p[0], y], off, 0.0, 0.10, "m")
+			var gap := 0.0
+			var sunk := 0.0
+			for s in ["Left", "Right"]:
+				for j in ["Foot", "ToeBase"]:
+					var b: Vector3 = h.model.global_transform * h.anim.bone_at(s + j).origin
+					var under: float = b.y - h.anim.skel.get_bone_global_rest(h.anim.joint(s + j)).origin.y * h.model.scale.x - m.street.top_y(b.x, b.z, h.global_position.y + 0.45)
+					if under < 0.3: # (else it is past the edge)
+						sunk = maxf(sunk, -under)
+						gap = maxf(gap, under)
+			check("  boots in it", sunk, 0.0, 0.015, "m")
+			check("  boots over it", gap, 0.0, 0.05, "m")
+			for w in ["walks", "jumps"]:
+				await alone(at, atan2(f.x, f.z) + PI * 0.5, y - m.street.ground_y(at.x, at.z) + 0.1)
+				if h.get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(at + Vector3.UP * (y + 1.0 - at.y), at + Vector3.UP * (y + 1.0 - at.y) + Vector3(sin(h.heading), 0, cos(h.heading)) * 3.0, 3)).is_empty() == false:
+					h.heading += PI
+					h.cam_yaw += PI
+				if t.kind == "barrier":
+					h.heading = atan2(f.x, f.z)
+					h.cam_yaw = h.heading + PI
+				h.stick = Vector2(0, 1)
+				if w == "jumps":
+					h.jump_down()
+				var bad_ := 0
+				for i in int(2.4 / dt):
+					await step(dt)
+					bad_ += 1 if inside() else 0
+					if inside():
+						print("     at ", h.global_position, " from ", at)
+				h.stick = Vector2.ZERO
+				await step(0.6)
+				var g: float = h.global_position.y - m.street.ground_y(h.global_position.x, h.global_position.z)
+				check("  %s off it to the street" % w, g, -0.01, 0.01, "m")
+				check("  frames inside something", bad_, 0, 0)
+	# from the street on to them, with nothing but the stick and JUMP
+	for q in [["a car roof from its boot", Vector3(5.3, 0, 29.6), PI, 1.3], ["the pickup's bed", Vector3(4.8, 0, -32.6), PI, 0.75]]:
+		await alone(q[1], q[2])
+		h.stick = Vector2(0, 1)
+		var best := 0.0
+		for i in int(3.0 / dt):
+			if i % int(0.35 / dt) == 0:
+				h.jump_down()
+			await step(dt)
+			if not h.leap.air:
+				best = maxf(best, h.global_position.y)
+		check("on to %s by running and jumping: gets up to" % q[0], best, q[3], 2.0, "m")
+	h.stick = Vector2.ZERO
+	h.sprint = false
+
+
+func _in_the_air() -> void:
+	for far in [1.2, 2.0, 3.0]:
+		for q in [["falling cut", tap, "ref_fall_cut", 24.0], ["flying kick", h.kick_down, "ref_jump_kick", 14.0]]:
+			await stage(Vector2(0.1, far))
+			h.jump_down()
+			await step(0.2)
+			(q[1] as Callable).call()
+			await step(0.1)
+			check("jump + %s at %.1f m" % [q[0], far], 1.0 if h.swing == q[2] else 0.0, 1, 1)
+			await step(0.7)
+			check("  hits for", dealt(a), q[3], q[3])
+	for far in [1.2, 2.5, 4.0, 5.0]:
+		await stage(Vector2(0.1, far))
+		h.stick = Vector2(0, 1)
+		dash()
+		await step(0.12)
+		h.stick = Vector2.ZERO
+		tap()
+		await step(0.9)
+		check("dash + lunge at %.1f m hits for" % far, dealt(a), 14.0, 14.0)
+	for q in ["dash", "jump"]:
+		await stage(Vector2(0.6, 5.0))
+		h.stick = Vector2(-1, 0)
+		if q == "dash":
+			dash()
+		else:
+			h.jump_down()
+		await step(0.12)
+		h.stick = Vector2.ZERO
+		press()
+		await step(0.9)
+		check("%s + shot hits" % q, shots.filter(func(s): return s[0] == a).size(), 1, 1)
+	for row in ["ja", "jk", "da"]: # and on into the next one, never back to his stance
+		await stage(Vector2(0, -30), Vector2(0, -40), Vector2(0, 1.7))
+		d.health = 900.0
+		if row[0] == "j":
+			h.jump_down()
+		else:
+			h.stick = Vector2(0, 1)
+			dash()
+		await step(0.2)
+		h.stick = Vector2.ZERO
+		if row[1] == "a":
+			tap()
+		else:
+			h.kick_down()
+		await step(0.5)
+		tap()
+		await step(0.45)
+		h.kick_down()
+		await step(1.2)
+		check("%s, cut, kick: hits" % row, cuts.size(), 3, 3)
+		if cuts.size() != 3:
+			print("     ", cuts.map(func(c): return "%.2f %d" % [c[1], c[2]]), " ", h.global_position)
+	# up on a car: the ones below are gone for from there
+	for q in [["ATTACK", tap, "ref_fall_cut"], ["KICK", h.kick_down, "ref_jump_kick"]]:
+		await alone(Vector3(4.95, 0, 25.6), -PI * 0.5, 1.0)
+		a.home = Vector3(3.1, 0, 25.6)
+		a.reset()
+		await step(0.2)
+		cuts.clear()
+		(q[1] as Callable).call()
+		await step(0.05)
+		check("on a bonnet, %s at one below" % q[0], 1.0 if h.swing == q[2] else 0.0, 1, 1)
+		await step(1.0)
+		check("  hits", _hits(a), 1, 1)
+		check("  and he is down in the street", h.global_position.y, 0.0, 0.01, "m")
+
+
+## A hundred random presses beside cars and walls: never in anything, never out of the street, never stuck.
+func _mash_cars() -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 21
+	var in_it := 0
+	var out := 0
+	var sunk := 0
+	var stuck := 0
+	var highest := 0.0
+	for start in [Vector3(4.9, 0, 27.4), Vector3(-10.4, 0, 21.8), Vector3(9.6, 0, 7.0), Vector3(5.6, 0, -37.0), Vector3(0, 0, 92.0)]:
+		await stage(Vector2(0, -60), Vector2(2, -60), Vector2(4, -60))
+		a.home = start + Vector3(1.5, 0, 1.0)
+		a.home.y = m.street.ground_y(a.home.x, a.home.z)
+		a.health_max = 9000.0
+		a.reset()
+		h.place(start, rng.randf() * TAU)
+		h.cam_yaw = rng.randf() * TAU
+		for i in 20:
+			match rng.randi() % 10:
+				0, 1, 2: h.jump_down()
+				3, 4: dash()
+				5: tap()
+				6: h.kick_down()
+				7: press()
+				8: h._ask("heavy")
+			h.stick = Vector2(rng.randf_range(-1, 1), rng.randf_range(-1, 1)) if rng.randf() < 0.8 else Vector2.ZERO
+			h.sprint = rng.randf() < 0.5
+			for k in int(rng.randf_range(0.1, 0.6) / dt):
+				await step(dt)
+				var p := h.global_position
+				if inside():
+					in_it += 1
+					if in_it < 4:
+						print("     in something at ", p, " ", h.swing, " air ", h.leap.air)
+				out += 1 if (absf(p.x) > 13.0 and absf(p.z + 14.0) > 13.0) or absf(p.x) > 27.2 or p.z < -100.2 or p.z > 94.2 else 0
+				highest = maxf(highest, p.y)
+		h.stick = Vector2.ZERO
+		h.sprint = false
+		await step(2.0)
+		sunk += 1 if h.leap.air or h.state != Hero.MOVE else 0
+		var free := 0.0 # and he can walk away from there
+		for w in 8:
+			var from := h.global_position
+			h.stick = Vector2.from_angle(w * TAU / 8.0)
+			await step(0.5)
+			free = maxf(free, (h.global_position - from).length())
+		h.stick = Vector2.ZERO
+		stuck += 1 if free < 0.3 else 0
+	a.health_max = 34.0
+	check("100 random presses by cars and walls: frames inside something", in_it, 0, 0)
+	check("  frames out of the street", out, 0, 0)
+	check("  left hanging or stuck", sunk + stuck, 0, 0)
+	check("  (the highest he got)", highest, 0.9, 6.0, "m")
+	h.anim.sheath.reset()

@@ -144,12 +144,16 @@ func show_page(p: String) -> void:
 			var g := GridContainer.new()
 			g.columns = 3
 			g.add_theme_constant_override("h_separation", 46)
-			g.add_theme_constant_override("v_separation", 5)
+			g.add_theme_constant_override("v_separation", 1)
 			col.add_child(g)
 			for r in [["", "Phone", "PC  /  gamepad"],
 				["Walk", "Push the left stick a little", "W A S D  /  left stick"],
 				["Run", "Push it all the way", "W A S D  /  left stick, full"],
-				["Sprint", "RUN button while moving", "Shift  /  L3"],
+				["Sprint", "Hold RUN while moving", "Hold Shift  /  hold LB, or L3"],
+				["Dash", "Tap RUN; backwards without the stick", "Tap Shift  /  tap LB"],
+				["Jump", "JUMP button, also up on to cars", "Space  /  A"],
+				["From the air", "JUMP, then ATTACK or KICK", "The same"],
+				["Lunge", "Tap RUN, then ATTACK", "The same"],
 				["Quick swing", "Tap ATTACK, up to three in a row", "Left click  /  RT or X"],
 				["Heavy swing", "Hold ATTACK; a full spin when surrounded", "Hold left click  /  hold RT or X"],
 				["Kick", "KICK button; while sprinting, a flying kick", "Right click or F  /  B or RB"],
@@ -164,7 +168,7 @@ func show_page(p: String) -> void:
 				for i in 3:
 					var l := Label.new()
 					l.text = r[i]
-					l.add_theme_font_size_override("font_size", 25)
+					l.add_theme_font_size_override("font_size", 21)
 					l.add_theme_color_override("font_color", BONE if i == 0 or r[0] == "" else DIM)
 					g.add_child(l)
 			_gap(col, 8)

@@ -37,6 +37,8 @@ var dist := WS.CAM_NORMAL
 var arm := WS.CAM_NORMAL # after walls
 var side_now := 0.0
 var pivot := Vector3.ZERO
+var _up := 0.0 # the height it follows him at
+var _up_v := 0.0
 var since_look := 99.0
 var active := false
 var _ball := SphereShape3D.new()
@@ -89,6 +91,8 @@ func snap_behind(heading: float) -> void:
 	arm = dist
 	side_now = SIDE * frame_height(dist)
 	pivot = hero.global_position
+	_up = pivot.y
+	_up_v = 0.0
 	since_look = 99.0
 	aim = 0.0
 	fight = false
@@ -121,6 +125,7 @@ func update_view(delta: float) -> void:
 	dist = lerpf(dist, want, 1.0 - exp(-delta * (7.0 + 9.0 * gun_in)))
 	var h := frame_height(dist)
 	pivot = pivot.lerp(hero.global_position, 1.0 - exp(-delta * 16.0)) if delta > 0.0 else hero.global_position
+	pivot.y = _height(delta)
 	_round = lerpf(_round, round_to, 1.0 - exp(-delta * (9.0 if round_to != 0.0 else 2.6)))
 	_dip = lerpf(_dip, dip_to, 1.0 - exp(-delta * (7.0 if dip_to != 0.0 else 2.6)))
 	var b := Basis.from_euler(Vector3(maxf(pitch + _dip, minf(pitch, -0.75)), yaw + _round, 0))
@@ -145,6 +150,32 @@ func update_view(delta: float) -> void:
 		_knock += _knock_v * h2
 	global_transform = Transform3D(b * Basis.from_euler(_knock), p)
 	hero.visible = arm > 0.6
+
+
+## A jump, a roof, a drop: it goes up and down with him, later and softer than he does.
+func _height(delta: float) -> float:
+	var l: RefCounted = hero.leap
+	var y: float = hero.global_position.y
+	if delta <= 0.0:
+		_up = y
+		_up_v = 0.0
+		return y
+	var want := y
+	if l.air: # (a quarter of it he does in the picture)
+		want = y - clampf(y - l.ground, 0.0, 1.2) * 0.25
+	var w := 16.0 if l.air and want > _up else 12.0 # (quicker up, or his head goes out of the picture)
+	var left := delta
+	while left > 0.0: # a soft, critically damped spring
+		var h := minf(left, 0.01)
+		left -= h
+		_up_v += ((want - _up) * w * w - _up_v * 2.0 * w) * h
+		_up += _up_v * h
+	if _up < y - 0.8: # (a very slow phone)
+		_up = y - 0.8
+	if _up > y + 0.28: # (a long drop does not leave him behind at the foot of the picture)
+		_up = y + 0.28
+		_up_v = minf(_up_v, l.vy if l.air else 0.0)
+	return _up
 
 
 func _free(from: Vector3, motion: Vector3) -> float:

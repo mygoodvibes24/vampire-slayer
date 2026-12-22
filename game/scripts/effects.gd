@@ -487,7 +487,7 @@ func _process(d: float) -> void:
 		return
 	var m: Dictionary = hero.Swings.ALL[hero.swing]
 	var t: float = hero.swing_t
-	if m.has("limb") or m.has("fire") or m.has("grab") or t < m.hit[0] or t > m.hit[1] + TRAIL_TIME:
+	if m.has("limb") or m.has("fire") or m.has("grab") or m.has("dash") or t < m.hit[0] or t > m.hit[1] + TRAIL_TIME:
 		return
 	var rows := []
 	for i in TRAIL + 1:

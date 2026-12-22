@@ -63,11 +63,21 @@ var _lag_v := 0.0
 var _pins := {} # foot -> its spot on the street, or none while he walks
 var _slack := {} # foot -> how far it still is from where the walk has it
 var _step := {} # foot -> [from, seconds into the step]
+var leap: RefCounted # leap.gd: what is under him
+var flying := false
+var _air := 0.0 # 0 just off the ground .. 0.5 at the top .. 1 feet out for the landing
+var _run_leap := 0.0 # how much of a running jump it is
+var _lead_left := true
+var _crouch := -1.0 # seconds since JUMP went down
+var _crouch_len := 0.1
+var _landing := -1.0 # seconds into it, standing
+var _hard := 0.0
+var _slopes := {} # foot -> [height of what its heel and its ball are over], eased
 
 
 func setup(m: Node3D, spill: Texture2D) -> void:
 	model = m
-	setup_clips(m, ["ref_idle", "walk", "run", "sprint", "walk_sword", "run_sword", "sprint_sword", "ref_stance", "ref_aim"] + Swings.ALL.keys())
+	setup_clips(m, ["ref_idle", "walk", "run", "sprint", "walk_sword", "run_sword", "sprint_sword", "ref_stance", "ref_aim", "ref_crouch", "ref_jump", "ref_leap_left", "ref_leap_right", "ref_land", "ref_land_hard"] + Swings.ALL.keys())
 	upper.resize(skel.get_bone_count())
 	for j in UPPER:
 		upper[joint(j)] = UPPER[j]
@@ -83,7 +93,7 @@ func setup(m: Node3D, spill: Texture2D) -> void:
 	var grip := sheath.grip
 	for n in Swings.ALL:
 		var on: Array = Swings.ALL[n].hit
-		if Swings.ALL[n].has("fire"):
+		if Swings.ALL[n].has("fire") or Swings.ALL[n].has("dash"):
 			moves[n] = {"st": steps(clips[n], "ToeBase"), "path": {}, "aim": 0.0}
 			continue
 		moves[n] = {"st": steps(clips[n], "ToeBase"), "path": blade_path(clips[n], on[0], on[1], grip, BLADE[0], BLADE[1], Swings.ALL[n].get("limb", []))}
@@ -141,6 +151,8 @@ func _back(i: int) -> float:
 
 ## Standing, walking, running; `v` is the real ground speed this frame.
 func update(delta: float, v: float) -> void:
+	if speed < 0.05 and v >= 0.05 and not _pins.is_empty(): # off the mark always with the same boot: it slides least
+		clock = 0.7
 	speed = v
 	t += delta * (0.3 if sheath.armed() else 1.0) # sword in hand he stands dead still, bar his breath
 	var a := idle
@@ -183,6 +195,18 @@ func update(delta: float, v: float) -> void:
 		var still := 1.0 - smoothstep(0.1, 0.9, v)
 		mix(clips.ref_heavy, at, much * still, PackedFloat32Array(), true)
 		mix(clips.ref_heavy, at, much * (1.0 - still), upper)
+	if _landing >= 0.0:
+		_landing += delta
+		var w2 := 1.0 - smoothstep(0.6, 2.0, v)
+		var l: Dictionary = clips.ref_land_hard if _hard > 0.55 else clips.ref_land
+		if _landing >= l.len or w2 <= 0.0:
+			_landing = -1.0
+			ease_from_here(0.12)
+		else:
+			mix(l, _landing, w2, PackedFloat32Array(), true)
+	if _crouch >= 0.0:
+		_crouch += delta
+		mix(clips.ref_crouch, 0.0, smoothstep(0.0, 1.0, minf(_crouch / _crouch_len, 1.0)) * (1.0 - smoothstep(0.3, 1.5, v)), PackedFloat32Array(), true)
 	_sway(delta, v)
 	fade_in(delta)
 	if v < 0.12 and delta > 0.0:
@@ -207,11 +231,124 @@ func _sway(delta: float, v: float) -> void:
 	weigh(Vector2(_weight.x, _weight.y), _lag + stride * 0.20 * smoothstep(0.2, 1.2, v), _weight.z)
 
 
+# ---------------------------------------------------------------- off the ground
+## JUMP is down: his knees bend, or in a run his next step does.
+func crouch(secs: float, running: bool) -> void:
+	_crouch = 0.0
+	_crouch_len = secs
+	_landing = -1.0
+	if running:
+		_weight_v.z += 1.6
+
+
+## Which knee is on its way forward: that one leads the jump, the other boot pushes off.
+func left_next() -> bool:
+	return bone_at("LeftFoot").origin.y >= bone_at("RightFoot").origin.y
+
+
+func take_off(v: float, left: bool) -> void:
+	flying = true
+	_crouch = -1.0
+	_landing = -1.0
+	_air = 0.0
+	_lead_left = left
+	_run_leap = smoothstep(1.4, 3.0, v)
+	_pins.clear()
+	_slack.clear()
+	ease_from_here(0.13)
+
+
+## One moment of a flight.
+func fly(delta: float, l: RefCounted, _v: float) -> void:
+	t += delta
+	_pins.clear()
+	_slack.clear()
+	ready = 1.0 if sheath.armed() else 0.0
+	var to: float = 0.5 * (1.0 - clampf(l.vy / 5.5, 0.0, 1.0))
+	if l.vy <= 0.0:
+		to = 0.5 + 0.5 * (1.0 - clampf((l.to_land() - 0.03) / 0.27, 0.0, 1.0))
+	_air = move_toward(_air, to, delta * 5.0)
+	mix(clips.ref_jump, _air, 1.0, PackedFloat32Array(), true)
+	mix(clips.ref_leap_left if _lead_left else clips.ref_leap_right, _air, _run_leap, PackedFloat32Array(), true)
+	_weight = _weight.lerp(Vector3.ZERO, 1.0 - exp(-8.0 * delta))
+	_weight_v = Vector3.ZERO
+	fade_in(delta)
+	_finish(delta)
+
+
+## Down: at a run the leading boot takes him on in stride, dipping; else his knees fold and he comes up again.
+func land(hard: float, v: float, left: bool) -> void:
+	flying = false
+	_hard = hard
+	if v > 1.0:
+		_landing = -1.0
+		clock = floorf(clock) + (0.90 if left else 0.40)
+		_weight_v.z += 2.0 + 3.0 * hard
+		_weight_v.x += 1.2 + 2.0 * hard
+		ease_from_here(0.16)
+	else:
+		_landing = 0.0
+		ease_from_here(0.08)
+
+
+## His boots on whatever is under them, a sloping bonnet or a roof's edge, and never in it; his body follows a
+## step up or down with his knees.
+func _soles(delta: float) -> void:
+	if leap == null:
+		return
+	var x := model.global_transform
+	var scl := x.basis.get_scale().y
+	var root := x.origin.y
+	var up: bool = leap.on_top()
+	if not up and not leap.air and leap.off == 0.0 and leap.landed_t > 0.3 and _slopes.is_empty():
+		return
+	var feet := {}
+	var drop := 0.0
+	var flat := true
+	for s in ["Left", "Right"]:
+		var foot := bone_at(s + "Foot")
+		var ball := bone_at(s + "ToeBase").origin
+		var a := x * foot.origin
+		var b := x * ball
+		var ga: float = leap.top_y(a.x, a.z, root + 0.45) - root
+		var gb: float = leap.top_y(b.x, b.z, root + 0.45) - root
+		var real := [ga / scl, gb / scl]
+		if not leap.air:
+			if gb < -0.30: # past an edge: it stays level
+				gb = 0.0 if ga < -0.30 else ga
+			if ga < -0.30:
+				ga = gb
+			if absf(ga - gb) > 1.35 * Vector2(b.x - a.x, b.z - a.z).length(): # half over a brink: level, from the higher end
+				ga = maxf(ga, gb)
+				gb = ga
+			var was: Array = _slopes.get(s, [0.0, 0.0])
+			var k := 1.0 - exp(-24.0 * delta)
+			_slopes[s] = [lerpf(was[0], ga / scl, k), lerpf(was[1], gb / scl, k)]
+			flat = flat and absf(_slopes[s][0]) < 0.003 and absf(_slopes[s][1]) < 0.003
+			var g: Array = _slopes[s]
+			var sole := ball - foot.origin
+			var side := Vector3.UP.cross(sole * Vector3(1, 0, 1)).normalized()
+			var tilt := Quaternion(side, -atan2(g[1] - g[0], Vector2(sole.x, sole.z).length()))
+			foot = Transform3D(Basis(tilt) * foot.basis, foot.origin + Vector3.UP * lerpf(g[0], g[1], 0.35))
+			ball = foot.origin + tilt * sole
+			drop = minf(drop, minf(g[0], g[1]))
+		var low := maxf(real[0] - (foot.origin.y - skel.get_bone_global_rest(joint(s + "Foot")).origin.y), real[1] - (ball.y - skel.get_bone_global_rest(joint(s + "ToeBase")).origin.y))
+		if low > 0.0 and low < 0.6:
+			foot.origin.y += low
+		feet[s] = foot
+	if flat and not leap.air:
+		_slopes.clear()
+	hips.y += maxf(drop, -0.25) + leap.off / scl
+	for s in feet:
+		ankle_to(s, feet[s].origin, feet[s].basis.get_rotation_quaternion())
+
+
 func _name(c: Dictionary) -> String:
 	return "idle" if c == idle else CLIPS[gaits.find(c)][0]
 
 
 func _finish(delta: float) -> void:
+	_soles(delta)
 	pistol.twist(delta)
 	_eyes(delta)
 	_live(delta)
@@ -290,8 +427,11 @@ func swing(n: String, time: float, k: float, extra: float, gone: float, way: flo
 	t += delta
 	_pins.clear()
 	_slack.clear()
+	_landing = -1.0
+	_crouch = -1.0
 	ready = 1.0 if sheath.armed() else 0.0
 	var m: Dictionary = Swings.ALL[n]
+	var kx: float = k if m.has("dash") else 1.0
 	mix(clips[n], time, 1.0, PackedFloat32Array(), true)
 	fade_in(delta)
 	_swing_t += delta
@@ -305,7 +445,7 @@ func swing(n: String, time: float, k: float, extra: float, gone: float, way: flo
 	stray = Vector3.ZERO
 	for s in ["Left", "Right"]:
 		var p := at(st[s.to_lower()], time)
-		var here := Vector3(p.x - r.x, 0, (p.y - r.y) * k) # where the clip has the ball of this foot
+		var here := Vector3((p.x - r.x) * kx, 0, (p.y - r.y) * k) # where the clip has the ball of this foot
 		var pose := bone_at(s + "ToeBase").origin
 		if not _boots.has(s):
 			var now := _ball_shown(s)
@@ -340,7 +480,7 @@ func swing(n: String, time: float, k: float, extra: float, gone: float, way: flo
 				b.down = false
 				b.off = inv.basis * (b.lock - x * here)
 				b.t = time - delta
-			var u := clampf((time - b.t) / clampf((land - b.t) * 0.85, 0.05, 0.08 if m.has("over") else 0.3), 0.0, 1.0) if land > 0.0 else clampf((time - b.t) / 0.12, 0.0, 1.0)
+			var u := clampf((time - b.t) / clampf((land - b.t) * 0.85, 0.05, 0.08 if m.has("over") else (0.035 if m.has("dash") else 0.3)), 0.0, 1.0) if land > 0.0 else clampf((time - b.t) / 0.12, 0.0, 1.0)
 			if hop:
 				u = _swing_t / hop_time(extra)
 			u = smoothstep(0.0, 1.0, u)

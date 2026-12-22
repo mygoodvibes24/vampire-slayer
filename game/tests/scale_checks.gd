@@ -176,13 +176,17 @@ func _run() -> void:
 				near(q[0] + " width", minf(s.x, s.z), q[1].y, 0.25)
 				near(q[0] + " height", s.y, q[1].z, 0.08)
 				break
-	for q in [["bus", WS.CITY_BUS], ["box truck", WS.BOX_TRUCK]]:
-		for c in st.body.get_children():
-			var b: Vector3 = (c.shape as BoxShape3D).size
-			if absf(maxf(b.x, b.z) - q[1].x) < 0.05 and absf(minf(b.x, b.z) - q[1].y) < 0.05:
-				near(q[0] + " length", maxf(b.x, b.z), q[1].x, 0.02)
-				near(q[0] + " height, up to its roof", 8.0 - ray(c.global_position + Vector3.UP * (8.0 - c.global_position.y), c.global_position + Vector3.DOWN), q[1].z, 0.1)
-				break
+	for q in [["bus", WS.CITY_BUS], ["box_truck", WS.BOX_TRUCK]]: # (what stops him: from ray to ray)
+		var c: Vector3 = st.measured.vehicles[q[0]][0]
+		var long := 0.0
+		var wide := 0.0
+		for y in [0.6, 1.2]:
+			var at: Vector3 = c + Vector3.UP * y
+			long = maxf(long, 40.0 - ray(at + Vector3.BACK * 20.0, at) - ray(at + Vector3.FORWARD * 20.0, at))
+			wide = maxf(wide, 6.0 - ray(at + Vector3.RIGHT * 3.0, at) - ray(at + Vector3.LEFT * 3.0, at))
+		near(q[0] + " length", long, q[1].x, 0.02)
+		near(q[0] + " width", wide, q[1].y, 0.02)
+		near(q[0] + " height, up to its roof", 8.0 - ray(c + Vector3.UP * 8.0, c), q[1].z, 0.1)
 
 	print("\n-- walking about")
 	if drawn:

@@ -64,6 +64,7 @@ func _ready() -> void:
 	hero.process_mode = Node.PROCESS_MODE_PAUSABLE
 	add_child(hero)
 	hero.setup(street.spill_tex)
+	hero.leap.street = street
 	mode = MODES.practice.new()
 	add_child(mode)
 	mode.setup(self)
@@ -86,6 +87,9 @@ func _ready() -> void:
 	effects.rang.connect(func(at): sound.play("case", at))
 	hero.drew.connect(func(): sound.play("draw"))
 	hero.sheathed.connect(func(): sound.play("sheathe"))
+	hero.leapt.connect(func(): sound.play("step", null, -3.0, 0.8))
+	hero.dashed.connect(func(): sound.play("swing", null, -9.0, 0.6))
+	hero.landed.connect(_landed)
 	hero.footstep.connect(func(loud): sound.play("step", null, linear_to_db(loud) * 0.5))
 	cam = FollowCamera.new()
 	cam.hero = hero
@@ -118,12 +122,11 @@ func _ready() -> void:
 
 
 func _actions() -> void:
-	var keys := {"left": [KEY_A, KEY_LEFT], "right": [KEY_D, KEY_RIGHT], "forward": [KEY_W, KEY_UP], "back": [KEY_S, KEY_DOWN], "sprint": [KEY_SHIFT], "cam": [KEY_C], "pause": [KEY_ESCAPE, KEY_P], "attack": [], "kick": [KEY_F], "gun": [KEY_G], "reload": [KEY_R]}
+	var keys := {"left": [KEY_A, KEY_LEFT], "right": [KEY_D, KEY_RIGHT], "forward": [KEY_W, KEY_UP], "back": [KEY_S, KEY_DOWN], "sprint": [KEY_SHIFT], "cam": [KEY_C], "pause": [KEY_ESCAPE, KEY_P], "attack": [], "kick": [KEY_F], "gun": [KEY_G], "reload": [KEY_R], "jump": [KEY_SPACE]}
 	var axes := {"left": [JOY_AXIS_LEFT_X, -1.0], "right": [JOY_AXIS_LEFT_X, 1.0], "forward": [JOY_AXIS_LEFT_Y, -1.0], "back": [JOY_AXIS_LEFT_Y, 1.0],
 		"attack": [JOY_AXIS_TRIGGER_RIGHT, 1.0], "gun": [JOY_AXIS_TRIGGER_LEFT, 1.0], "look_left": [JOY_AXIS_RIGHT_X, -1.0], "look_right": [JOY_AXIS_RIGHT_X, 1.0], "look_up": [JOY_AXIS_RIGHT_Y, -1.0], "look_down": [JOY_AXIS_RIGHT_Y, 1.0]}
-	# (Space and gamepad A are kept for jump, LB for the dash)
-	var pads := {"sprint": [JOY_BUTTON_LEFT_STICK], "kick": [JOY_BUTTON_B, JOY_BUTTON_RIGHT_SHOULDER], "cam": [JOY_BUTTON_Y], "pause": [JOY_BUTTON_START], "attack": [JOY_BUTTON_X], "reload": [JOY_BUTTON_DPAD_DOWN]}
-	for n in ["left", "right", "forward", "back", "sprint", "cam", "pause", "attack", "kick", "gun", "reload", "look_left", "look_right", "look_up", "look_down"]:
+	var pads := {"sprint": [JOY_BUTTON_LEFT_SHOULDER, JOY_BUTTON_LEFT_STICK], "jump": [JOY_BUTTON_A], "kick": [JOY_BUTTON_B, JOY_BUTTON_RIGHT_SHOULDER], "cam": [JOY_BUTTON_Y], "pause": [JOY_BUTTON_START], "attack": [JOY_BUTTON_X], "reload": [JOY_BUTTON_DPAD_DOWN]}
+	for n in ["left", "right", "forward", "back", "sprint", "cam", "pause", "attack", "kick", "gun", "reload", "jump", "look_left", "look_right", "look_up", "look_down"]:
 		InputMap.add_action(n, 0.18 if not n in ["attack", "gun"] else 0.4)
 		for k in keys.get(n, []):
 			var e := InputEventKey.new()
@@ -189,6 +192,17 @@ func _struck(who: Vampire, point: Vector3, along: Vector3, swing: Dictionary) ->
 		sound.play("hiss", point, 2.0 if swing.heavy else -2.0, 0.85 if who.tough else 1.05)
 
 
+## His boots are down again: on the street or on somebody's roof.
+func _landed(hard: float) -> void:
+	var up: bool = hero.leap.on_top()
+	sound.play("step", null, lerpf(1.0, 6.0, hard), lerpf(0.85, 0.65, hard))
+	if up or hard > 0.3:
+		sound.play("fall", hero.global_position, lerpf(-8.0, 2.0, hard), 1.5 if up else 0.9)
+	if hard > 0.3 and not up:
+		effects.puff(hero.global_position + Vector3.UP * 0.08, 0.6)
+	cam.knock(Vector3.DOWN, 0.25 + 0.7 * hard)
+
+
 ## The pistol went off: flash and smoke at the muzzle, a case out of its side, and whatever the round met.
 func _shot(from: Vector3, to: Vector3, who: Node, zone: String, normal: Vector3) -> void:
 	var g: Transform3D = hero.pistol.gun.global_transform
@@ -242,6 +256,9 @@ func _ui() -> void:
 	touch.kick_down.connect(hero.kick_down)
 	touch.gun_down.connect(hero.gun_down)
 	touch.gun_up.connect(hero.gun_up)
+	touch.jump_down.connect(hero.jump_down)
+	touch.run_down.connect(hero.run_down)
+	touch.run_up.connect(hero.run_up)
 	gun_hud = GunHud.new()
 	gun_hud.hero = hero
 	hud.add_child(gun_hud)
@@ -308,7 +325,7 @@ func _play() -> void:
 	touch.reset()
 	_layout()
 	_grab_mouse()
-	_say(mode.TITLE if Settings.phone_mode else mode.TITLE + "\nW A S D to walk,  Shift to sprint,  C for camera distance\nClick to swing the sword,  hold to swing heavy,  right click or F to kick\nG or middle click to shoot,  hold to aim,  R to reload", 4.0)
+	_say(mode.TITLE if Settings.phone_mode else mode.TITLE + "\nW A S D to walk,  hold Shift to run,  tap it to dash,  Space to jump,  C for camera distance\nClick to swing the sword,  hold to swing heavy,  right click or F to kick\nG or middle click to shoot,  hold to aim,  R to reload", 4.0)
 
 
 func _pause() -> void:
@@ -380,6 +397,12 @@ func _unhandled_input(e: InputEvent) -> void:
 		hero.gun_down()
 	elif e.is_action_released("gun"):
 		hero.gun_up()
+	elif e.is_action_pressed("jump") and not e.is_echo():
+		hero.jump_down()
+	elif e.is_action_pressed("sprint") and not e.is_echo():
+		hero.run_down()
+	elif e.is_action_released("sprint"):
+		hero.run_up()
 	elif e.is_action_pressed("reload") and not e.is_echo():
 		hero.reload_down()
 	elif not Settings.phone_mode:
@@ -538,4 +561,4 @@ func _process(delta: float) -> void:
 	# the side street's walls only join the road's mirror when he is near the corner that hides them
 	for n in ["CrossLSolid", "CrossRSolid"]:
 		street.get_node(n).layers = 1 if absf(p.z + 14.0) < 32.0 else 2
-	street.mats.ground.set_shader_parameter("hero", Vector4(p.x, p.y, p.z, WS.HERO_H))
+	street.mats.ground.set_shader_parameter("hero", Vector4(p.x, Street.ground_y(p.x, p.z), p.z, WS.HERO_H))

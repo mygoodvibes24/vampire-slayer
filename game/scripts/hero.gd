@@ -15,6 +15,9 @@ signal drew # the sword leaves its scabbard
 signal sheathed # and goes home
 signal shot(from: Vector3, to: Vector3, who: Node, zone: String, normal: Vector3) # who: null when it met a wall or nothing
 signal clicked # an empty gun
+signal leapt # off the ground
+signal landed(hard: float) # and back on it: 0 a hop, 1 off a roof
+signal dashed
 
 const WS = preload("res://scripts/world_scale.gd")
 const HeroAnim = preload("res://scripts/hero_anim.gd")
@@ -23,6 +26,7 @@ const Sheath = preload("res://scripts/sheath.gd")
 const Pistol = preload("res://scripts/pistol.gd")
 const Characters = preload("res://scripts/characters.gd")
 const Street = preload("res://scripts/street.gd")
+const Leap = preload("res://scripts/leap.gd")
 
 const ACCEL := [4.5, 9.0] # m/s/s off the mark (the first step is the slow one), and once he is going
 const STOP := [5.5, 2.6] # m/s/s, and that much more for every m/s he is doing
@@ -35,6 +39,11 @@ const STILL := 3.2 # and before that he stands dead still this long, gun and swo
 const CALM := 4.0 # seconds without a swing, and nobody near, before he puts the sword away
 const NEAR := 3.6 # metres: a vampire this close keeps it in his hand
 const SEES := 9.0 # metres: his eyes go to a vampire this near while he is armed
+
+const KNEE := 0.50 # metres: what is lower than this he steps on or over (leap.gd says how high he stands)
+const RUN_TAP := 0.20 # seconds: RUN let go sooner than this is a dash, held it is only running
+const DASH_EVERY := 1.05 # from the start of one dash to the next
+const DASH := 3.0 # metres
 
 enum { MOVE, SWING }
 
@@ -88,6 +97,14 @@ var _held_yaw := 0.0
 var _near_one: Node3D = null
 var _back := false # he walks backwards
 
+var leap := Leap.new() # his feet off the ground
+var _run_t := -1.0 # seconds RUN has been down, -1 when up
+var _dash := 0.0 # seconds a press of it still counts
+var _dash_way := 0.0 # the yaw it goes
+var _since_dash := 9.0
+var _fly_was: Array = [] # where boot or blade was a moment ago, in the world: in the air he carries it along
+var shape: CollisionShape3D
+
 
 func _init() -> void:
 	name = "Hero"
@@ -98,10 +115,12 @@ func _init() -> void:
 	var c := CollisionShape3D.new()
 	var s := CapsuleShape3D.new()
 	s.radius = 0.30
-	s.height = WS.HERO_H
+	s.height = WS.HERO_H - KNEE
 	c.shape = s
-	c.position.y = WS.HERO_H * 0.5
+	c.position.y = KNEE + s.height * 0.5
 	add_child(c)
+	shape = c
+	leap.h = self
 
 
 func setup(spill: Texture2D) -> void:
@@ -110,6 +129,7 @@ func setup(spill: Texture2D) -> void:
 	anim.setup(model, spill)
 	mats = Characters.dress(model, "hero", spill)
 	pistol = anim.pistol
+	anim.leap = leap
 	anim.sheath.drew.connect(func(): drew.emit())
 	anim.sheath.sheathed.connect(func(): sheathed.emit())
 	anim.update(0.0, 0.0)
@@ -166,6 +186,23 @@ func gun_up() -> void:
 	_gun = -1.0
 
 
+## JUMP.
+func jump_down() -> void:
+	_lower()
+	leap.want = Leap.EARLY if leap.air else Leap.LATER
+
+
+## RUN: he runs from the moment it is down; let go at once, it was a dash.
+func run_down() -> void:
+	_run_t = 0.0
+
+
+func run_up() -> void:
+	if _run_t >= 0.0 and _run_t < RUN_TAP:
+		_dash = Leap.LATER
+	_run_t = -1.0
+
+
 func reload_down() -> void:
 	if state == MOVE and pistol.reload < 0.0 and pistol.rounds < Pistol.ROUNDS:
 		_hip.clear()
@@ -189,6 +226,9 @@ func attack_clear() -> void:
 	_press = -1.0
 	_queue.clear()
 	_lower()
+	_run_t = -1.0
+	_dash = 0.0
+	leap.want = 0.0
 
 
 ## The same button twice is asked for once; two different ones follow each other.
@@ -204,10 +244,14 @@ func _ask(what: String) -> void:
 
 
 func attacking() -> bool:
-	return state == SWING or _press >= 0.0 or not _queue.is_empty() or aiming or not _hip.is_empty() or not _after.is_empty()
+	return (state == SWING and not Swings.ALL[swing].has("dash")) or _press >= 0.0 or not _queue.is_empty() or aiming or not _hip.is_empty() or not _after.is_empty()
 
 
 func _button(delta: float) -> void:
+	if _run_t >= 0.0:
+		_run_t += delta
+	_dash -= delta
+	_since_dash += delta
 	if _press >= 0.0:
 		_press += delta
 		if _press >= Swings.HOLD:
@@ -215,7 +259,7 @@ func _button(delta: float) -> void:
 			_ask("heavy")
 	if _gun >= 0.0:
 		_gun += delta
-		if _gun > Swings.TAP and not aiming and (state == MOVE or swing_r >= Swings.ALL[swing].chain):
+		if _gun > Swings.TAP and not aiming and leap.wind < 0.0 and not leap.air and (state == MOVE or swing_r >= Swings.ALL[swing]["cancel" if Swings.ALL[swing].has("dash") else "chain"]):
 			aiming = true
 			_pull = 0
 			_hip.clear()
@@ -228,7 +272,8 @@ func _button(delta: float) -> void:
 		if _stay <= 0.0 and _pull == 0:
 			_lower()
 	if not _queue.is_empty():
-		_queue[0][1] += delta
+		if state != SWING or not Swings.ALL[swing].has("air"): # (what he is asked in the air waits till he is down)
+			_queue[0][1] += delta
 		if _queue[0][1] > BUFFER:
 			_queue.pop_front()
 
@@ -248,7 +293,8 @@ func _process(delta: float) -> void:
 		delta *= 0.45
 	_since += delta
 	_since_shot += delta
-	if state == MOVE and not _queue.is_empty() and (_hip.is_empty() or _hip.done):
+	_leave_ground(delta)
+	if state == MOVE and not _queue.is_empty() and (_hip.is_empty() or _hip.done) and _air_ready():
 		var n := _choose()
 		if n != "":
 			_begin(n)
@@ -256,11 +302,205 @@ func _process(delta: float) -> void:
 	_watch()
 	if state == SWING:
 		_swing(delta)
+	elif leap.air:
+		_fly(delta)
 	elif not _after.is_empty():
 		_run_up(delta)
 	else:
 		_move(delta)
 	_steps()
+
+
+# ---------------------------------------------------------------- jump and dash
+## May a jump or a dash break into what he is doing now: once a blow has landed, or all but at once.
+func _loose() -> bool:
+	if state == MOVE:
+		return true
+	var m: Dictionary = Swings.ALL[swing]
+	if m.has("dash"):
+		return swing_t > 0.14
+	if m.has("grab"):
+		return swing_r > m.chain
+	return swing_t > (m.fire + 0.05 if m.has("fire") else m.hit[1] + 0.02) or swing_r < 0.05
+
+
+## In the air one attack a jump, and none in the last moment before his feet are down.
+func _air_ready() -> bool:
+	if leap.wind >= 0.0:
+		return false
+	return not leap.air or _queue[0][0] == "shot" or (not leap.used and leap.t > 0.03 and leap.to_land() > 0.10)
+
+
+func _leave_ground(delta: float) -> void:
+	leap.tick(delta)
+	if leap.wind >= 0.0:
+		leap.wind -= delta
+		if leap.wind < 0.0:
+			_take_off()
+	elif leap.ready() and _loose():
+		var way := velocity if state == MOVE else Vector3.ZERO
+		if state == SWING:
+			if Swings.ALL[swing].has("dash"):
+				way = Vector3(sin(_dash_way), 0, cos(_dash_way)) * 4.6
+				pace = 4.6 if stick.length() > 0.3 and absf(wrapf(_dash_way - heading, -PI, PI)) < 0.8 else 0.0
+			_stop_swing(0.14)
+		leap.flat = way
+		_after.clear()
+		leap.crouch(way.length())
+		anim.crouch(leap.wind, pace > 1.5)
+	elif _dash > 0.0 and _since_dash > DASH_EVERY and not leap.air and _loose() and not (state == SWING and Swings.ALL[swing].has("dash")):
+		_begin_dash()
+
+
+func _take_off() -> void:
+	var way: Vector3 = leap.flat
+	if stick.length() > 0.3:
+		var yaw := _stick_yaw()
+		way = Vector3(sin(yaw), 0, cos(yaw)) * maxf(way.length(), 2.5)
+	leap.left_first = anim.left_next()
+	leap.launch(way, Leap.HIGH_RUN if way.length() > 3.0 else Leap.HIGH)
+	anim.take_off(way.length(), leap.left_first)
+	calm = minf(calm, STILL)
+	leapt.emit()
+
+
+## His flight, with whatever his arms are at.
+func _fly(delta: float) -> void:
+	anim.raise = move_toward(anim.raise, 0.0, delta * 5.0)
+	_carry(delta)
+	var to = null
+	if stick.length() > 0.2:
+		var yaw := _stick_yaw()
+		to = Vector3(sin(yaw), 0, cos(yaw)) * clampf(leap.flat.length(), 2.6 * minf(stick.length() * 1.4, 1.0), HeroAnim.SPRINT)
+		if not aiming and _hip.is_empty():
+			_turn(yaw, delta * 0.6)
+	if not _hip.is_empty() and pistol.point != null and stick.length() <= 0.2:
+		_turn(atan2(pistol.point.x - global_position.x, pistol.point.z - global_position.z), delta)
+	var down: bool = leap.fly(delta, to)
+	velocity = leap.flat
+	pace = leap.flat.length()
+	ground_speed = pace
+	model.rotation.y = heading
+	if down:
+		_land()
+		anim.update(delta, ground_speed)
+	else:
+		anim.fly(delta, leap, pace)
+
+
+## His feet are down: he runs on, or his knees take it.
+func _land() -> void:
+	var on := stick.length() > 0.3
+	var speed: float = leap.flat.length()
+	pace = minf(speed, HeroAnim.SPRINT if sprint else HeroAnim.RUN) * (1.0 - 0.6 * leap.hard) if on else 0.0
+	if on and absf(wrapf(_stick_yaw() - heading, -PI, PI)) > 1.2:
+		pace *= 0.3
+	ground_speed = pace
+	anim.land(leap.hard, pace, leap.left_first)
+	landed.emit(leap.hard)
+
+
+## Three metres, quick, where the stick says; without it, back. He keeps his front to what he faces and goes
+## forward, back or sideways to it, whichever is nearest.
+func _begin_dash() -> void:
+	_dash = 0.0
+	_since_dash = 0.0
+	_dash_way = _stick_yaw() if stick.length() > 0.3 else heading + PI
+	var quarter := roundi(wrapf(_dash_way - heading, -PI, PI) / (PI * 0.5))
+	var n: String = {0: "ref_dash_ahead", 1: "ref_dash_left", -1: "ref_dash_right"}.get(quarter, "ref_dash_back")
+	target = null
+	var shot := _hip.duplicate()
+	_begin(n)
+	_hip = shot
+	_aim_yaw = wrapf(_dash_way - quarter * PI * 0.5, -PI, PI)
+	_k = _clear_way(Vector3(sin(_dash_way), 0, cos(_dash_way)), DASH + 0.15) / (DASH + 0.15)
+	dashed.emit()
+
+
+## Metres he can go before something solid is square in his way.
+func _clear_way(way: Vector3, most: float) -> float:
+	var q := PhysicsShapeQueryParameters3D.new()
+	var b := SphereShape3D.new()
+	b.radius = 0.24
+	q.shape = b
+	q.collision_mask = 3
+	q.transform = Transform3D(Basis(), global_position + Vector3.UP * (KNEE + 0.30))
+	q.motion = way * most
+	var space := get_world_3d().direct_space_state
+	var f: float = space.cast_motion(q)[0]
+	if f >= 1.0:
+		return most
+	var ray := PhysicsRayQueryParameters3D.create(q.transform.origin, q.transform.origin + way * (most + 0.5), 3)
+	var hit := space.intersect_ray(ray)
+	if not hit.is_empty() and absf((hit.normal as Vector3).dot(way)) < 0.5: # (along it, not into it)
+		return most
+	return maxf(f * most - 0.04, most * 0.12)
+
+
+## On a car with one of them below: down on him.
+func _below() -> Node3D:
+	if not leap.on_top():
+		return null
+	var best: Node3D = null
+	var least := 4.0
+	var face := _stick_yaw() if stick.length() > 0.3 else heading
+	for v in folk:
+		var to: Vector3 = v.global_position - global_position
+		var off := absf(wrapf(atan2(to.x, to.z) - face, -PI, PI))
+		if v.alive() and to.y < -0.5 and _flat(to) < 4.0 and off < 1.7 and _flat(to) + off < least:
+			least = _flat(to) + off
+			best = v
+	return best
+
+
+## The attacks in the air: the falling cut and the flying kick. He steers for the one it is meant for.
+func _choose_air(what: String) -> String:
+	leap.used = true
+	_row = 0
+	_kicks = 0
+	target = null
+	var least := 9.0
+	var face := _stick_yaw() if stick.length() > 0.3 else heading
+	for v in folk:
+		var to: Vector3 = v.global_position - global_position
+		var off := absf(wrapf(atan2(to.x, to.z) - face, -PI, PI))
+		if v.alive() and _flat(to) < 4.2 and off < Swings.CONE and _flat(to) + off < least and not (what == "kick" and v.lying()):
+			least = _flat(to) + off
+			target = v
+	return "ref_jump_kick" if what == "kick" else "ref_fall_cut"
+
+
+## A move in the air: he flies on, so as to come down at the right distance from the one it is for.
+func _fly_move(m: Dictionary, delta: float) -> void:
+	var want = leap.flat
+	if target != null and target.alive():
+		var to := (target.global_position - global_position) * Vector3(1, 0, 1)
+		var left := maxf(leap.to_land(), 0.08)
+		want = to.normalized() * clampf((to.length() - (0.62 if leap.down_on else float(m.ideal))) / left, -1.0, 6.5)
+		leap.flat = leap.flat.move_toward(want, 60.0 * delta)
+	var down: bool = leap.fly(delta, want)
+	if m.has("limb") and not hits.is_empty(): # what he hits stops him
+		leap.flat *= exp(-9.0 * delta)
+	if down:
+		landed.emit(leap.hard)
+		if swing_t < m.land: # sooner than he thought
+			anim.ease_from_here(0.08)
+			swing_r += m.land - swing_t
+			swing_t = m.land
+
+
+## What blade or boot passes through while he flies: he carries it along, whatever the clip does.
+func _cut_air(m: Dictionary) -> void:
+	if swing_t < m.hit[0] or swing_t > m.hit[1] + 0.02:
+		_fly_was = []
+		return
+	var now := blade_at(clampf(swing_t, m.hit[0], m.hit[1]))
+	if not _fly_was.is_empty():
+		for i in range(1, 7):
+			_touch(m, _fly_was[0].lerp(now[0], i / 6.0), _fly_was[1].lerp(now[1], i / 6.0), now[1] - _fly_was[1])
+	else:
+		_touch(m, now[0], now[1], Vector3(sin(heading), -0.3, cos(heading)))
+	_fly_was = now
 
 
 ## Which move the next button in the queue means, here and now; `target` is who it is for.
@@ -273,6 +513,22 @@ func _choose() -> String:
 	target = null
 	if what == "shot":
 		return _choose_shot(flowing)
+	if leap.air:
+		return _choose_air(what)
+	var under := _below()
+	if under != null: # off the car and on to him
+		if state == SWING:
+			_stop_swing(0.1)
+		var to: Vector3 = (under.global_position - global_position) * Vector3(1, 0, 1)
+		leap.launch(to.normalized() * clampf(to.length() * 1.6, 1.0, 5.0), 0.45)
+		leap.down_on = true
+		leapt.emit()
+		return _choose_air(what)
+	if what != "kick" and (flowing and Swings.ALL[swing].has("dash") or (state == MOVE and _since_dash < 0.75)):
+		_row = 0
+		_kicks = 0
+		target = find_target(false, Swings.LUNGE, 0.8)
+		return "ref_lunge"
 	if what != "kick": # someone at his mercy comes first
 		var low := _at_mercy(Swings.RUN_UP)
 		if low != null:
@@ -330,6 +586,8 @@ func _choose() -> String:
 ## Where he would hold `v` by the throat: flat against a wall close behind him (`wall`; false if there is none), or
 ## on the road a little farther on.
 func _grab_at(v: Node3D, wall: bool) -> bool:
+	if absf(v.global_position.y - global_position.y) > 0.4:
+		return false
 	var to: Vector3 = (v.global_position - global_position) * Vector3(1, 0, 1)
 	var d := to.normalized()
 	if not wall:
@@ -392,6 +650,8 @@ func _at_mercy(reach := 0.0) -> Node3D:
 		if not (v.kneeling() or v.lying()):
 			continue
 		var to: Vector3 = v.global_position - global_position
+		if absf(to.y) > 0.4: # (he is up on something)
+			continue
 		var d := _flat(to)
 		if d < minf(most, maxf(reach, Swings.NECK if v.kneeling() else Swings.PIN)) and absf(wrapf(atan2(to.x, to.z) - heading, -PI, PI)) < 1.9:
 			best = v
@@ -402,6 +662,7 @@ func _at_mercy(reach := 0.0) -> Node3D:
 ## A press of GUN: which shot, and at whom. "" is the quick one over whatever his legs are doing.
 func _choose_shot(flowing: bool) -> String:
 	var was := swing if flowing else ""
+	var loose: bool = leap.air or leap.on_top() or (flowing and Swings.ALL[was].has("dash")) # his legs are busy: the arm alone
 	_row = 0
 	_kicks = 0
 	if pistol.rounds <= 0:
@@ -411,6 +672,10 @@ func _choose_shot(flowing: bool) -> String:
 		return ""
 	pistol.end_reload()
 	target = null
+	if loose:
+		target = gun_target()
+		_hip = {"who": target, "t": 0.0, "done": false, "yaw": _stick_yaw() if stick.length() > 0.3 else heading}
+		return ""
 	var cutting: bool = was != "" and not Swings.ALL[was].has("limb") and not Swings.ALL[was].has("fire")
 	if was in ["ref_kick", "ref_kick_again", "ref_kick_fly"]:
 		for v in hits: # the one he has just kicked, before he lands
@@ -467,6 +732,7 @@ func gun_target(any := false) -> Node3D:
 	return best
 
 
+## (a car he stands on does not hide who is beside it)
 func _sees(v: Node3D) -> bool:
 	var q := PhysicsRayQueryParameters3D.create(global_position + Vector3.UP * 1.45, v.chest_at(), 3)
 	return get_world_3d().direct_space_state.intersect_ray(q).is_empty()
@@ -475,7 +741,7 @@ func _sees(v: Node3D) -> bool:
 ## The pistol's part of a frame outside the moves: up when he aims or a quick shot is due, its trigger, the reload,
 ## and away when the fight is over.
 func _gunwork(delta: float) -> void:
-	if state == SWING:
+	if state == SWING and not Swings.ALL[swing].has("dash"):
 		return
 	pistol.want_up = false
 	if aiming:
@@ -614,6 +880,8 @@ func _watch() -> void:
 	if aiming or not _hip.is_empty():
 		anim.watch = pistol.point
 		return
+	if state == SWING and Swings.ALL[swing].has("dash"):
+		return
 	if state == SWING and Swings.ALL[swing].has("fire"):
 		anim.watch = pistol.point if swing_t < Swings.ALL[swing].fire + 0.12 else null
 		return
@@ -656,6 +924,8 @@ func _move(delta: float) -> void:
 		_turn(heading, delta)
 		anim.lead = 0.0
 		pace = move_toward(pace, 0.0, (STOP[0] + pace * STOP[1]) * delta)
+	if leap.wind >= 0.0: # (his knees are bent for it: he goes on as he was)
+		pace = maxf(pace, leap.flat.length()) if pace > 0.5 else 0.0
 	velocity = Vector3(sin(heading), 0, cos(heading)) * pace
 	var from := global_position
 	# (moved by the frame's own time, not the physics tick's)
@@ -730,10 +1000,22 @@ func _carry(delta: float) -> void:
 		anim.sheath.stow()
 
 
-## Moves by `m`, sliding along whatever is in the way.
-func _slide(m: Vector3) -> void:
+## Moves by `m` and stands on what is there; `keep`: not over an edge.
+func _slide(m: Vector3, keep := false) -> void:
+	var was := global_position
+	glide(m)
+	if not leap.settle(was, keep, velocity):
+		anim.take_off(0.0, anim.left_next())
+
+
+## Moves by `m`, sliding along whatever is in the way. His height is not its business.
+func glide(m: Vector3) -> void:
+	var y := global_position.y
+	if m.length_squared() < 1e-10:
+		return
 	for i in 3:
 		var hit := move_and_collide(m)
+		global_position.y = y
 		if hit == null:
 			break
 		var n := hit.get_normal()
@@ -743,7 +1025,6 @@ func _slide(m: Vector3) -> void:
 		pace = minf(pace, maxf(ground_speed + 0.4, 0.3))
 		if m.length_squared() < 1e-8:
 			break
-	global_position.y = Street.ground_y(global_position.x, global_position.z)
 
 
 # ---------------------------------------------------------------- the sword
@@ -760,9 +1041,9 @@ func find_target(any := false, reach := Swings.REACH, cone := Swings.CONE) -> No
 		var best: Node3D = null
 		var best_d := reach
 		for v in folk:
-			if not v.standing():
-				continue
 			var to: Vector3 = v.global_position - global_position
+			if not v.standing() or absf(to.y) > 0.7:
+				continue
 			var d := _flat(to)
 			if d < best_d and absf(wrapf(atan2(to.x, to.z) - look[0], -PI, PI)) < look[1]:
 				best = v
@@ -786,7 +1067,7 @@ func _begin(n: String) -> void:
 	if m.has("fire"):
 		_lead = maxf(pistol.lead() - (at - swing_r), 0.0)
 		pistol.draw()
-	elif not m.has("limb"): # (a kick leaves it where it is)
+	elif not m.has("limb") and not m.has("dash"): # (a kick leaves it where it is)
 		_lead = maxf(anim.sheath.lead() - (at - swing_r), 0.0)
 		anim.sheath.draw()
 	calm = 0.0
@@ -805,6 +1086,7 @@ func _begin(n: String) -> void:
 		_closer(target)
 		target.grabbed(m.grab, _held_at, _held_yaw + PI, _lead)
 	hits.clear()
+	_fly_was = []
 	_gone = 0.0
 	anim.begin(0.15 if m.heavy else 0.12)
 	anim.raise = 0.0
@@ -813,7 +1095,12 @@ func _begin(n: String) -> void:
 	var own := _root_z(n, 0.5 * (m.hit[0] + m.hit[1])) - _root_z(n, m.play[0][1])
 	own *= scl * _dir
 	_k = 1.0
-	if target != null:
+	if m.has("dash") or m.has("air"):
+		_aim_yaw = heading
+		_extra = 0.0
+		if target != null:
+			_aim()
+	elif target != null:
 		var need: float = _flat((_held_at if m.has("grab") else target.global_position) - global_position) - m.ideal
 		_aim()
 		_extra = clampf(need - own, m.get("less", 0.0), m.extra)
@@ -829,7 +1116,7 @@ func _begin(n: String) -> void:
 	# a big turn, or a hop to get there, takes its moment too
 	var turn := (absf(wrapf(_aim_yaw - heading, -PI, PI)) - 0.7) * 0.09
 	var hop := HeroAnim.hop_time(_extra) + 0.03 - (at - swing_r) if m.has("over") else 0.0
-	_lead = maxf(_lead, maxf(turn, hop))
+	_lead = 0.0 if m.has("dash") else maxf(_lead, maxf(turn, hop))
 	_real = 0.0
 	pace = 0.0
 	_turn_v = 0.0
@@ -849,6 +1136,12 @@ func _aim() -> void:
 		_aim_yaw = heading + (0.0 if swing == "ref_shot_side" and off < 1.9 and off > -1.15 else off - clampf(off, -1.0, 1.7))
 
 
+## How much of a lunge's way is behind him: off at full speed, planted at the end.
+func _rush(f: float) -> float:
+	f = clampf(f, 0.0, 1.0)
+	return 1.0 - (1.0 - f) * (1.0 - f)
+
+
 func _root_z(n: String, time: float) -> float:
 	return HeroAnim.at(anim.moves[n].st.root, time).y
 
@@ -863,6 +1156,11 @@ func _swing(delta: float) -> void:
 	var from_t: float = m.play[0][1]
 	var end_t: float = m.play[-1][1]
 	swing_t = Swings.clip_at(m, swing_r)
+	if m.has("air") and leap.air: # held at its height until his feet are nearly there
+		var most := maxf(m.hang, m.land - leap.to_land())
+		if swing_t > most:
+			swing_r -= swing_t - maxf(most, was)
+			swing_t = maxf(most, was)
 	_real += delta
 	calm = 0.0
 	if was < m.hit[0] - 0.02 and swing_t >= m.hit[0] - 0.02:
@@ -872,23 +1170,35 @@ func _swing(delta: float) -> void:
 		_aim()
 	if swing_t < m.hit[1]:
 		heading = lerp_angle(heading, _aim_yaw, 1.0 - exp(-24.0 * delta))
+	elif m.has("dash") and swing_t < 0.25:
+		heading = lerp_angle(heading, _aim_yaw, 1.0 - exp(-22.0 * delta))
 	model.rotation.y = heading
 	# the ground this moment of the swing covers
 	var scl := model.scale.x
 	var land: float = lerpf(m.hit[0], m.hit[1], 0.4)
-	var gone := _extra * (smoothstep(0.0, HeroAnim.hop_time(_extra), _real) if m.has("over") else smoothstep(from_t, land + 0.03, swing_t))
+	var gone := _extra * (_rush(swing_t / (land + 0.03)) if m.has("rush") else smoothstep(0.0, HeroAnim.hop_time(_extra), _real) if m.has("over") else smoothstep(from_t, land + 0.03, swing_t))
 	var a := HeroAnim.at(anim.moves[swing].st.root, was)
 	var b := HeroAnim.at(anim.moves[swing].st.root, swing_t)
-	var local := Vector3((b.x - a.x) * scl, 0, (b.y - a.y) * scl * _k + (gone - _gone) * _dir)
+	var local := Vector3((b.x - a.x) * scl * (_k if m.has("dash") else 1.0), 0, (b.y - a.y) * scl * _k + (gone - _gone) * _dir)
 	_gone = gone
 	var from := global_position
 	var before := _spacing()
 	var move := local.rotated(Vector3.UP, heading)
 	if m.has("over"): # his body comes over the foot he stands on
 		move += anim.stray * (1.0 - exp(-22.0 * delta))
-	_slide(move)
+	if m.has("dash"):
+		velocity = move / maxf(delta, 0.001)
+	if leap.air and m.has("air"):
+		_fly_move(m, delta)
+	else:
+		_slide(move, not m.has("dash"))
+		if leap.air and not m.has("air"): # over the edge of something
+			_stop_swing(0.16)
+			leap.flat = leap.flat.limit_length(5.5)
+			anim.fly(delta, leap, leap.flat.length())
+			return
 	# never shoulder past the one he is cutting
-	if target != null and target.alive() and before >= 0.0 and not m.has("grab"):
+	if target != null and target.alive() and before >= 0.0 and not m.has("grab") and not m.has("air"):
 		var now := _spacing()
 		if now < 0.72 and now < before:
 			global_position = from
@@ -897,9 +1207,13 @@ func _swing(delta: float) -> void:
 		_shot_move(m, was)
 	elif m.has("grab"):
 		_hold(m, was)
-	else:
+	elif m.has("air"):
+		_cut_air(m)
+	elif not m.has("dash"):
 		_cut(m, was, swing_t)
 	ground_speed = 0.0
+	if leap.air:
+		return
 	var next: float = m.chain
 	if not _queue.is_empty() and _queue[0][0] == "shot":
 		next = m.get("shot", m.chain)
@@ -911,13 +1225,16 @@ func _swing(delta: float) -> void:
 			return
 	var walk := stick.length() > 0.3
 	if (swing_r >= m.cancel and walk and _queue.is_empty() and _press < 0.0) or swing_r >= m.play[-1][0]:
-		var ran := swing == "ref_kick_fly" and sprint
+		var ran := (swing == "ref_kick_fly" and sprint) or m.has("dash")
 		state = MOVE
 		_since = 0.0
 		swing = ""
 		pistol.want_up = false
 		anim.ease_from_here(0.24 if walk else 0.4)
 		pace = (HeroAnim.RUN if ran else HeroAnim.WALK) if walk else 0.0
+		if m.has("dash") and walk: # on in the way he was going
+			pace *= maxf(cos(wrapf(_stick_yaw() - heading, -PI, PI)), 0.25)
+			ground_speed = pace
 
 
 ## The gun in a move: on its target from the start, off at its moment, down again soon after.
@@ -993,25 +1310,30 @@ func _cut(m: Dictionary, was: float, now: float) -> void:
 	var last := blade_at(a)
 	for i in range(1, n + 1):
 		var e := blade_at(lerpf(a, b, float(i) / n))
-		for v in folk:
-			if hits.has(v) or not v.alive():
-				continue
-			var c: Array = v.touched_by(e[0], e[1], m.has("down"))
-			if c.is_empty():
-				continue
-			hits[v] = true
-			var along: Vector3 = (e[1] - last[1]).normalized()
-			v.hurt(m.damage, m.heavy, c[0], along, global_position, m.get("shove", 0.0), c[1], "head off" if swing == "ref_behead" else ("kick" if m.has("limb") else "blade"))
-			freeze = m.stop
-			_drag = m.get("drag", 0.07)
-			v.freeze = m.stop
-			struck.emit(v, c[0], along, m)
+		_touch(m, e[0], e[1], e[1] - last[1])
 		last = e
+
+
+## Whoever a blade (or shin) from a to b is in, going `way`.
+func _touch(m: Dictionary, a: Vector3, b: Vector3, way: Vector3) -> void:
+	for v in folk:
+		if hits.has(v) or not v.alive():
+			continue
+		var c: Array = v.touched_by(a, b, m.has("down") or (m.has("air") and v == target))
+		if c.is_empty():
+			continue
+		hits[v] = true
+		var along: Vector3 = way.normalized()
+		v.hurt(m.damage, m.heavy, c[0], along, global_position, m.get("shove", 0.0), c[1], "head off" if swing == "ref_behead" else ("kick" if m.has("limb") else "blade"))
+		freeze = m.stop
+		_drag = m.get("drag", 0.07)
+		v.freeze = m.stop
+		struck.emit(v, c[0], along, m)
 
 
 # ---------------------------------------------------------------- footsteps, for the sound
 func _steps() -> void:
-	if model == null:
+	if model == null or leap.air:
 		return
 	for s in ["LeftFoot", "RightFoot"]:
 		var y: float = anim.bone_at(s).origin.y
@@ -1025,6 +1347,10 @@ func _steps() -> void:
 
 func place(p: Vector3, yaw: float) -> void:
 	global_position = Vector3(p.x, Street.ground_y(p.x, p.z), p.z)
+	leap.reset()
+	velocity = Vector3.ZERO
+	_since_dash = 9.0
+	anim.flying = false
 	heading = yaw
 	pace = 0.0
 	ground_speed = 0.0

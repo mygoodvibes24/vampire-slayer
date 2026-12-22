@@ -4,7 +4,7 @@ extends SceneTree
 ##   xvfb-run -a -s "-screen 0 1700x1000x24" godot --path game --rendering-driver opengl3 --fixed-fps 60 -s res://tests/act.gd -- \
 ##       --do="0:attack 0.3:attack 0.6:gun" --folk="driver:0,1.7" --to=1.5 --every=0.05 --out=FILE.png
 ## do: moments "seconds:what[,number,number]". what: attack, hold, release, kick, gun (a tap), aim (GUN held), fire
-##     (let go), stick,x,y  run,0/1  look,yaw,pitch (radians, over a quarter second)  view,0-2  reload
+##     (let go), stick,x,y  run,0/1  jump  dash  at,x,z,degrees  top (up on what is there)  look,yaw,pitch (radians, over a quarter second)  view,0-2  reload
 ## folk: "who:right,ahead[,health]" from where he stands, separated by blanks. The rest of them are sent away.
 ## cam: game, side, left, back, front, over, or free: --eye=x,y,z --at=x,y,z from where he starts.  --frames=DIR
 ## saves every frame.  --probe=1 also lists the joints that jerk.  --worn=1 starts with the sword on his back.
@@ -96,13 +96,21 @@ func _run() -> void:
 				"aim": h.gun_down()
 				"fire": h.gun_up()
 				"reload": h.reload_down()
+				"jump": h.jump_down()
+				"dash":
+					h.run_down()
+					h.run_up()
+				"at": h.place(Vector3(float(c[1]), 0, float(c[2])), deg_to_rad(180.0 + float(c[3])))
+				"top": h.global_position.y = m.street.top_y(h.global_position.x, h.global_position.z)
 				"stick":
 					var v := Vector2(float(c[1]), float(c[2]))
 					m.touch.stick = v
 					if a.phone == "0":
 						for k in [["left", -v.x], ["right", v.x], ["forward", v.y], ["back", -v.y]]:
 							Input.action_press(k[0], maxf(k[1], 0.0)) if k[1] > 0.0 else Input.action_release(k[0])
-				"run": m.touch.run_on = c[1] == "1"
+				"run":
+					m.touch._run_id = 99 if c[1] == "1" else -1
+					m.touch.run_on = c[1] == "1"
 				"look": look = Vector3(float(c[1]), float(c[2]), 0.25)
 				"view": m.cam.view = int(c[1])
 				"kneel": h.folk[int(c[1])]._act("ref_kneel", h.folk[0].KNEEL, h.folk[int(c[1])].model.rotation.y, 1.0)
@@ -145,7 +153,7 @@ func _run() -> void:
 					im = im.get_region(Rect2i((im.get_width() - wide) / 2, 0, wide, im.get_height()))
 				im.resize(int(a.tall) * im.get_width() / im.get_height(), int(a.tall), Image.INTERPOLATE_LANCZOS)
 				shots.append(im)
-				print("%.2f %s r %.2f clip %.2f pace %.1f  draws %d tris %d" % [t, h.swing, h.swing_r, h.swing_t, h.ground_speed, RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME), RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME)])
+				print("%.2f  %.2f,%.2f,%.2f %s %s r %.2f clip %.2f pace %.1f  draws %d tris %d" % [t, h.global_position.x, h.global_position.y, h.global_position.z, "air" if h.leap.air else "", h.swing, h.swing_r, h.swing_t, h.ground_speed, RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME), RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME)])
 				next += float(a.every)
 		t += tick
 	if a.probe == "1":

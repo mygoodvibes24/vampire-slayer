@@ -5,8 +5,9 @@ extends Control
 ## A finger that goes down on ATTACK or KICK can also slide to look while it is there. On GUN that is the point of
 ## it: hold it and slide to aim, let go to fire, the other thumb still walking him about.
 ##
-## THUMB holds a place for every button there will be, ATTACK in the middle and the rest round it, so none
-## has to move when it arrives; SHOWN says which ones there are now.
+## RUN held runs; tapped it is a dash (hero.gd tells them apart).
+##
+## THUMB holds the place of every button, ATTACK in the middle and the rest round it.
 
 signal cam_pressed
 signal pause_pressed
@@ -15,6 +16,9 @@ signal attack_up
 signal kick_down
 signal gun_down
 signal gun_up
+signal jump_down
+signal run_down
+signal run_up
 
 const STICK_R := 92.0
 const DEAD := 0.10
@@ -26,12 +30,13 @@ const THUMB := {
 	"jump": [74.0, 322.0, 62.0, "JUMP"],
 	"gun": [334.0, 304.0, 62.0, "GUN"],
 }
-const SHOWN := ["attack", "kick", "gun", "run"]
+const SHOWN := ["attack", "kick", "gun", "run", "jump"]
+const RUN_ON := 0.7 # seconds he runs on after RUN is let go, so that the same thumb can get to JUMP or ATTACK
 const SLIDE := {"attack": 34.0, "kick": 34.0, "gun": 9.0} # a finger that went down on one looks once it has moved this far
 
 var stick := Vector2.ZERO # x right, y forward
 var look_rel := Vector2.ZERO # collected since the last take_look()
-var run_on := false
+var run_on := false # RUN is held, or was a moment ago
 var margins := Vector4.ZERO
 var _stick_id := -1
 var _stick_at := Vector2.ZERO
@@ -41,6 +46,9 @@ var _look_at := Vector2.ZERO
 var _attack_id := -1
 var _on := {} # finger on ATTACK, KICK or GUN -> where it went down
 var _gun_id := -1
+var _run_id := -1
+var _run_left := 0.0
+var _run_held := 0.0
 var _slide := {} # and how far it must slide to look
 var _held := {} # touch index -> button name
 var _font: Font
@@ -71,12 +79,24 @@ func reset() -> void:
 	_look_id = -1
 	_attack_id = -1
 	_gun_id = -1
+	_run_id = -1
+	_run_left = 0.0
 	_on.clear()
 	_held.clear()
 	stick = Vector2.ZERO
 	look_rel = Vector2.ZERO
 	run_on = false
 	queue_redraw()
+
+
+func _process(delta: float) -> void:
+	if _run_id >= 0:
+		_run_held += delta
+	elif _run_left > 0.0:
+		_run_left -= delta
+		if _run_left <= 0.0:
+			run_on = false
+			queue_redraw()
 
 
 func take_look() -> Vector2:
@@ -142,7 +162,15 @@ func _down(id: int, p: Vector2) -> void:
 					_on[id] = p
 					gun_down.emit()
 			"run":
-				run_on = not run_on
+				if _run_id < 0:
+					_run_id = id
+					_run_held = 0.0
+					_on[id] = p
+					run_on = true
+					run_down.emit()
+			"jump":
+				_on[id] = p
+				jump_down.emit()
 			"cam":
 				cam_pressed.emit()
 			"pause":
@@ -169,10 +197,13 @@ func _up(id: int) -> void:
 	if id == _gun_id:
 		_gun_id = -1
 		gun_up.emit()
+	if id == _run_id:
+		_run_id = -1
+		_run_left = RUN_ON if _run_held > 0.25 else 0.01
+		run_up.emit()
 	if id == _stick_id:
 		_stick_id = -1
 		stick = Vector2.ZERO
-		run_on = false # a new push starts at a walk
 	if id == _look_id:
 		_look_id = -1
 	queue_redraw()
