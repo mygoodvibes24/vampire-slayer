@@ -46,25 +46,25 @@ func shots() -> Array:
 	return [
 		# an ordinary house
 		{"begin": _shop, "tick": _sounds, "eye": [Y + Vector3(5.4, 1.15, 7.6), Y + Vector3(3.9, 0.95, 6.4)], "at": [Y + Vector3(-7.0, 3.1, 1.6), Y + Vector3(-7.0, 1.9, 2.2)], "lens": 46.0, "soft": true, "fade_in": 1.4,
-			"caption": ["Across the river", "Harrow Point, twelve years ago. The second night without power"], "lines": [tell(0, 1.0)], "tail": 0.5},
+			"caption": ["Across the river", "Harrow Point, twelve years ago. The second night without power"], "lines": [tell(0, 0.8)], "tail": 0.1},
 		# and what is under it
 		{"begin": _cellar, "tick": _loads, "eye": [L + Vector3(2.9, 1.42, 8.5), L + Vector3(2.35, 1.38, 7.9)], "at": [L + Vector3(-1.9, 0.95, 3.4), L + Vector3(-2.2, 1.0, 3.5)], "lens": 47.0, "soft": true, "lines": [tell(1, 0.4)]},
-		{"begin": _silver, "tick": _loads, "eye": [L + Vector3(-4.66, 1.04, 3.24), L + Vector3(-4.70, 1.07, 3.34)], "at": [L + Vector3(-4.06, 1.16, 3.95), L + Vector3(-3.98, 1.22, 4.0)], "lens": 44.0, "lines": [tell(2)]},
+		{"begin": _silver, "tick": _loads, "eye": [L + Vector3(-4.62, 1.10, 2.62), L + Vector3(-4.66, 1.14, 2.74)], "at": [L + Vector3(-3.98, 1.24, 4.0), L + Vector3(-3.94, 1.28, 4.02)], "lens": 46.0, "lines": [tell(2)]},
 		{"tick": _reads, "eye": [L + Vector3(-4.32, 1.40, 4.96), L + Vector3(-4.42, 1.38, 5.04)], "at": [L + Vector3(-4.97, 1.33, 5.13), L + Vector3(-4.97, 1.33, 5.13)], "lens": 40.0, "lines": [tell(3, 0.2)]},
 		{"begin": _sword, "tick": _sheathes, "eye": [L + Vector3(-1.7, 1.30, 5.1), L + Vector3(-1.85, 1.35, 5.0)], "at": [L + Vector3(-3.62, 1.32, 4.15), L + Vector3(-3.62, 1.36, 4.15)], "lens": 40.0, "secs": 2.0},
 		{"begin": _mount, "tick": _starts, "eye": [Ride.STAND + Vector3(0.95, 0.72, 2.2), Ride.STAND + Vector3(0.80, 0.80, 2.05)], "at": [Ride.STAND + Vector3(0.0, 0.98, 0.35), Ride.STAND + Vector3(0.0, 1.06, 0.25)], "lens": 42.0, "secs": 3.0},
-		{"begin": _door, "tick": _goes, "eye": [Ride.STAND + Vector3(1.15, 1.12, -2.9), Ride.STAND + Vector3(0.95, 1.05, -2.5)], "at": [Ride.STAND + Vector3(-0.1, 1.05, 2.0), Ride.STAND + Vector3(0.0, 1.05, 2.4)], "lens": 46.0, "secs": 3.3},
+		{"begin": _door, "tick": _goes, "eye": [Ride.STAND + Vector3(1.15, 1.12, -2.9), Ride.STAND + Vector3(0.95, 1.05, -2.5)], "at": [Ride.STAND + Vector3(-0.1, 1.05, 2.0), Ride.STAND + Vector3(0.0, 1.05, 2.4)], "lens": 46.0, "secs": 3.1},
 		{"begin": _out, "tick": _comes_out, "eye": [Y + Vector3(1.9, 0.62, 17.6), Y + Vector3(1.7, 0.60, 17.9)], "at": func() -> Vector3: return b.global_position.lerp(Y + Vector3(-5.5, 1.0, 9.8), 0.45) + Vector3.UP * 0.75, "lens": 44.0, "secs": 2.5},
 		# the ride
-		{"begin": func(): _road(36.0, 17.0, [150.0, 340.0], 14.0), "tick": func(_t, d): _rolls(d, 0.9, Vector3(2.2, 2.6, -3.0), 5.0), "eye": [by.call(1.15, 1.75, -5.2), by.call(0.55, 1.35, -3.9)], "at": [by.call(-0.1, 1.15, 5.0), by.call(0.0, 1.15, 5.0)], "lens": 52.0, "lines": [tell(4, 0.3)]},
+		{"begin": func(): _road(36.0, 17.0, [150.0, 340.0], 14.0), "tick": func(_t, d): _rolls(d, 0.9, Vector3(2.2, 2.6, -3.0), 5.0), "eye": [by.call(1.15, 1.75, -5.2), by.call(0.55, 1.35, -3.9)], "at": [by.call(-0.1, 1.15, 5.0), by.call(0.0, 1.15, 5.0)], "lens": 52.0, "lines": [tell(4, 0.2)]},
 		{"begin": func(): _road(190.0, 20.5, [], 0.0), "tick": func(_t, d): _rolls(d, 0.0, Vector3(1.8, 1.0, 1.4), 2.6), "eye": [by.call(0.80, 0.26, -1.55), by.call(0.78, 0.24, -1.15)], "at": by.call(0.05, 0.50, 1.6), "lens": 56.0, "secs": 2.0},
 		{"begin": func(): _road(268.0, 20.5, [], 0.0), "tick": func(_t, d): _rolls(d, 0.0, Vector3(1.5, 1.75, 2.0), 3.4), "eye": [by.call(0.85, 1.42, 2.15), by.call(0.62, 1.44, 1.85)], "at": face, "lens": [31.0, 27.0], "lines": [tell(5)]},
-		{"begin": func(): _road(452.0, 21.5, [505.0, 519.0, 536.0, 552.0, 575.0, 590.0, 612.0, 640.0, 668.0, 700.0], 6.0), "tick": func(_t, d): _rolls(d, 0.0, Vector3(-2.0, 2.8, -2.5), 5.0), "eye": [by.call(-1.35, 2.5, -7.2), by.call(-0.95, 2.05, -6.2)], "at": [by.call(1.5, 3.6, 14.0), by.call(1.0, 3.2, 14.0)], "lens": 50.0, "lines": [tell(6, 0.5)]},
-		{"begin": _somebody, "tick": _she_looks, "eye": [Ride.at(842.5, -5.6, 1.35), Ride.at(842.3, -5.2, 1.38)], "at": func() -> Vector3: return her.global_position + Vector3(0.1, 1.42, 0), "lens": [36.0, 30.0], "lines": [tell(7, 1.4)]},
+		{"begin": func(): _road(452.0, 21.5, [505.0, 519.0, 536.0, 552.0, 575.0, 590.0, 612.0, 640.0, 668.0, 700.0], 6.0), "tick": func(_t, d): _rolls(d, 0.0, Vector3(-2.0, 2.8, -2.5), 5.0), "eye": [by.call(-1.35, 2.5, -7.2), by.call(-0.95, 2.05, -6.2)], "at": [by.call(1.5, 3.6, 14.0), by.call(1.0, 3.2, 14.0)], "lens": 50.0, "lines": [tell(6, 0.3)]},
+		{"begin": _somebody, "tick": _she_looks, "eye": [Ride.at(842.5, -5.6, 1.35), Ride.at(842.3, -5.2, 1.38)], "at": func() -> Vector3: return her.global_position + Vector3(0.1, 1.42, 0), "lens": [36.0, 30.0], "lines": [tell(7, 1.1)]},
 		{"begin": func(): _road(876.0, 19.0, [], 0.0), "tick": func(_t, d): _rolls(d, -0.4, Vector3(2.6, 1.7, 0.6), 5.5), "eye": [by.call(3.0, 0.85, 1.3), by.call(2.7, 1.0, 0.6)], "at": [by.call(0.0, 0.95, 0.15), by.call(0.0, 1.0, 0.1)], "lens": 45.0, "lines": [tell(8)]},
 		# Merrow Street
-		{"begin": _street, "tick": _comes_in, "eye": [Vector3(-4.6, 0.62, -84.2), Vector3(-4.2, 0.92, -85.6)], "at": func() -> Vector3: return b.global_position.lerp(Ride.PARK, 0.25) + Vector3.UP * 0.95, "lens": 40.0, "lines": [tell(9, 1.6)], "secs": Ride.COMES_T + 0.2},
-		{"begin": _stands, "tick": _goes_quiet, "eye": [Ride.PARK + Vector3(1.55, 0.42, 1.35), Ride.PARK + Vector3(1.75, 0.62, 1.55)], "at": [Ride.PARK + Vector3(0.05, 0.62, 0.05), Ride.PARK + Vector3(0.0, 0.98, 0.0)], "lens": 44.0, "soft": true, "lines": [tell(10, 1.7)], "tail": 0.7},
+		{"begin": _street, "tick": _comes_in, "eye": [Vector3(-4.6, 0.62, -84.2), Vector3(-4.2, 0.92, -85.6)], "at": func() -> Vector3: return b.global_position.lerp(Ride.PARK, 0.25) + Vector3.UP * 0.95, "lens": 40.0, "lines": [tell(9, 1.0)], "secs": Ride.COMES_T + 0.2},
+		{"begin": _stands, "tick": _goes_quiet, "eye": [Ride.PARK + Vector3(2.0, 0.50, 1.9), Ride.PARK + Vector3(2.0, 0.85, 1.9)], "at": [Ride.PARK + Vector3(0.0, 0.88, -0.05), Ride.PARK + Vector3(0.0, 1.10, -0.05)], "lens": 50.0, "soft": true, "lines": [tell(10, 1.3)], "tail": 0.4},
 	]
 
 
@@ -94,8 +94,7 @@ func _cellar() -> void:
 	b.settle()
 	var h: Node3D = main.hero
 	h.place(Ride.BENCH, -PI / 2)
-	h.pistol.rounds = 7
-	h.reload_down()
+	h.pistol.draw()
 	ride.room(0.0, 0.0)
 
 
@@ -103,14 +102,19 @@ func _loads(t: float, delta: float) -> void:
 	var h: Node3D = main.hero
 	h.calm = 0.0 # (he keeps it in his hand)
 	h.looks_to = Ride.BENCH + Vector3(-0.7, 0.95, -0.1)
-	if t > 1.0 and h.pistol.mode == h.pistol.HAND and h.pistol.reload < 0.0 and h.pistol.rounds < 10:
+	if t > 0.5 and ride_shot() == 2 and h.pistol.mode == h.pistol.HAND and mode.once("loads"):
+		h.pistol.rounds = 7
 		h.pistol.begin_reload()
 	ride.room(0.0, 0.0)
 	ride.hear(delta)
 
 
 func _silver() -> void:
-	main.hero.pistol.rounds = 7
+	main.hero.pistol.rounds = 10
+
+
+func ride_shot() -> int:
+	return mode.cinema.i
 
 
 func _reads(_t: float, delta: float) -> void:

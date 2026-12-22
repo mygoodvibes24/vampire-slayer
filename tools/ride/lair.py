@@ -20,7 +20,7 @@ def paper(k, f, u, v, w, name, d=.004, tilt=0.0, h=None):
     at = lambda a, b: f.at(u + a * c - b * s, v + a * s + b * c, d)
     pts = [at(-w / 2, -h / 2), at(w / 2, -h / 2), at(w / 2, h / 2), at(-w / 2, h / 2)]
     sheet(k, pts, name)
-    k.tube(at(0, h / 2 - .02), at(0, h / 2 - .02) + f.n * .012, .006, .005, 5, (.5, .02, .015), PAINT, .7, True)
+    k.tube(at(0, h / 2 - .008), at(0, h / 2 - .008) + f.n * .012, .006, .005, 5, (.5, .02, .015), PAINT, .7, True)
 
 
 def sheet(k, pts, name):
@@ -67,7 +67,7 @@ def lantern(k, x, y, z, s=1.0, lit=False, hang=False):
             r = V(math.cos(a * math.pi / 2), 0, math.sin(a * math.pi / 2)) * .014 * s
             t = V(-r[2], 0, r[0])
             k.glow(c - t + r * .3, c + t + r * .3, c + UP * .05 * s, c + UP * .05 * s, AMB, 9, 0, None, FIRE, x)
-        k.point((x, y + .14 * s, z), AMB, 7, .03)
+        k.point((x, y + .14 * s, z), AMB, 26, .03)
 
 
 def tyre(k, x, z, r, y=0.0, lean=0.0):
@@ -176,12 +176,12 @@ def lair():
     bx = Frame((-4.62, top, Z + 2.72), (1, 0, -.2))
     k.fbox(bx, -.13, .13, 0, .075, -.06, .06, (.30, .06, .04), PAINT, .3, False, True)
     sheet(k, [bx.at(-.125, .005, .0605), bx.at(.125, .005, .0605), bx.at(.125, .070, .0605), bx.at(-.125, .070, .0605)], "label")
-    k.box(-4.75, -4.50, top, top + .03, Z + 5.05, Z + 5.30, IRON, PAINT, .5)  # the press
-    k.tube((-4.68, top, Z + 5.17), (-4.68, top + .42, Z + 5.17), .022, None, 8, (.12, .16, .13), PAINT, .6, True)
-    k.box(-4.74, -4.52, top + .30, top + .36, Z + 5.12, Z + 5.22, (.12, .16, .13), PAINT, .6)
-    k.tube((-4.56, top + .30, Z + 5.17), (-4.56, top + .14, Z + 5.17), .012, None, 7, STEEL, METAL, .9)
-    k.tube((-4.66, top + .40, Z + 5.17), (-4.40, top + .55, Z + 5.10), .010, None, 6, STEEL, METAL, .8)
-    k.lathe((-4.39, top + .535, Z + 5.10), [(.001, 0), (.022, .012), (.022, .030), (.001, .042)], 8, (.05, .02, .02), PAINT, .7)
+    k.box(-4.75, -4.50, top, top + .03, Z + 5.53, Z + 5.78, IRON, PAINT, .5)  # the press
+    k.tube((-4.68, top, Z + 5.65), (-4.68, top + .42, Z + 5.65), .022, None, 8, (.12, .16, .13), PAINT, .6, True)
+    k.box(-4.74, -4.52, top + .30, top + .36, Z + 5.60, Z + 5.70, (.12, .16, .13), PAINT, .6)
+    k.tube((-4.56, top + .30, Z + 5.65), (-4.56, top + .14, Z + 5.65), .012, None, 7, STEEL, METAL, .9)
+    k.tube((-4.66, top + .40, Z + 5.65), (-4.40, top + .55, Z + 5.58), .010, None, 6, STEEL, METAL, .8)
+    k.lathe((-4.39, top + .535, Z + 5.58), [(.001, 0), (.022, .012), (.022, .030), (.001, .042)], 8, (.05, .02, .02), PAINT, .7)
     k.box(-4.42, -4.20, top, top + .05, Z + 6.0, Z + 6.2, IRON, PAINT, .5); k.box(-4.34, -4.28, top + .05, top + .16, Z + 5.98, Z + 6.22, IRON, PAINT, .5); k.box(-4.26, -4.20, top + .05, top + .16, Z + 5.98, Z + 6.22, IRON, PAINT, .5)
     k.tube((-4.20, top + .09, Z + 6.1), (-4.02, top + .09, Z + 6.1), .013, None, 7, STEEL, METAL, .8); k.tube((-4.04, top - .01, Z + 6.1), (-4.04, top + .19, Z + 6.1), .007, None, 6, STEEL, METAL, .8)
     k.lathe((-4.80, top, Z + 4.70), [(.04, 0), (.04, .11), (.012, .15), (.008, .21), (.001, .212)], 10, (.16, .05, .03), PAINT, .6)
@@ -205,8 +205,8 @@ def lair():
         a, b = math.tau * i / 6, math.tau * (i + 1) / 6
         c = V(LX, LY - .036, LZ)
         k.glow(c, c + V(math.cos(a), .5, math.sin(a)) * .029, c + V(math.cos((a + b) / 2), .75, math.sin((a + b) / 2)) * .031, c + V(math.cos(b), .5, math.sin(b)) * .029, WARM, 10)
-    k.spot((LX, LY - .02, LZ), (LX, 0, LZ), WARM, 120, 142, .035)
-    k.point((LX, LY - .06, LZ), WARM, 7, .03)
+    k.spot((LX, LY - .02, LZ), (LX, 0, LZ), WARM, 210, 150, .035)
+    k.point((LX, LY - .06, LZ), WARM, 22, .03)
 
     # ---- the wall he plans on: the city, and all that he knows
     n = k.wall("n")  # (u runs from x -5 to 5)
@@ -262,6 +262,7 @@ def lair():
     for i in range(4):
         k.box(2.38, 2.62, .46 + i * .035, .49 + i * .035, Z + .24, Z + .42, [(.12, .03, .03), (.05, .08, .10), (.20, .16, .10), (.06, .09, .05)][i], PAINT, .3, None, .15 * i)
     k.lathe((2.70, .46, Z + .50), [(.03, 0), (.03, .02), (.012, .025), (.012, .10), (.001, .10)], 8, (.62, .58, .46), PAINT, .4)
+    lantern(k, 2.42, .46 + .14, Z + .52, .9, True)
     paper(k, n, 8.55, 1.42, .34, "emblem", .006, .0)
 
     # ---- the east wall: shelves of clocks, the Lamplighters' things, the stair to the shop
@@ -338,9 +339,9 @@ def lair():
             k.quad(*(q if x == x0 else [q[1], q[0], q[3], q[2]]), BR, BRICK, .3)
     k.quad((x0, 2.55, z0), (x1, 2.55, z0), (x1, 3.4, z0 + 3.4), (x0, 3.4, z0 + 3.4), (.20, .19, .18), CONCRETE, .2)
     k.lamps_yard = [((x0 + x1) / 2, 3.35, z0 + 6.5)]
-    k.second = [("POINT", V((x0 + x1) / 2, 3.6, z0 + 6.8), MOON, 60, .5, None, 0),
+    k.second = [("POINT", V((x0 + x1) / 2, 3.6, z0 + 6.8), MOON, 130, .5, None, 0),
                 ("SPOT", V(1.8, .92, Z + 7.30), (1, .84, .60), 950, .06, norm(V(0, -.10, 1)), math.radians(64)),
-                ("POINT", V(1.8, .92, Z + 7.40), (1, .84, .60), 4, .08, None, 0)]
+                ("POINT", V(1.8, .92, Z + 7.40), (1, .84, .60), 16, .08, None, 0)]
     # the leaf: planks and iron inside, hung from the rail
     n0 = len(k.solid)
     f = Frame(s.at(DOOR[0] - .06, 0.02, -.26), s.n)

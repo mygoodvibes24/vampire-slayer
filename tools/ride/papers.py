@@ -120,12 +120,10 @@ def make(out):
         for s in (-1, 1):
             d.line([(x + s * 14 * k, y - 75 * k), (x + s * 20 * k, y - 38 * k)], fill=tone - 6, width=max(2, int(7 * k)))
         if girl:
-            E(-11.5, -104, 11.5, -76, 30)
-        E(-9, -101, 9, -79, 92)
-        E(-10, -105, 10, -91, 22)
-        for s in (-1, 1):
-            E(s * 4 - 1.3, -92, s * 4 + 1.3, -89.5, 30)
-        d.arc((x - 4 * k, y - 90 * k, x + 4 * k, y - 83 * k), 20, 160, fill=46, width=max(1, int(1.4 * k)))
+            d.polygon([(x - 9 * k, y - 98 * k), (x + 9 * k, y - 98 * k), (x + 11 * k, y - 74 * k), (x - 11 * k, y - 74 * k)], fill=52)
+        E(-7.5, -100, 7.5, -80, 136)
+        E(-8.5, -104, 8.5, -92, 48)
+        d.rectangle((x - 3 * k, y - 82 * k, x + 3 * k, y - 76 * k), fill=128)
 
     def pier(d, g):
         w, h = g.size

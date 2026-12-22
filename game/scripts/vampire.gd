@@ -898,7 +898,7 @@ func _process(delta: float) -> void:
 ## Between the camera and the hero he is seen through.
 func _step_aside(from: Vector3, delta: float) -> void:
 	var want := 0.0
-	if hero != null:
+	if hero != null and not hero.posed.is_valid():
 		var line := (hero.global_position - from) * Vector3(1, 0, 1)
 		var to := (global_position - from) * Vector3(1, 0, 1)
 		var along := to.dot(line.normalized())

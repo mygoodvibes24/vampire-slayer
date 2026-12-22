@@ -13,7 +13,6 @@ const PEG := Vector3(0.232, 0.352, -0.065)
 const SEAT := Vector3(0.0, 0.905, -0.225) # where his hips are
 const RADIUS := [0.335, 0.330] # front, rear
 const LEAN_STAND := 0.135 # radians to its left, on its stand
-const TOPS := {"along": [[-1.05, 0.55], [-0.72, 0.84], [-0.50, 0.93], [-0.12, 0.82], [0.02, 0.92], [0.30, 0.95], [0.50, 1.03], [1.05, 0.55]], "across": [[0.16, 1.05], [0.30, 0.45]]}
 
 var body: Node3D
 var fork: Node3D
@@ -186,6 +185,8 @@ func mount(h: Node3D) -> void:
 
 func dismount() -> void:
 	if _hero != null:
+		for m in _hero.mats:
+			m.set_shader_parameter("wind", 0.0)
 		_hero.posed = Callable()
 		_hero.model.transform = Transform3D(Basis(Vector3.UP, _hero.heading).scaled(_hero.model.scale), Vector3.ZERO)
 		_hero.anim._pins.clear()
@@ -204,6 +205,8 @@ func _pose(delta: float) -> void:
 	var a: RefCounted = h.anim
 	a.watch = watch
 	a.ride(delta, self, k)
+	for m in h.mats:
+		m.set_shader_parameter("wind", 0.0075 * clampf(speed / 20.0, 0.0, 1.0))
 
 
 ## His pose, in his own skeleton's space (the bike's, divided by his scale). hero_anim.gd calls it.

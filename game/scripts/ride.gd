@@ -101,11 +101,11 @@ func go_to(n: String) -> void:
 	main.traffic.visible = not away
 	main.mirror.render_target_update_mode = SubViewport.UPDATE_DISABLED if n == "lair" else SubViewport.UPDATE_ALWAYS
 	main.sound.indoors(n == "lair")
-	main.cam.far = 2600.0 if away else _far
+	main.cam.far = 4200.0 if away else _far
 	main.mirror.cam.far = main.cam.far
 	match n:
 		"lair":
-			air(Color(0.010, 0.0085, 0.0075), 0.004, Color(0.016, 0.014, 0.013))
+			air(Color(0.020, 0.0165, 0.0135), 0.012, Color(0.040, 0.033, 0.028))
 			key(LAIR + Vector3(-4.12, 1.90, 4.35), Color(1.0, 0.72, 0.42), 9.5)
 			fill(LAIR + Vector3(-0.8, 1.3, 0.6), Color(1.0, 0.50, 0.18), 1.0)
 		"yard":
@@ -157,7 +157,7 @@ func _build_lair() -> void:
 
 ## The cellar: `beam` 0..1, the headlamp on its walls; `open` 0..1, its door; and the dark under him and the bike.
 func room(beam: float, open: float) -> void:
-	put("ride_room", Vector4(1.0 - beam, beam, 0, 0))
+	put("ride_room", Vector4(2.1 - 0.4 * beam, 2.6 * beam, 0, 0)) # (the one light comes to the other: the work lamp still burns)
 	door.position.x = -open * 3.0
 	var h: Vector3 = main.hero.global_position
 	var b := bike.global_position
@@ -211,9 +211,9 @@ func _build_yard() -> void:
 		var s := 1.0 if u_ < 4.0 else -1.0
 		var a := [g.at(u_, 0, 0), g.at(u_, 0, -6), g.at(u_, 2.6, -6), g.at(u_, 2.6, 0)]
 		if s > 0.0:
-			k.quad(a[1], a[0], a[3], a[2], Color(0.20, 0.15, 0.12), Kit.BRICK, 0.2)
+			k.quad(a[1], a[0], a[3], a[2], Color(0.05, 0.045, 0.04), Kit.CONCRETE, 0.2)
 		else:
-			k.quad(a[0], a[1], a[2], a[3], Color(0.20, 0.15, 0.12), Kit.BRICK, 0.2)
+			k.quad(a[0], a[1], a[2], a[3], Color(0.05, 0.045, 0.04), Kit.CONCRETE, 0.2)
 	k.quad(g.at(2.6, 2.6, 0), g.at(5.6, 2.6, 0), g.at(5.6, 2.6, -6), g.at(2.6, 2.6, -6), Color(0.10, 0.09, 0.08), Kit.CONCRETE, 0.2)
 	k.quad(g.at(2.6, 0.02, 0.3), g.at(5.6, 0.02, 0.3), g.at(5.6, 0.02, -6), g.at(2.6, 0.02, -6), Color(0.28, 0.27, 0.26), Kit.CONCRETE, 0.5)
 	k.rect(g, 2.6, 5.6, 0, 2.6, -6, Color(0.01, 0.01, 0.01), Kit.PAINT, 0.1)
@@ -274,14 +274,14 @@ func _build_yard() -> void:
 
 func _dome(to: Node3D) -> void:
 	var s := SphereMesh.new()
-	s.radius = 2000.0
-	s.height = 4000.0
+	s.radius = 3600.0
+	s.height = 7200.0
 	s.radial_segments = 24
 	s.rings = 12
 	var m: ShaderMaterial = main.street.mats.sky.duplicate()
 	m.render_priority = -10
 	var mi := _solid(s, m, to)
-	mi.custom_aabb = AABB(Vector3.ONE * -6000, Vector3.ONE * 12000)
+	mi.custom_aabb = AABB(Vector3.ONE * -9000, Vector3.ONE * 18000)
 
 
 # ---------------------------------------------------------------- the road
@@ -306,7 +306,7 @@ static func turn(s: float) -> float:
 	return (yaw_at(s + 2.0) - yaw_at(s - 2.0)) / 4.0
 
 
-func _ground_strip(mid: Callable, z0: float, z1: float, step: float, earth: Callable, wide := 40.0) -> MeshInstance3D:
+func _ground_strip(mid: Callable, z0: float, z1: float, step: float, earth: Callable, wide := 130.0) -> MeshInstance3D:
 	var b := Kit.Batch.new()
 	var lats := [wide, 9.0, 4.2, 0.0, -4.2, -9.0, -wide]
 	var n := int((z1 - z0) / step)
@@ -325,7 +325,7 @@ func _ground_strip(mid: Callable, z0: float, z1: float, step: float, earth: Call
 		for j in lats.size() - 1:
 			var q := i * lats.size() + j
 			var w: int = q + lats.size()
-			b.ix.append_array([q, q + 1, w + 1, q, w + 1, w])
+			b.ix.append_array([q, w + 1, q + 1, q, w, w + 1])
 	var m := _shader("ride_road")
 	m.set_shader_parameter("albedo_arr", main.street.albedo_arr)
 	m.set_shader_parameter("normal_arr", main.street.normal_arr)
@@ -401,12 +401,12 @@ func _build_road() -> void:
 	_many(p, poles, "Poles")
 	# posts with a reflector, and a rail in the bends
 	p = Kit.new()
-	p.box(Kit.Frame.new(Vector3.ZERO, Vector3.FORWARD), -0.05, 0.05, 0, 0.95, -0.03, 0.03, Color(0.62, 0.62, 0.60), Kit.PAINT, 0.4, false, true)
+	p.box(Kit.Frame.new(Vector3.ZERO, Vector3.FORWARD), -0.05, 0.05, 0, 0.95, -0.03, 0.03, Color(0.34, 0.34, 0.33), Kit.PAINT, 0.4, false, true)
 	p.box(Kit.Frame.new(Vector3.ZERO, Vector3.FORWARD), -0.04, 0.04, 0.74, 0.86, 0.03, 0.036, Color(0.9, 0.35, 0.10), Kit.PAINT, 0.9, false)
 	var posts: Array = []
 	for i in 40:
 		var s := -50.0 + i * 25.0
-		if s > BRIDGE[0] - 5.0 and s < BRIDGE[1] + 5.0:
+		if s > BRIDGE[0] - 5.0:
 			continue
 		for side in [-1.0, 1.0]:
 			posts.append(Transform3D(Basis(Vector3.UP, yaw_at(s)), at(s, side * 4.95)))
@@ -505,8 +505,8 @@ func _city(r: RandomNumberGenerator) -> void:
 	for row in 3:
 		var z := ROAD + CITY - 120.0 + row * 130.0
 		var deep: float = [0.0, 0.20, 0.42][row]
-		var x := -1150.0
-		while x < 1150.0:
+		var x := -2400.0
+		while x < 2400.0:
 			var w := r.randf_range(9.0, 30.0)
 			var mid := exp(-pow(x / 340.0, 2.0))
 			var h := r.randf_range(14.0, 42.0) + mid * r.randf_range(10.0, 120.0 + row * 62.0)
@@ -525,6 +525,10 @@ func _city(r: RandomNumberGenerator) -> void:
 		tri.call(c + Vector3(s * 40.0 - 11.5, 96, 0), c + Vector3(s * 40.0 + 11.5, 96, 0), c + Vector3(s * 40.0, 172, 0), 0.0)
 		for q in [-9.0, 9.0]:
 			tri.call(c + Vector3(s * 40.0 + q - 2, 96, 0), c + Vector3(s * 40.0 + q + 2, 96, 0), c + Vector3(s * 40.0 + q, 113, 0), 0.0)
+	# the river, far below: only that it is dark
+	for q in [Vector3(-2400, -13, ROAD + BRIDGE[0] - 8.0), Vector3(-2400, -13, ROAD + CITY - 118.0), Vector3(2400, -13, ROAD + CITY - 118.0), Vector3(-2400, -13, ROAD + BRIDGE[0] - 8.0), Vector3(2400, -13, ROAD + CITY - 118.0), Vector3(2400, -13, ROAD + BRIDGE[0] - 8.0)]:
+		st.set_color(Color.BLACK)
+		st.add_vertex(q)
 	_solid(st.commit(), _shader("ride_far"), road)
 
 
@@ -558,8 +562,8 @@ func _cars(r: RandomNumberGenerator) -> void:
 	for i in 7: # what burns over there
 		var x: float = [-420.0, -160.0, -60.0, 95.0, 180.0, 330.0, 560.0][i]
 		_halo.set_instance_transform(i, Transform3D(Basis(), Vector3(x, 14.0 + 8.0 * (i % 3), ROAD + CITY - 135.0)))
-		_halo.set_instance_color(i, Color(1.0, 0.36, 0.09) * (260.0 + 90.0 * (i % 2)))
-		_halo.set_instance_custom_data(i, Color(95.0 + 50.0 * (i % 3), 0, 0, 0))
+		_halo.set_instance_color(i, Color.BLACK)
+		_halo.set_instance_custom_data(i, Color(80.0 + 45.0 * (i % 3), 0, 0, 0))
 	var hi := MultiMeshInstance3D.new()
 	hi.multimesh = _halo
 	hi.material_override = main.street.mats.halo
@@ -578,6 +582,9 @@ func line_up(places: Array, pace: float) -> void:
 
 
 func _drive(delta: float) -> void:
+	var haze := exp((ROAD + CITY - 135.0 - main.cam.global_position.z) * 0.0075) # (halo.gdshader takes that much away)
+	for i in 7:
+		_halo.set_instance_color(i, Color(1.0 * haze, 0.36 * haze, 0.09 * haze, 0.75 + 0.2 * sin(u * 0.11 + i * 2.0)))
 	for i in cars.size():
 		var c: Dictionary = cars[i]
 		if c.s > -9000.0:

@@ -50,6 +50,7 @@ var victim: Node3D # who is lying there in the opening
 var bike := Bike.new() # his: it stands by the kerb from the moment he has come
 var ride: Ride # the way there, while its film is on
 var _bike_shape: CollisionShape3D
+var _bike_top := {} # what of it one can stand on (street.gd tops)
 
 
 func setup(m: Node) -> void:
@@ -139,12 +140,19 @@ func _make_bike() -> void:
 	_bike_shape.shape = b
 	_bike_shape.position = Ride.PARK + Vector3(0.05, 0.525, 0)
 	_bike_shape.rotation.y = Ride.PARK_YAW
+	_bike_shape.disabled = true
 	st.props.add_child(_bike_shape)
-	_solid(false)
 
 
 func _solid(yes: bool) -> void:
 	_bike_shape.disabled = not yes
+	var st: Node3D = main.street
+	if yes and _bike_top.is_empty():
+		st._top("bike", Ride.PARK, Vector3(sin(Ride.PARK_YAW), 0, cos(Ride.PARK_YAW)), Vector2(0.60, 2.0))
+		_bike_top = st.tops.back()
+	elif not yes:
+		st.tops.erase(_bike_top)
+		_bike_top = {}
 	if pack.way != null and not main.inside:
 		pack.way.shut(_bike_shape, yes)
 
@@ -315,7 +323,7 @@ func _opening() -> void:
 		{"begin": func(): _checks_gun(), "eye": [Vector3(-0.15, 1.50, -90.4), Vector3(-0.25, 1.52, -90.55)], "at": Vector3(-0.66, 1.30, -92.0), "lens": 43.0, "tick": _behind_you, "look": {"DOMINIC": func(): return h.global_position + Vector3(-0.1, 1.0, 1.0)},
 			"lines": [["TESS", "The Lantern. Far end of the street. Find the way down. Don't dance.", 0.4]], "secs": 5.4},
 		{"begin": func(): h.pistol.stow(), "eye": [Vector3(-2.5, 0.75, -95.7), Vector3(-2.1, 0.85, -95.0)], "at": [Vector3(0.1, 1.9, -86.0), Vector3(0.0, 1.8, -86.0)], "lens": 42.0,
-			"lines": [["DOMINIC", "And where are you?"], ["TESS", "Other side of the city. I'm on the radio. You're not alone."]]},
+			"lines": [["TESS", "I'm across the city, on the radio. You're not alone.", 0.3]]},
 	])
 	film(list, _opened, {"DOMINIC": h})
 

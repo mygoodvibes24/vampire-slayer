@@ -10,5 +10,5 @@ void vertex() {
 
 void fragment() {
 	vec3 d = normalize(wp - INV_VIEW_MATRIX[3].xyz);
-	ALBEDO = show(mix(vec3(0.0016, 0.0019, 0.0028), haze_color(d), COLOR.r + 0.25 * exp(-wp.y / 14.0)));
+	ALBEDO = show(mix(vec3(0.0016, 0.0019, 0.0028), haze_color(d), COLOR.r + 0.14 * exp(-abs(wp.y) / 16.0)));
 }
