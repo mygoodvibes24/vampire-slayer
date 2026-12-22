@@ -33,6 +33,7 @@ find . \( -name index.wasm -o -name index.pck -o -name index.png \) -delete
 parts=$(ls engine?.wasm | sed 's/.*/"&"/' | paste -sd,)
 sed -i "s|\$VS_WASM_PARTS|[$parts]|" index.html
 cp ../../game/web/loading.jpg .
+cp -r ../../game/web/trailer trailer # its own page: <link>/trailer/
 if [ -n "${WEB_VERSION:-}" ]; then
 	sed -i -E "s/\"(engine[0-9]\.wasm|loading\.jpg|index\.js)\"/\"\1?v=$WEB_VERSION\"/g; s/'game-data\.json'/'game-data.json?v=$WEB_VERSION'/" index.html
 	for f in engine0.wasm engine1.wasm loading.jpg index.js game-data.json; do
