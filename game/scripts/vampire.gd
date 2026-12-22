@@ -6,6 +6,7 @@ extends CharacterBody3D
 ## practice, is back at his post some seconds later.
 
 signal fell(who: Node)
+signal beaten(who: Node) # `proud` ones, when it would have killed them
 signal ashes(who: Node)
 signal landed(who: Node) # on his back, after a kick
 signal winding(who: Node, how: String) # a blow is on its way
@@ -129,10 +130,12 @@ var up := false # he is on a car, or on his way down from it
 ## held somewhere {side, to (his own space), w, elbow}, how his eyes burn (0: those of a living person), and the
 ## second of his stance he is held at.
 var say := -1.0
+var mouth := 1.0 # how wide it goes when he talks
 var looks_to = null
 var hand := {}
 var glow := -1.0
 var pose_at := -1.0
+var proud := false # does not die of a blow: a scene has the last word (`beaten`)
 var apart := false # out of reach, only to be looked at: nobody aims at him
 var _hand_w := 0.0
 var _hand_was := {}
@@ -393,6 +396,12 @@ func hurt(damage: float, heavy: bool, point: Vector3, along: Vector3, from: Vect
 		_flinch_t = 9.0
 	health -= damage
 	since_hit = 0.0
+	if proud and health <= 0.0:
+		health = 1.0
+		proud = false
+		if hero != null and hero.held_by == self:
+			hero.let_off()
+		beaten.emit.call_deferred(self)
 	if state == CLIMB: # half way up: he drops
 		_set_up(true)
 		collision_mask = 15
@@ -1253,6 +1262,7 @@ func _return() -> void:
 	glow = -1.0
 	pose_at = -1.0
 	apart = false
+	proud = false
 	drop()
 	_no_head()
 	_set_up(false)
@@ -1338,7 +1348,7 @@ func _pose(delta: float) -> void:
 	if jaw >= 0:
 		var wide := 1.0 if state in [STAGGER, KNEEL, HELD, DYING, BURNING, BITE, CLIMB] or (state == WAKE and _clip_t() > OWN[kin].wake[1] * 0.50) or (state == ATTACK and _clip_t() < _blow.hit[1] + 0.2) or (state == KNOCKED and _t < 0.9) or since_hit < 0.45 else 0.0
 		if say >= 0.0:
-			_gape = move_toward(_gape, say, delta * 14.0)
+			_gape = move_toward(_gape, say * mouth, delta * 14.0)
 		else:
 			_gape = move_toward(_gape, wide, delta * (9.0 if wide > _gape else 2.5))
 		anim.q[jaw] = anim.rest_q[jaw] * Quaternion(anim.skel.get_bone_global_rest(jaw).basis.inverse() * Vector3.RIGHT, _gape * 0.23)

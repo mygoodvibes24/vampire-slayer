@@ -4,10 +4,11 @@ extends Control
 ## scene the dark edges, the captions and the way to skip it.
 
 signal skipped
+signal flicked(i: int) # a switch of the board; -1: he lets it be
 
 const BONE := Color(0.93, 0.91, 0.86)
 const LAMP := Color(1.0, 0.80, 0.50)
-const NAMES := {"TESS": Color(1.0, 0.80, 0.50), "DOMINIC": Color(0.78, 0.86, 0.95), "GIRL": Color(0.72, 0.92, 0.80), "JUNE": Color(0.72, 0.92, 0.80), "RUTH": Color(0.95, 0.80, 0.72)}
+const NAMES := {"TESS": Color(1.0, 0.80, 0.50), "DOMINIC": Color(0.78, 0.86, 0.95), "GIRL": Color(0.72, 0.92, 0.80), "JUNE": Color(0.72, 0.92, 0.80), "RUTH": Color(0.95, 0.80, 0.72), "ISOLDE": Color(0.86, 0.72, 0.95)}
 const OTHERS := Color(0.93, 0.46, 0.38) # whoever is dead and talks
 const PX := [[27, 33, 40], [30, 36, 42]] # letters: normal, large, largest, on a big screen and on a phone
 const SKIP := Vector2(78, 74) # from the top right corner, where Pause is in play
@@ -34,6 +35,7 @@ var use := "" # what the thing in reach is for: a hand over it
 var use_at := Vector3.ZERO
 var note := [] # a paper he reads: [heading, line, line, ...]
 var note_in := 0.0
+var board := {} # the switch board: {names, load (what each takes), on, most (what the battery carries), pick, said}
 var flash := 0.0 # white, for an instant
 var _goal_in := 0.0
 var _title: Font
@@ -66,6 +68,7 @@ func clear() -> void:
 	use = ""
 	note = []
 	note_in = 0.0
+	board = {}
 	flash = 0.0
 
 
@@ -75,7 +78,7 @@ func _process(delta: float) -> void:
 	if not get_tree().paused:
 		goal_t -= delta
 		_goal_in = move_toward(_goal_in, 1.0 if goal_t > 0.0 and goal != "" else 0.0, delta * 2.0)
-		bars = move_toward(bars, 1.0 if scene and note.is_empty() else 0.0, delta * 1.6)
+		bars = move_toward(bars, 1.0 if scene and note.is_empty() and board.is_empty() else 0.0, delta * 1.6)
 		note_in = move_toward(note_in, 1.0 if not note.is_empty() else 0.0, delta * 6.0)
 		flash = move_toward(flash, 0.0, delta * 2.5)
 	queue_redraw()
@@ -83,6 +86,14 @@ func _process(delta: float) -> void:
 
 func _input(e: InputEvent) -> void:
 	if not is_visible_in_tree() or not scene or not e is InputEventScreenTouch or get_tree().paused:
+		return
+	if not board.is_empty():
+		if e.pressed:
+			for i in board.names.size() + 1:
+				if _switch(i).has_point(e.position):
+					flicked.emit(i if i < board.names.size() else -1)
+					break
+		get_viewport().set_input_as_handled()
 		return
 	if e.pressed and (card_in > 0.6 or (not note.is_empty() and note_in > 0.9) or e.position.distance_to(_skip_at()) < 66.0):
 		skipped.emit()
@@ -129,6 +140,9 @@ func _draw() -> void:
 	if not note.is_empty():
 		_paper()
 		return
+	if not board.is_empty():
+		_board()
+		return
 	if bars > 0.0:
 		var h := size.y * 0.075 * smoothstep(0.0, 1.0, bars)
 		draw_rect(Rect2(0, 0, size.x, h), Color.BLACK)
@@ -148,7 +162,7 @@ func _draw() -> void:
 		if use != "" and cam != null and not cam.is_position_behind(use_at):
 			var p := cam.unproject_position(use_at)
 			var s: String = use if device == "touch" else ("E: " if device == "keys" else "D-pad right: ") + use
-			_put(ThemeDB.fallback_font, s, Vector2(clampf(p.x, 200.0, size.x - 200.0), clampf(p.y - 20.0, 190.0, size.y * 0.72)), 27 if phone else 24, LAMP, true)
+			_put(ThemeDB.fallback_font, s, Vector2(clampf(p.x, 200.0, size.x - 200.0), clampf(p.y - 20.0, 190.0, size.y * (0.72 if prompt_in <= 0.0 else 0.56))), 27 if phone else 24, LAMP, true)
 		if prompt_in > 0.0 and hero.held_by == null:
 			_prompt()
 	if Settings.subtitles and lines.who != "" and not hero.dead():
@@ -256,6 +270,54 @@ func _paper() -> void:
 	for i in rows.size():
 		draw_string(f, at + Vector2(45, 122 + i * px * 1.32), rows[i], HORIZONTAL_ALIGNMENT_LEFT, -1, px, ink)
 	_put(f, {"touch": "Tap to put it down", "pad": "A: put it down"}.get(device, "Space: put it down"), Vector2(size.x * 0.5, minf(at.y + high + 40.0, size.y - 14.0)), 22, Color(BONE, 0.85 * note_in), true)
+
+
+## Where switch `i` of the board is; the one after the last is the way out.
+func _switch(i: int) -> Rect2:
+	var n: int = board.names.size()
+	var w := minf((size.x - margins.x - margins.z - 200.0) / n, 210.0)
+	var x := size.x * 0.5 - w * n * 0.5
+	if i == n:
+		return Rect2(size.x * 0.5 - 130.0, size.y - margins.w - 96.0, 260.0, 72.0)
+	return Rect2(x + w * i + 10.0, size.y * 0.5 - 150.0, w - 20.0, 270.0)
+
+
+func _board() -> void:
+	draw_rect(Rect2(Vector2.ZERO, size), Color(0, 0, 0, 0.62))
+	var f := ThemeDB.fallback_font
+	var used := 0
+	for i in board.names.size():
+		used += board.load[i] if board.on[i] else 0
+	var all := _switch(0).merge(_switch(board.names.size() - 1)).merge(_switch(board.names.size())).grow(34.0)
+	draw_rect(all.grow_side(SIDE_TOP, 90.0), Color(0.03, 0.035, 0.035, 0.94))
+	draw_rect(all.grow_side(SIDE_TOP, 90.0), Color(BONE, 0.25), false, 1.5)
+	# what the battery carries, and what hangs on it
+	var c := Vector2(size.x * 0.5, _switch(0).position.y - 74.0)
+	_put(f, "BATTERY: carries %d" % board.most, c, 32 if phone else 28, BONE, true)
+	for i in maxi(board.most, used):
+		draw_circle(c + Vector2((i - (maxi(board.most, used) - 1) * 0.5) * 34.0, 34.0), 11.0, (Color(0.95, 0.20, 0.12) if i >= board.most else LAMP) if i < used else Color(1, 1, 1, 0.16))
+	for i in board.names.size():
+		var r := _switch(i)
+		var on: bool = board.on[i]
+		draw_rect(r, Color(0.13, 0.155, 0.15, 0.96))
+		draw_rect(r, LAMP if on else Color(BONE, 0.35), false, 3.0 if on or board.pick == i and device != "touch" else 1.5)
+		if board.pick == i and device != "touch":
+			draw_rect(r.grow(7.0), Color(BONE, 0.8), false, 2.0)
+		var m := r.position.x + r.size.x * 0.5
+		_put(f, board.names[i], Vector2(m, r.position.y + 42.0), 28, BONE, true)
+		for k in board.load[i]:
+			draw_circle(Vector2(m + (k - (board.load[i] - 1) * 0.5) * 26.0, r.position.y + 70.0), 8.0, LAMP if on else Color(BONE, 0.35))
+		# the lever
+		var t := Rect2(m - 21.0, r.position.y + 96.0, 42.0, 112.0)
+		draw_rect(t, Color(0.03, 0.03, 0.03))
+		draw_rect(Rect2(t.position + Vector2(-14.0, 6.0 if on else 64.0), Vector2(70.0, 42.0)), Color(0.72, 0.10, 0.07) if on else Color(0.34, 0.33, 0.31))
+		_put(f, "ON" if on else "OFF", Vector2(m, r.end.y - 18.0), 25, LAMP if on else Color(BONE, 0.6), true)
+	if board.said != "":
+		_put(f, board.said, Vector2(size.x * 0.5, _switch(0).end.y + 46.0), 27 if phone else 25, BONE, true)
+	var b := _switch(board.names.size())
+	draw_rect(b, Color(0.03, 0.03, 0.035, 0.9))
+	draw_rect(b, Color(BONE, 0.4), false, 1.5)
+	_put(f, {"touch": "Leave it", "pad": "B: leave it"}.get(device, "Q: leave it"), b.get_center() + Vector2(0, 9), 25, BONE, true)
 
 
 func _skip() -> void:

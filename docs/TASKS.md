@@ -17,7 +17,7 @@ One at a time, in order. **Play link:** https://mygoodvibes24.github.io/vampire-
 - [x] 10. **Prologue part 1, "The Long Night"** (beats 1-3): Story on the main menu, objectives, radio lines with subtitles, checkpoints (Dec 22). As built, below. Not yet played on a real phone, or by a first-time player
 - [x] 10B. **The enemies look like vampires** (owner, Dec 22): four new bodies, new stances, gaits and claws, glowing eyes, fangs, coats and hair that move; Walter drives the 14. No number of the fight changed. As built: [`CHARACTERS.md`](CHARACTERS.md). Not yet played on a real phone
 - [x] 10C. **The cars drive** (owner, Dec 22). As built, below. Not yet played on a real phone
-- [ ] 11. **Now: Prologue part 2, "The Lantern"** (owner, Dec 22: go inside a nightclub, with a story and cutscenes). Stage A is in the game: the opening scene, June's door, the Doorman, the hall, the dance floor. Stage B: back rooms, a puzzle, the cellar, Vesper, the end. As built, below
+- [x] 11. **Prologue part 2, "The Lantern"** (owner, Dec 22: go inside a nightclub, with a story and cutscenes): the opening scene, June's door, the Doorman, the hall, the dance floor, the staff rooms with the switch board, Vesper's office, the cellar, Vesper, Isolde in the tunnel. As built, below. Not yet played on a real phone
 - [ ] 12. **After it:** Parry, dodge, stake finisher
 - [ ] 13. **Prologue part 3** (beats 6-7): Isolde, the bite, the title
 - [ ] 14. Tess, June and Isolde in Blender, then voices. Ask the owner before spending credits
@@ -35,10 +35,12 @@ The order follows "Building order" in [`CAMPAIGN.md`](CAMPAIGN.md). Searching, t
 - **Cost:** four draw calls for all of them (two models, glows, light and shadow on the road), no real lights. Phone Mode with three cars and five vampires all in view, worst spot: 161 draw calls and 275 000 triangles (156 and 257 000 before the cars drove, measured the same way), so a little over the 150 and 250 000 aimed at; elsewhere 66-152 and 114 000-262 000. Each car in view is some 8 500 triangles with its reflection.
 - **Checks:** `traffic_checks.gd`, at 60 and 30 frames a second. The other checks run with `traffic.held`: nobody drives and six cars stand where they always stood.
 
-## Task 11 as built (stage A)
+## Task 11 as built
 - **Menu:** Story, or "Continue story" and "Chapters" (1 The Long Night, 2 The Lantern). Part 1 runs straight on into part 2. Part 2 started from the menu has a short "so far".
 - **Scenes** (`cinema.gd`): a list of shots with camera moves, lines, who looks at whom, mouths that move, hands. Skip at any moment; one that has been seen does not come again on a retry. What must be true afterwards is done by one function, watched or not. No voices: breath, growls, the radio, music.
 - **The Lantern** (`lantern.gd`, rooms in `club.gd`): the Doorman at the door (160 health), the hall with a guest book and a coat check, the floor full of dancers, Vesper, two waves, a guard of the Doorman's size, the staff door.
+- **Behind the staff door:** a corridor where two come out of two doors; a lift without power; the switch board in the kitchen (the battery carries two, the lift needs both, and what is in the freezer thaws); three of them under a light that goes on and off; the office with the key and the telephone; the cellar with the guests who are kept there, Ruth, and Vesper (170 health; at 62% she puts the lamps out and calls one more, at 34% they come back). Notes, and two bandages to find. 12 checkpoints, one before every fight.
+- **The board** is a panel in `story_hud.gd` (`board`, `flicked`); Vesper is not killed by the last blow but beaten (`vampire.gd` `proud`, `beaten`), so that she can still say something.
 - **The rooms** stand far north of the street (z 300 and on) and are made by `tools/club/`: built and lit in Python (light baked twice: mains and stage), joined into one mesh a room, only the rooms in view shown; the street is hidden while he is inside.
 - **The crowd** (`crowd.gd`): about 40 dancers, then watchers on the gallery, 560 triangles each, danced by the shader. They cannot be fought.
 - **Music** is made by `tools/club/music.py`; "Music" has its own slider. Through walls it is a second, dull copy of the same bars.

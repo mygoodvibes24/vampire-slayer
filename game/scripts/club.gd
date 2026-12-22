@@ -216,6 +216,10 @@ func door(n: String, to: float, secs := 0.8, towards := 1.0) -> void:
 	if secs <= 0.0:
 		d.at = to
 	if (to > 0.5) != (was > 0.5):
+		if d.kind == "lift": # (nothing behind them: they let him in only while a film takes him there)
+			d.shape.disabled = to > 0.5 and secs > 0.0
+			_swing(d)
+			return
 		d.shape.disabled = to > 0.5
 		way.shut(d.shape, to <= 0.5)
 		if to > 0.5: # (what stood round it is still there)

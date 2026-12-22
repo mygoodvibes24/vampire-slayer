@@ -5,7 +5,7 @@ extends SceneTree
 
 const Player = preload("res://tests/story_player.gd")
 
-var a := {"out": "", "mode": "lantern", "at": "0", "from": "0", "to": "30", "every": "1.5", "w": "640", "h": "360", "skip": "0", "straight": "0", "seed": "1", "beat": "", "phone": "1", "god": "0", "all": "0"}
+var a := {"out": "", "mode": "lantern", "at": "0", "from": "0", "to": "30", "every": "1.5", "w": "640", "h": "360", "skip": "0", "straight": "0", "seed": "1", "beat": "", "phone": "1", "god": "0", "all": "0", "curious": "0", "fps": "20"}
 
 
 func _initialize() -> void:
@@ -32,6 +32,8 @@ func _run() -> void:
 		await process_frame
 		m.mode.skip()
 	var p := Player.new(m)
+	p.curious = a.curious == "1"
+	var dt := 1.0 / float(a.fps)
 	var t := 0.0
 	var next := float(a.from)
 	var n := 0
@@ -39,16 +41,16 @@ func _run() -> void:
 	var begun: bool = a.beat == ""
 	var guard := 0.0
 	while t <= float(a.to) and guard < 400.0:
-		p.act(0.05)
+		p.act(dt)
 		if a.god == "1":
 			m.hero.health = 100.0
-		RenderingServer.render_loop_enabled = a.all == "1" or (begun and t + 0.11 >= next) # (only what is kept is drawn)
+		RenderingServer.render_loop_enabled = a.all == "1" and begun and t >= float(a.from) or (begun and t + 0.11 >= next) # (only what is kept is drawn)
 		await process_frame
-		guard += 0.05
+		guard += dt
 		if not begun:
 			begun = m.mode.beat == a.beat
 			continue
-		t += 0.05
+		t += dt
 		var d := RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME)
 		var tr := RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME)
 		if d > worst[0] and RenderingServer.render_loop_enabled:

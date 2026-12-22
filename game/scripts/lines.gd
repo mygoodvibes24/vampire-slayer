@@ -12,7 +12,7 @@ const LEAST := 1.9
 const GAP := 0.28 # between two lines
 const RADIO := ["TESS"] # heard through the static
 const KEYED := ["DOMINIC"] # his own thumb on the button
-const GROWLS := {"DOORMAN": 0.75, "VESPER": 1.35} # there are no voices yet: a breath of one as they begin
+const GROWLS := {"DOORMAN": 0.75, "VESPER": 1.35, "ISOLDE": 0.5} # there are no voices yet: a breath of one as they begin
 
 var sound: Node
 var radio := true # Dominic talks on the radio; false: to somebody before him

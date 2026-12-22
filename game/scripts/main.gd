@@ -617,7 +617,9 @@ func _unhandled_input(e: InputEvent) -> void:
 		_pause()
 		get_viewport().set_input_as_handled()
 	elif _scene():
-		if (e.is_action_pressed("jump") or e.is_action_pressed("ui_accept")) and not e.is_echo():
+		if mode.key(e):
+			get_viewport().set_input_as_handled()
+		elif (e.is_action_pressed("jump") or e.is_action_pressed("ui_accept")) and not e.is_echo():
 			mode.skip()
 			get_viewport().set_input_as_handled()
 	elif e.is_action_pressed("cam"):

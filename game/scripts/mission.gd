@@ -203,6 +203,11 @@ func end() -> void:
 	main.touch.show_me = ""
 
 
+## A key or a pad's button while a scene is on; true: it has been dealt with.
+func key(_e: InputEvent) -> bool:
+	return false
+
+
 func skip() -> void:
 	if not hud.note.is_empty():
 		if hud.note_in > 0.9:

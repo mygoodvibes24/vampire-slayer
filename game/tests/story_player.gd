@@ -26,6 +26,8 @@ var _walked := 0.0
 var _was := Vector3.ZERO
 var _used := {} # what he has already had in his hands
 var _look_t := 0.0
+var curious := false # goes to look at everything first
+var _tried := false # the board, the wrong way
 
 
 func _init(main: Node) -> void:
@@ -61,16 +63,29 @@ func act(dt: float) -> void:
 			_look_t = 0.0
 			m.mode.skip()
 		return
+	if m.state == m.PLAY and m._scene() and not m.mode.hud.board.is_empty(): # (the switches: first wrong, then right)
+		_look_t += dt
+		if _look_t > 1.0:
+			_look_t = 0.0
+			var b: Dictionary = m.mode.hud.board
+			if not _tried:
+				_tried = true
+				m.mode.hud.flicked.emit(0)
+			elif not b.on.any(func(on): return on) and b.said == "It goes out.":
+				pass
+			else:
+				m.mode.hud.flicked.emit(b.on.find(true) if b.on.find(true) > 0 else 0)
+		return
 	if m.state != m.PLAY or m._scene() or h.dead():
 		return
 	if m.touch.use != "" and not still and goal == null:
 		var s: Dictionary = m.mode._spot
-		if not _used.has(s.at):
+		if not _used.has(_name(s)):
 			_look_t += dt
 			if _look_t > 0.4:
 				_look_t = 0.0
 				if not s.last:
-					_used[s.at] = true
+					_used[_name(s)] = true
 				m._use()
 			return
 	_next -= dt
@@ -125,8 +140,17 @@ func act(dt: float) -> void:
 			_next = cuts * randf_range(0.9, 1.5)
 
 
+func _name(s: Dictionary) -> String:
+	return "%d %s %s" % [m.mode.at, s.word, s.at]
+
+
 func walk(dt: float) -> void:
 	var to = goal if goal != null else m.mode.hud.goal_at
+	if curious and goal == null and not peace and m.mode.get("spots") != null:
+		for s in m.mode.spots:
+			if (not s.last or s.word.begins_with("Take")) and not _used.has(_name(s)):
+				to = s.at
+				break
 	if to == null:
 		return
 	if to != _to or _plan.is_empty() or clock > _plan_t or _way_off():

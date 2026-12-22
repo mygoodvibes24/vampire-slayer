@@ -16,6 +16,7 @@ uniform vec4 skin_tint = vec4(1.0);
 uniform vec4 cloth1_tint = vec4(1.0);
 uniform vec4 cloth2_tint = vec4(1.0);
 uniform vec4 hair_tint = vec4(1.0);
+uniform vec3 eye_tint = vec3(1.0); // (the living: not red)
 uniform float eyes = 1.0; // how brightly they burn
 #endif
 #ifdef WOUNDS
@@ -94,6 +95,9 @@ void fragment() {
 	}
 	vec3 n = normalize((INV_VIEW_MATRIX * vec4(vn, 0.0)).xyz);
 	vec3 alb = lin(texture(albedo_tex, UV).rgb) * tint.rgb;
+#ifdef PARTS
+	alb *= mix(vec3(1.0), eye_tint, smoothstep(0.94, 0.98, texture(orm_tex, UV).b));
+#endif
 	vec3 orm = texture(orm_tex, UV).rgb;
 #ifdef PARTS
 	vec4 is = 1.0 - smoothstep(vec4(0.035), vec4(0.06), abs(orm.bbbb - vec4(0.25, 0.5, 0.75, 0.875)));
