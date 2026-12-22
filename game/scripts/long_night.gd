@@ -461,7 +461,11 @@ func _cars() -> void:
 		if not _flees.on:
 			_flees = null
 		elif _flees.way < 0.0 and _flees.z < -72.0 and _flees.z > -90.0:
-			_flees.lane = 0 # (his own car stands behind the barrier in the other one)
+			# (his own car stands behind the barrier in this lane: over into the other, behind whoever is there)
+			if _flees.lane == 0 or not t.out().any(func(c): return c != _flees and c.lane == 0 and absf(c.z - _flees.z) < 9.0):
+				_flees.lane = 0
+			else:
+				_flees.v = minf(_flees.v, 4.0)
 		elif beat == "walk" and to_go < 75.0 and to_go > 0.0 and not lines.busy() and once("fled"):
 			talk([["DOMINIC", "This one's in a hurry."], ["TESS", "Then let him by."]], 3.0)
 		elif beat == "lantern" and to_go < 0.0 and to_go > -30.0 and not lines.busy() and once("fled"):
