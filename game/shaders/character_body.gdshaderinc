@@ -66,6 +66,11 @@ void fragment() {
 		discard;
 	}
 #endif
+#ifdef HAIR
+	if (texture(albedo_tex, UV).a < 0.42) {
+		discard;
+	}
+#endif
 	vec3 eye = INV_VIEW_MATRIX[3].xyz;
 	vec3 v = normalize(eye - wp);
 	vec2 nm = texture(normal_tex, UV).xy * 2.0 - 1.0;
