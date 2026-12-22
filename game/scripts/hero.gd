@@ -1101,7 +1101,7 @@ func _begin(n: String) -> void:
 		if target != null:
 			_aim()
 	elif target != null:
-		var need: float = _flat((_held_at if m.has("grab") else target.global_position) - global_position) - m.ideal
+		var need: float = _flat((_held_at if m.has("grab") else _under_boot() if m.has("boot") else target.global_position) - global_position) - m.ideal
 		_aim()
 		_extra = clampf(need - own, m.get("less", 0.0), m.extra)
 		if need < own and _extra == 0.0:
@@ -1125,9 +1125,18 @@ func _begin(n: String) -> void:
 
 
 ## Faces the one it is for, or has him square behind.
+## The belly of the one on the ground, where the boot goes.
+func _under_boot() -> Vector3:
+	return target.global_position.lerp(target.chest_at() * Vector3(1, 0, 1) + Vector3.UP * target.global_position.y, 0.6)
+
+
 func _aim() -> void:
 	if Swings.ALL[swing].has("grab"):
 		_aim_yaw = _held_yaw
+		return
+	if Swings.ALL[swing].has("boot"):
+		var on := _under_boot() - global_position
+		_aim_yaw = atan2(on.x, on.z) + Swings.ALL[swing].boot
 		return
 	var to := target.global_position - global_position
 	_aim_yaw = atan2(to.x, to.z) + (PI if _dir < 0.0 else 0.0) - anim.moves[swing].aim

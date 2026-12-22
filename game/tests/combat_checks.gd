@@ -1018,6 +1018,8 @@ func _tops() -> void:
 					var under: float = b.y - h.anim.skel.get_bone_global_rest(h.anim.joint(s + j)).origin.y * h.model.scale.x - m.street.top_y(b.x, b.z, h.global_position.y + 0.45)
 					if under < 0.3: # (else it is past the edge)
 						sunk = maxf(sunk, -under)
+						for d in [Vector2(0.02, 0), Vector2(-0.02, 0), Vector2(0, 0.02), Vector2(0, -0.02)]: # (a toe may stick out past an edge)
+							under = minf(under, b.y - h.anim.skel.get_bone_global_rest(h.anim.joint(s + j)).origin.y * h.model.scale.x - m.street.top_y(b.x + d.x, b.z + d.y, h.global_position.y + 0.45))
 						gap = maxf(gap, under)
 			check("  boots in it", sunk, 0.0, 0.015, "m")
 			check("  boots over it", gap, 0.0, 0.05, "m")

@@ -12,8 +12,8 @@ One at a time, in order. **Play link:** https://mygoodvibes24.github.io/vampire-
 - [x] 5B. **Dominic is in the game** in place of Sol, with every move, real fists and fingers, sword on the back. As built: [`CHARACTERS.md`](CHARACTERS.md). Not yet played on a real phone
 - [x] 6. **The driver, the waitress and the Doorman**, made in Blender; the shared vampire is gone. In Practice: two drivers, three waitresses, no two alike, and the Doorman at the door of The Lantern. Each has his own stance, hit zones and a lighter copy for distance; a kicked fledgling tumbles and gets up. As built: [`CHARACTERS.md`](CHARACTERS.md). Not yet played on a real phone
 - [x] 7. **Animations, and sword + kick + gun as one fight** (owner's priority, Dec 22). As built, below. Not yet played on a real phone
-- [ ] 8. **Next: Jump and dash** (owner, Dec 21). Details below.
-- [ ] 9. Fledglings that wake, chase and attack; the hero's health, death and retry
+- [x] 8. **Jump and dash**, and what they lead into in a fight (Dec 22). As built, below. Not yet played on a real phone
+- [ ] 9. **Next:** fledglings that wake, chase and attack; the hero's health, death and retry
 - [ ] 10. **Prologue part 1** (beats 1-3): Story on the main menu, objectives, radio lines with subtitles, checkpoints
 - [ ] 11. Parry, dodge, stake finisher
 - [ ] 12. **Prologue part 2** (beats 4-5): the laundry, June, the Doorman
@@ -43,7 +43,15 @@ The order follows "Building order" in [`CAMPAIGN.md`](CAMPAIGN.md). Searching, t
 - **Buttons:** `touch_controls.gd` `THUMB` already has a place for JUMP; add it to `SHOWN`. Free for it: Space, gamepad A, LB.
 - **Not done yet:** a second kick passes over one who is already lying down; a cut chain goes for the nearest one each time, not a new one on purpose; not yet played on a real phone.
 
-## Jump and dash (task 8), what to build
+## Task 8 as built
+- **Dash:** RUN runs from the moment it is down; let go within 0.2 s it was a dash. 3 m where the stick points, backwards with the stick at rest, one every 1.05 s. It cuts swings and shots short, goes between vampires, stops at walls and cars. Four moves, `ref_dash_*`. On a phone he runs on for 0.7 s after RUN is let go, so the same thumb gets to JUMP or ATTACK. Shift; LB on a pad.
+- **Jump** (`leap.gd`): 1.05 m standing, 1.12 m running. A press 0.2 s before he lands or 0.1 s after an edge still counts. Its height is worked out from what is under him (`street.gd top_y()`, shapes in `vehicles.gd TOPS`): bonnets, roofs, truck, bus, shelter, mailboxes, bins, the barriers. Mailbox to shelter to bus is a way up. Long drops land deeper and stop him.
+- **In a fight:** `ref_fall_cut` (24, heavy), `ref_jump_kick` (14), `ref_lunge` out of a dash (14), and a shot from the hip in a jump, a dash or on a car. From a car ATTACK or KICK takes him down on to the one below.
+- **Camera:** follows a jump softly; closes in behind him when a car is at its back; a Doorman at arm's length is seen past Dominic's side.
+- **From task 7:** the waitress's hair is loose strands (`strands()` in `folk/export.py`); ash and smoke are paler; the boot of the pinned shot and stab goes on the belly.
+- **Weak:** the ground shadow stays on the street when he is on a car; the arms are the same in every run jump; in the pinned stab the boot is still on one side of the belly.
+
+## Jump and dash (task 8), what was asked
 - **JUMP** button on the phone (Space, gamepad A). A real, weighty jump: about 1 m standing, further with a run. No double jump for now. He can land on car bonnets and roofs, the bus and low walls, and drop off them; he still cannot leave the street.
 - **Dash** by tapping RUN; holding RUN still runs (PC: tap or hold Shift; gamepad B or LB, whichever is free). About 3 m, quick, in the stick's direction, backwards with no direction. It gets him out of the way of a blow, passes between vampires but never through walls or cars, and cannot be spammed.
 - **In a fight:** jump + ATTACK is a falling overhead cut, jump + KICK a flying kick, dash + ATTACK a fast lunge. Dash cuts the late part of any swing short.

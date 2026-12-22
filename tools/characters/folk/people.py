@@ -73,7 +73,7 @@ ALL = {
         },
         "shoes": "shoes01/clothes/toigo_ballet_flats", "hair": 0.013, "claw": 0.009,
         "tris": {"bodice": 1500, "skirt": 1100, "head": 3200, "arm": 340, "hand": 620, "leg": 510, "shoes": 300, "hair": 1300},
-        "hairpic": ("makehuman_system_assets/hair/ponytail01/ponytail01_diffuse.png", (0.021, 0.0115, 0.0075)),
+        "hairpic": ("makehuman_system_assets/hair/ponytail01/ponytail01_diffuse.png", (0.021, 0.0115, 0.0075)), "strands": True,
     },
     "doorman": {
         "height": 2.30,

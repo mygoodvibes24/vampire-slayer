@@ -89,7 +89,7 @@ In `game/assets/characters/driver/`, `waitress/`, `doorman/`, on Dominic's skele
 - **Stance:** `ref_idle_driver`, `ref_idle_waitress`, `ref_idle_doorman` in `tools/ref_moves.gd`. `twitch` makes her go through hers in snatches. The jaw drops when they are hurt.
 - **Kicked:** `ref_knocked`: folds, lands on his seat, rolls up over his shoulders, drops crooked on one side, gets up. The Doorman is never knocked down.
 - **Rebuild:** `tools/characters/folk/build.sh driver` (needs `CHAR_WORK` and `PY`). `people.py`: figure, face, triangles. `wear_<who>.py`: clothes and hair. `paint_<who>.py`: colours, blood, badges. Then import, `tools/retarget.gd` if the figure changed, `tools/bake_moves.gd -- --who=driver`.
-- **Weak spots:** the waitress's locks are flat strips, a little like dreadlocks up close; stagger and death are still the old clips; badge and name tag are only readable close up; the Doorman's death puts a hand through the road for a moment while he burns.
+- **Weak spots:** stagger and death are still the old clips; badge and name tag are only readable close up; the Doorman's death puts a hand through the road for a moment while he burns.
 
 ### Lessons for the next body
 - Same skeleton (`export.py`) means fingers, twist bones and moves work at once: an entry in `characters.gd`, `retarget.gd` for the old clips, `bake_moves.gd`, done. The vampires' stagger and death now live in `driver/clips.res`: `--from=res://assets/characters/driver/driver.glb --from-clips=res://assets/characters/driver/clips.res`.

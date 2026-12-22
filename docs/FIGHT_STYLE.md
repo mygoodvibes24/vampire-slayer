@@ -19,11 +19,19 @@ The owner's reference (Dec 21) is the fighting in the Blade films. We match the 
 | Cut, cut, shot against the chest; kick, then a shot before he lands; spin, then shot | Yes |
 | Cut one, shoot the one beside him | Yes |
 | Shot to its knees, then its head | Yes. A head shot needs aiming: hold GUN |
-| Boot on one who is down, stabbed or shot | Yes, but the boot is more beside him than on him |
+| Boot on one who is down, stabbed or shot | Yes |
 | The sword stays the main weapon | A cut does 10 and never runs out; a round does 8 to 15 and there are ten |
 
+## Dash and jump
+| Want | Now |
+|---|---|
+| Out of the way of anything, from any point of a swing | Yes, all four ways: a push, a low body, a planted stop |
+| Off his feet and into the fight | A falling cut, a flying kick, a lunge out of a dash; each runs on into cut, kick and gun |
+| The street is part of it | Up on cars, the bus and the shelter, and down from them on to someone |
+| Weight | 1 m, not a leap; long drops cost him a moment. Isolde's powers come later |
+
 ## Hand-posed moves
-The cuts, the heavy, the stab behind, the spin, the kicks, the shots, the finishers, and the vampires' reeling, kneeling and dying are posed by hand (`tools/ref_moves.gd`). Still to come: throws, parry.
+The cuts, the heavy, the stab behind, the spin, the kicks, the shots, the finishers, the dashes, jumps and landings, and the vampires' reeling, kneeling and dying are posed by hand (`tools/ref_moves.gd`). Still to come: throws, parry.
 
 ## Checking a move
 Judge it from frames at the game camera, not from the clip alone: `tests/film.gd`, or `tests/act.gd` for a whole row of buttons.

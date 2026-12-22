@@ -532,11 +532,16 @@ func _process(delta: float) -> void:
 			hero.cam_yaw = cam.yaw
 			mode.tick(delta)
 			var near := false
+			var big := 0.0 # a Doorman at arm's length: seen past his side, or the two of them are one dark lump
 			for v in vampires:
-				near = near or (v.alive() and v.global_position.distance_to(hero.global_position) < CLOSE_BY)
+				var far: float = v.global_position.distance_to(hero.global_position)
+				near = near or (v.alive() and far < CLOSE_BY)
+				if v.tough and v.alive() and far < CLOSE_BY and (v.global_position - hero.global_position).dot(cam.global_basis.z) < 0.2:
+					big = 1.0
 			cam.fight = near or hero.attacking()
 			var now: Dictionary = hero.Swings.ALL[hero.swing] if hero.state == hero.SWING and hero.swing_r < (1.35 if hero.Swings.ALL[hero.swing].has("grab") else 0.75) else {}
-			cam.round_to = now.get("round", 0.0)
+			cam.round_to = now.get("round", 0.36 * big)
+			cam.past_to = big if not hero.aiming else 0.0
 			cam.dip_to = now.get("dip", 0.0)
 			cam.update_view(delta)
 			_aim(delta)

@@ -293,6 +293,14 @@ func land(hard: float, v: float, left: bool) -> void:
 
 ## His boots on whatever is under them, a sloping bonnet or a roof's edge, and never in it; his body follows a
 ## step up or down with his knees.
+## Whether what is under a point falls away more steeply there than anything he can stand on.
+func _brink(p: Vector3, root: float, g: float) -> bool:
+	for d in [Vector2(0.02, 0), Vector2(-0.02, 0), Vector2(0, 0.02), Vector2(0, -0.02)]:
+		if absf(leap.top_y(p.x + d.x, p.z + d.y, root + 0.45) - root - g) > 0.02 * leap.STEEP:
+			return true
+	return false
+
+
 func _soles(delta: float) -> void:
 	if leap == null:
 		return
@@ -318,7 +326,7 @@ func _soles(delta: float) -> void:
 				gb = 0.0 if ga < -0.30 else ga
 			if ga < -0.30:
 				ga = gb
-			if absf(ga - gb) > 1.35 * Vector2(b.x - a.x, b.z - a.z).length(): # half over a brink: level, from the higher end
+			if _brink(a, root, ga) or _brink(b, root, gb): # half over it: level, from the higher end
 				ga = maxf(ga, gb)
 				gb = ga
 			var was: Array = _slopes.get(s, [0.0, 0.0])

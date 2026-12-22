@@ -97,8 +97,8 @@ func _ready() -> void:
 	for i in 3:
 		var a := _pool(ash, 46, 2.5)
 		a.explosiveness = 0.0
-		a.mesh = _card(0.035)
-		a.material_override = _mat(Color(0.10, 0.092, 0.086, 0.9), soft, false)
+		a.mesh = _card(0.042)
+		a.material_override = _mat(Color(0.46, 0.43, 0.41, 0.95), soft, false)
 		a.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
 		a.gravity = Vector3(0.12, 0.55, 0.05)
 		a.spread = 60.0
@@ -126,7 +126,7 @@ func _ready() -> void:
 		var k := _pool(smoke, 12, 3.6)
 		k.explosiveness = 0.35
 		k.mesh = _card(0.62)
-		k.material_override = _mat(Color(0.075, 0.066, 0.062, 0.6), soft, false)
+		k.material_override = _mat(Color(0.42, 0.395, 0.38, 0.62), soft, false)
 		k.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
 		k.gravity = Vector3(0.05, 0.10, 0.02) # (it hangs)
 		k.spread = 80.0

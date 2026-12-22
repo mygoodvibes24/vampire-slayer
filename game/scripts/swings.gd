@@ -62,8 +62,8 @@ const ALL := {
 	# one on his knees loses his head
 	"ref_behead": {"play": [[0.0, 0.0], [1.20, 1.20]], "hit": [0.17, 0.30], "chain": 0.52, "shot": 0.40, "cancel": 0.60, "ideal": 1.02,
 		"extra": 1.0, "damage": 40.0, "heavy": true, "stop": 0.12, "drag": 0.14, "kick": 1.2},
-	"ref_stab_pin": {"play": [[0.0, 0.0], [1.02, 1.02]], "hit": [0.19, 0.30], "chain": 0.56, "cancel": 0.60, "ideal": 0.72, "down": true, "dip": -0.26, "round": 0.3,
-		"extra": 1.2, "less": -0.8, "damage": 40.0, "heavy": true, "stop": 0.12, "kick": 1.0},
+	"ref_stab_pin": {"play": [[0.0, 0.0], [1.02, 1.02]], "hit": [0.19, 0.30], "chain": 0.56, "cancel": 0.60, "ideal": 0.56, "boot": 0.26, "down": true, "dip": -0.26, "round": 0.3,
+		"extra": 1.5, "less": -0.8, "damage": 40.0, "heavy": true, "stop": 0.12, "kick": 1.0},
 	# by the throat and down on the road, or up against a wall (hero.gd _grab_at())
 	"ref_grab_road": {"play": [[0.0, 0.0], [2.0, 2.0]], "hit": [0.50, 0.50], "grab": "ref_grab_down", "chain": 1.15, "cancel": 1.22, "ideal": 0.24,
 		"extra": 1.8, "less": -1.0, "damage": 40.0, "heavy": true, "stop": 0.10, "kick": 1.3, "round": 0.50, "dip": -0.36},
@@ -87,7 +87,7 @@ const ALL := {
 	"ref_shot_air": {"play": [[0.0, 0.0], [0.78, 0.78]], "hit": [0.10, 0.10], "fire": 0.10, "chain": 0.30, "cancel": 0.38, "ideal": 0.0, "extra": 0.0, "stop": 0.0, "heavy": false, "damage": 0.0, "kick": 0.6, "round": 0.20},
 	"ref_shot_side": {"play": [[0.0, 0.0], [0.80, 0.80]], "hit": [0.14, 0.14], "fire": 0.14, "chain": 0.28, "cancel": 0.38, "ideal": 0.0, "extra": 0.0, "stop": 0.0, "heavy": false, "damage": 0.0, "kick": 0.5},
 	"ref_shot_spin": {"play": [[0.0, 0.0], [0.84, 0.84]], "hit": [0.17, 0.17], "fire": 0.17, "chain": 0.34, "cancel": 0.42, "ideal": 0.0, "extra": 0.0, "stop": 0.0, "heavy": false, "damage": 0.0, "kick": 0.6},
-	"ref_shot_pin": {"play": [[0.0, 0.0], [0.90, 0.90]], "hit": [0.215, 0.215], "fire": 0.215, "more": 3.4, "down": true, "dip": -0.26, "round": 0.3, "chain": 0.42, "cancel": 0.50, "ideal": 0.72, "extra": 1.2, "less": -0.8, "stop": 0.05, "heavy": false, "damage": 0.0, "kick": 0.8},
+	"ref_shot_pin": {"play": [[0.0, 0.0], [0.90, 0.90]], "hit": [0.215, 0.215], "fire": 0.215, "more": 3.4, "down": true, "dip": -0.26, "round": 0.3, "chain": 0.42, "cancel": 0.50, "ideal": 0.46, "boot": 0.07, "extra": 1.5, "less": -0.8, "stop": 0.05, "heavy": false, "damage": 0.0, "kick": 0.8},
 	# side kick to the chest, the leg left out there a moment; pressed again it goes out again from the knee
 	"ref_kick": {"shot": 0.27, "round": 0.34, "play": [[0.0, 0.0], [0.94, 0.94]], "hit": [0.165, 0.28], "chain": 0.40, "cancel": 0.62, "limb": ["RightLeg", "RightToeBase"],
 		"ideal": 1.12, "extra": 1.15, "less": -0.35, "reach": 2.6, "shove": 5.2, "over": "Left", "damage": 6.0, "heavy": false, "stop": 0.07, "kick": 0.9},

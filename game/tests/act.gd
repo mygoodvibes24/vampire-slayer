@@ -115,6 +115,7 @@ func _run() -> void:
 				"view": m.cam.view = int(c[1])
 				"kneel": h.folk[int(c[1])]._act("ref_kneel", h.folk[0].KNEEL, h.folk[int(c[1])].model.rotation.y, 1.0)
 				"reel": h.folk[int(c[1])].hurt(1.0, true, h.folk[int(c[1])].chest_at(), h.global_basis.z, h.global_position)
+				"down": h.folk[int(c[1])]._knock(-h.folk[int(c[1])].global_basis.z, 1.2)
 				"sight": # turn the picture onto one of them, as a player would: which, "head" or "chest", seconds
 					var v: Node3D = h.folk.filter(func(f): return f.alive() and f.global_position.distance_to(h.global_position) < 40.0)[int(c[1])]
 					var on: Vector3 = v.chest_at() if c[2] == "chest" else v.model.global_transform * v.anim.bone_at("Head").origin + Vector3.UP * 0.09

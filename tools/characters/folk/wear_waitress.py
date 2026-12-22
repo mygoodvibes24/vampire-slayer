@@ -162,29 +162,32 @@ def dress(fig, arm, C):
     c0 = np.array([0, eye[1] + 0.085, eye[2] + 0.02])
     rng = np.random.default_rng(11)
     P6, F6, U6 = [], [], []
-    #      where it leaves the head (degrees round from the nose, up), how long, width, drift
-    locks = [(-26, 62, .26, .013, -.012), (-34, 50, .33, .016, -.004), (-48, 40, .30, .014, .0), (-60, 30, .24, .012, .004), (-16, 66, .19, .010, -.022),
-             (30, 58, .21, .011, .010), (44, 46, .31, .015, .006), (58, 34, .27, .013, .0), (72, 22, .22, .012, .0), (-78, 18, .25, .013, .0), (8, 70, .15, .008, .016),
-             (120, 8, .22, .014, .0), (-125, 6, .24, .015, .0), (155, 2, .20, .014, .01), (-160, 0, .21, .014, -.01)]
-    strips = [(.025, .100), (.110, .182), (.460, .520), (.800, .842), (.866, .915), (.925, .985)]
+    # where it leaves the head (degrees round from the nose, up), how long, half as wide, drift: many thin, see-through
+    # wisps of loose hairs (painted by strands() in export.py), the long ones by the face and out of the tie behind
+    locks = [(-24, 62, .25, .020, -.010), (-31, 52, .34, .022, -.004), (-40, 46, .29, .024, .0), (-52, 38, .33, .022, .003), (-64, 28, .25, .024, .004), (-12, 67, .17, .017, -.018),
+             (18, 62, .18, .017, .014), (30, 56, .27, .021, .008), (41, 48, .35, .023, .004), (52, 40, .26, .024, .0), (66, 28, .31, .022, .0), (80, 18, .23, .024, .0), (-80, 18, .28, .024, .0),
+             (4, 70, .13, .014, .016), (98, 12, .27, .024, .0), (-100, 10, .24, .024, .0), (120, 8, .30, .026, .0), (-122, 6, .27, .026, .0), (140, 4, .22, .024, .006), (-142, 2, .29, .024, -.004),
+             (158, 2, .25, .024, .01), (-165, 0, .22, .024, -.01), (178, 6, .30, .026, .004)]
     for k, (az, el, L, wd, drift) in enumerate(locks):
         a_, e_ = math.radians(az), math.radians(el)
         d = np.array([math.sin(a_) * math.cos(e_), -math.cos(a_) * math.cos(e_), math.sin(e_)])
         hit = fig.skin.tree.ray_cast(Vector(c0 + d * 0.3), Vector(-d))[0]
         p = np.array(hit) + d * 0.004; g_ = np.array([d[0], d[1], 0]); g_ /= np.linalg.norm(g_)
-        vel = g_ * 0.75 + np.array([drift * 4, 0, 0.10]); o = len(P6); N = 8
-        u0, u1 = strips[k % 6]
+        vel = g_ * 0.55 + np.array([drift * 4, 0, 0.06]); o = len(P6); N = 8
+        u0, u1 = (k * 5 % 8) / 8 + 0.004, (k * 5 % 8 + 1) / 8 - 0.004
+        if rng.random() < 0.5: u0, u1 = u1, u0
         for i in range(N + 1):
             s_ = i / N
-            q, nn, _ = fig.skin.near(p); gap = 0.0045 + 0.012 * math.sin(math.pi * min(s_ * 1.3, 1))
+            q, nn, _ = fig.skin.near(p); gap = 0.0045 + 0.007 * math.sin(math.pi * min(s_ * 1.3, 1))
             dd = float(np.dot(p - q, nn))
             if dd < gap:
                 p = p + nn * (gap - dd)
-            side = np.array([-g_[1], g_[0], 0]); ww = wd * (0.25 if i == 0 else 1.0) * (0.55 + 0.6 * math.sin(math.pi * min(0.15 + s_ * 0.75, 1))) * (1 - 0.45 * s_)
-            P6 += [p - side * ww, p + side * ww]; vv = 0.455 - 0.40 * s_
+            side = np.array([-g_[1], g_[0], 0]); turn = 0.7 * math.sin(k * 2.4 + s_ * 2.2) * s_  # it twists as it hangs, so no lock is flat on to him
+            side = side * math.cos(turn) + g_ * math.sin(turn); ww = wd * (0.45 + 0.55 * min(s_ * 4, 1))
+            P6 += [p - side * ww, p + side * ww]; vv = -0.01 - 0.98 * s_
             U6 += [(u0, vv), (u1, vv)]
-            vel = vel * 0.55 + np.array([drift, 0, -0.62]); vel /= np.linalg.norm(vel)
-            p = p + (vel + side * 0.18 * math.sin(s_ * 7 + k)) * L / N
+            vel = vel * 0.45 + np.array([drift, 0, -0.75]); vel /= np.linalg.norm(vel)
+            p = p + (vel + side * 0.10 * math.sin(s_ * 5 + k)) * L / N
         F6 += [(o + i * 2, o + i * 2 + 1, o + i * 2 + 3, o + i * 2 + 2) for i in range(N)]
     P6 = np.array(P6)
     m.part("hairloose", P6, F6, np.array([U6[i] for x in F6 for i in x]), m.solid("Head", len(P6)), mat="Hair")
