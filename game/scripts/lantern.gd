@@ -77,6 +77,7 @@ func setup(m: Node) -> void:
 		if _on() and beat == "vesper":
 			_her_last())
 	hud.flicked.connect(_flicked)
+	hud.mark_stays = true
 
 
 func _hung_up() -> void:

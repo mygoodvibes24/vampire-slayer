@@ -38,6 +38,7 @@ var note_in := 0.0
 var board := {} # the switch board: {names, load (what each takes), on, most (what the battery carries), pick, said}
 var flash := 0.0 # white, for an instant
 var _goal_in := 0.0
+var mark_stays := false # indoors the mark is there all the time, the words come and go
 var _title: Font
 
 
@@ -157,7 +158,7 @@ func _draw() -> void:
 	if scene:
 		_skip()
 	elif not hero.dead():
-		if _goal_in > 0.0:
+		if _goal_in > 0.0 or mark_stays and goal_at != null:
 			_goal()
 		if use != "" and cam != null and not cam.is_position_behind(use_at):
 			var p := cam.unproject_position(use_at)
@@ -218,6 +219,7 @@ func _goal() -> void:
 	draw_rect(Rect2(mid - 34, y - px * 0.72, 68, 2), Color(LAMP, 0.7 * _goal_in))
 	if goal_at == null or cam == null:
 		return
+	var seen := maxf(_goal_in, 0.65 if mark_stays else 0.0)
 	# the mark: over the place itself, or at the side of the picture it lies beyond
 	var p: Vector3 = goal_at
 	var l := cam.global_transform.affine_inverse() * p
@@ -230,7 +232,7 @@ func _goal() -> void:
 		at = Vector2(hi.x if l.x > 0.0 else lo.x, size.y * 0.4)
 	at = at.clamp(lo, hi)
 	var k := 9.0
-	for q in [[k + 3.0, Color(0, 0, 0, 0.55 * _goal_in)], [k, Color(LAMP, 0.95 * _goal_in)]]:
+	for q in [[k + 3.0, Color(0, 0, 0, 0.55 * seen)], [k, Color(LAMP, 0.95 * seen)]]:
 		draw_colored_polygon(PackedVector2Array([at + Vector2(0, -q[0]), at + Vector2(q[0], 0), at + Vector2(0, q[0]), at + Vector2(-q[0], 0)]), q[1])
 
 
