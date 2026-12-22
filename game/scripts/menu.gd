@@ -144,16 +144,14 @@ func show_page(p: String) -> void:
 			var g := GridContainer.new()
 			g.columns = 3
 			g.add_theme_constant_override("h_separation", 46)
-			g.add_theme_constant_override("v_separation", 1)
+			g.add_theme_constant_override("v_separation", 0)
 			col.add_child(g)
 			for r in [["", "Phone", "PC  /  gamepad"],
-				["Walk", "Push the left stick a little", "W A S D  /  left stick"],
-				["Run", "Push it all the way", "W A S D  /  left stick, full"],
+				["Walk, run", "Push the left stick a little, or all the way", "W A S D  /  left stick"],
 				["Sprint", "Hold RUN while moving", "Hold Shift  /  hold LB, or L3"],
 				["Dash", "Tap RUN; backwards without the stick", "Tap Shift  /  tap LB"],
 				["Jump", "JUMP button, also up on to cars", "Space  /  A"],
-				["From the air", "JUMP, then ATTACK or KICK", "The same"],
-				["Lunge", "Tap RUN, then ATTACK", "The same"],
+				["Out of them", "ATTACK or KICK in the air; ATTACK in a dash", "The same"],
 				["Quick swing", "Tap ATTACK, up to three in a row", "Left click  /  RT or X"],
 				["Heavy swing", "Hold ATTACK; a full spin when surrounded", "Hold left click  /  hold RT or X"],
 				["Kick", "KICK button; while sprinting, a flying kick", "Right click or F  /  B or RB"],
@@ -162,13 +160,12 @@ func show_page(p: String) -> void:
 				["Reload", "By itself when it is empty or quiet", "R  /  D-pad down"],
 				["Finish", "ATTACK one on his knees or on the ground", "The same"],
 				["By the throat", "Hold ATTACK on one on his knees, or ATTACK one reeling at a wall", "The same"],
-				["Look", "Drag the right half", "Mouse  /  right stick"],
-				["Camera distance", "CAM button", "C  /  Y"],
+				["Look, distance", "Drag the right half, CAM button", "Mouse, C  /  right stick, Y"],
 				["Pause", "Button, top right", "Esc  /  Start"]]:
 				for i in 3:
 					var l := Label.new()
 					l.text = r[i]
-					l.add_theme_font_size_override("font_size", 21)
+					l.add_theme_font_size_override("font_size", 19)
 					l.add_theme_color_override("font_color", BONE if i == 0 or r[0] == "" else DIM)
 					g.add_child(l)
 			_gap(col, 8)
