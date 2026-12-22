@@ -44,3 +44,6 @@ Built by the same scripts. From outside them, all CC0:
 
 ## The pistol, 2026-12
 Nothing from outside. Pistol, holster, pouch, magazine and case are modelled by `tools/characters/pistol.py` after no real maker's gun. Its sounds (`pistol_*`, `case_drop`, `ricochet`, `holster`, `silver_burn`) are made from noise and sine waves by `tools/make_pistol_sounds.py`.
+
+## The Prologue, 2026-12
+Nothing from outside. The radio's clicks and static, the pounding, the payphone, the bolt, the lamp that goes out and the low swell (`radio_*`, `pound_*`, `ring`, `bolt`, `lamp_out`, `swell`) are made from noise and sine waves by `tools/make_story_sounds.py`. The poses (`ref_pound`, `ref_call`, `ref_pick_up`, `ref_pipe`) are set by hand in `tools/ref_moves.gd`; the pole, the payphone, the suitcase and the shoes are built in `long_night.gd`.
