@@ -19,6 +19,8 @@ A slayer who survived a vampire's bite hunts whoever is killing the bite's other
 ## Twelve years ago: the Long Night
 The city of **Harrow Point** lost power for three nights. The queen of its vampires, **Isolde Vane**, called the Sire, rose and fed. Six Lamplighters went in, led by Dominic's older sister **Tess**. Isolde was biting Dominic when Tess drove the stake through her. The queen went to ash, and Tess was lost when the cathedral fell. Dominic's heart never stopped. He woke in the sun with her strength.
 
+Dominic was 22 and it was his first real job. He lived across the river in **a cellar under a clock repair shop**: a bed, a workbench where he cast silver, the old Lamplighters' things, a map of the city. A sliding door behind it leads up to the yard. Tess had gone in ahead and left him a note: "Merrow Street. The club. Tonight. Bring the silver. Don't be late." He rode in on **his motorcycle**, alone, while everyone with a car was driving out. It is still where he left it, at the south end of Merrow Street. He tells that part himself, from now, at 34.
+
 The story given out was a gas fire. The old downtown was walled off and left.
 
 ## Why he survived (the twist)

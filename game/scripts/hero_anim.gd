@@ -258,6 +258,30 @@ func act(n: String, time: float, delta: float) -> void:
 	_finish(delta)
 
 
+## On the motorcycle: `on` (bike.gd) lays his whole pose; his eyes, his breath, his sword and his fists are his own.
+func ride(delta: float, on: Node3D, k: float) -> void:
+	t += delta
+	speed = 0.0
+	_pins.clear()
+	_slack.clear()
+	_boots.clear()
+	_landing = -1.0
+	_crouch = -1.0
+	_weight = Vector3.ZERO
+	_weight_v = Vector3.ZERO
+	on.lay(self, k)
+	fade_in(delta)
+	_eyes(delta)
+	_live(delta)
+	sheath.update(delta)
+	pistol.arm(delta)
+	show_pose()
+	sheath.place(delta)
+	pistol.place(delta)
+	pistol._fist.pose(on.close, 0.0, on.close * 0.9)
+	sheath.fist.pose(on.close * (1.0 - on.hand_off * 0.6), 0.0, on.close * 0.9)
+
+
 # ---------------------------------------------------------------- off the ground
 ## JUMP is down: his knees bend, or in a run his next step does.
 func crouch(secs: float, running: bool) -> void:

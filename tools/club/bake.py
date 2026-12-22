@@ -5,7 +5,9 @@ import sys, os, math
 import numpy as np
 import bpy
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import rooms
+sys.path.insert(0, os.environ.get("ROOMS_DIR", sys.path[0]))
+import importlib
+rooms = importlib.import_module(os.environ.get("ROOMS", "rooms")) # (tools/ride bakes its own with this)
 from kit import *
 
 name, out = sys.argv[1], sys.argv[2]
@@ -101,9 +103,15 @@ for (x, y, w, h, turn) in rects:
 uv = np.array(uv, float) / SIZE
 uv[:, 1] = 1 - uv[:, 1]
 room = mesh("room", [q[0] for q in k.solid], uv)
-attr(room, "c", [np.clip(np.array(q[1]) * MEAN.get(q[2], .9), 0, .85) for q in k.solid])
+attr(room, "c", [(.40, .35, .27) if q[2] == 17 else np.clip(np.array(q[1]) * MEAN.get(q[2], .9), 0, .85) for q in k.solid])
 skin = material("skin", False)
 room.data.materials.append(skin)
+def move_leaf(d):
+    """What opens (`k.leaf`: from which quad to which) is taken out of the way, or put back."""
+    n0, n1 = k.leaf
+    for v in room.data.vertices[n0 * 4:n1 * 4]:
+        v.co.z += d
+    room.data.update()
 
 
 def glows(which):
@@ -208,7 +216,14 @@ if second:
 data = {"rects": np.array(rects, int), "spots": np.array([(s[0], s[1]) for s in spots], int), "size": SIZE}
 for si, (ls, which) in enumerate(states):
     L, G = lamps(ls), glows(which)
-    data["lm%d" % si] = smooth(bake(room, SIZE)).astype("f4")
+    lm = bake(room, SIZE)
+    if si == 1 and getattr(k, "leaf", None): # open: the light beyond it comes in; its own light is as it was shut
+        move_leaf(-60)
+        clear = bake(room, SIZE)
+        for (x, y, w, h, _) in rects[k.leaf[0]:k.leaf[1]]:
+            clear[y:y + h, x:x + w] = lm[y:y + h, x:x + w]
+        lm = clear
+    data["lm%d" % si] = smooth(lm).astype("f4")
     keep, sc.cycles.samples = sc.cycles.samples, max(SPP * 3, 384)
     p = bake(probe, H, W).reshape(-1, 3)[:len(cards)].reshape(-1, 6, 3)
     sc.cycles.samples = keep

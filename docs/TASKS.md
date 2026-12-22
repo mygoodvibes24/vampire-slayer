@@ -18,12 +18,20 @@ One at a time, in order. **Play link:** https://mygoodvibes24.github.io/vampire-
 - [x] 10B. **The enemies look like vampires** (owner, Dec 22): four new bodies, new stances, gaits and claws, glowing eyes, fangs, coats and hair that move; Walter drives the 14. No number of the fight changed. As built: [`CHARACTERS.md`](CHARACTERS.md). Not yet played on a real phone
 - [x] 10C. **The cars drive** (owner, Dec 22). As built, below. Not yet played on a real phone
 - [x] 11. **Prologue part 2, "The Lantern"** (owner, Dec 22: go inside a nightclub, with a story and cutscenes): the opening scene, June's door, the Doorman, the hall, the dance floor, the staff rooms with the switch board, Vesper's office, the cellar, Vesper, Isolde in the tunnel. As built, below. Not yet played on a real phone
+- [x] 11B. **The Story begins in his cellar and on a motorcycle**, told by Dominic (owner, Dec 22). As built, below. Not yet played on a real phone; no recorded voice yet
 - [ ] 12. **After it:** Parry, dodge, stake finisher
 - [ ] 13. **Prologue part 3** (beats 6-7): Isolde, the bite, the title
 - [ ] 14. Tess, June and Isolde in Blender, then voices. Ask the owner before spending credits
 - [ ] 15. Act 1
 
 The order follows "Building order" in [`CAMPAIGN.md`](CAMPAIGN.md). Searching, the three powers and day and night come in with the missions that need them.
+
+## Task 11B, the ride in, as built
+- **The film** (`ride_film.gd`: the lines and 16 shots; `ride.gd`: the places and their light): the shop, the cellar, the yard, the road, the bridge, the outskirts, Merrow Street, then four shots of the old opening. It plays when The Long Night begins, not after a death or from a checkpoint. SKIP, or leaving for the menu, ends in the same function (`_ride_over`) as watching it.
+- **The motorcycle** (`bike.gd`, `tools/ride/bike.py`): our own, no maker's. Dominic's hands and boots are fitted to its grips and pegs every frame; wheels, lean, steering, stand, lamp and engine follow the speed. Parked at (-7.05, -93.2) it is solid, walked round, and can be stood on.
+- **The cellar** is made and lit by `tools/ride/lair.py` with the club's tools. All of it but the motorcycle is freed when the film ends.
+- **Voices:** none yet. The eleven lines are `intro_01` to `intro_11`. Put `game/assets/voice/intro_01.ogg` and so on there, one file a line, and import: the line then sounds and lasts as long as its file. A line without a file goes by its letters. Mono ogg Vorbis; import with `godot --headless --path game --import` and commit the `.ogg.import` files too. The words are in `TELLS` (`ride_film.gd`). The shots wait for a long line, and the music and the engine go down to 0.38 while he tells it (`sound.gd UNDER`). Test with `ride_checks.gd -- --only=voices,spoken`, then all of `ride_checks.gd` and `story_checks.gd`: the latter wants no more than 150 s of scenes in the whole mission, and it is at 148 without voices.
+- **Checks:** `ride_checks.gd`, also in the GitHub build.
 
 ## Task 10C, the cars drive, as built
 - **Traffic** (`traffic.gd`): four at once in Practice (three in Phone Mode), three behind the title. They come out of the haze at one end of Merrow Street, keep to their lane and go into the haze at the other, then come again, never the same distance apart. The parked cars, the truck and the bus stay. A mode asks with `fill` / `drive(how many, lanes)`, `send(one car)`, `stand(cars left there)`, `clear()`.

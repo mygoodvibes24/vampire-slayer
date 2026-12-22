@@ -448,29 +448,41 @@ func _story() -> void:
 		check("   nearest to one of them", near, 0.2, 9, "m")
 		check("   stood", stood, 0, 1.5, "s")
 	t.clear()
-	# the game's own one, past the car he came in
+	# the game's own one, past the motorcycle he came on; then one in the lane right beside it
 	m._start("long_night", true)
 	m.mode.cinema.drop()
 	m.set_process(false)
 	t.set_process(false)
 	var n: Node = m.mode
+	n._ride_over()
+	check("the motorcycle stands there, solid", float(n.bike.is_visible_in_tree() and not n._bike_shape.disabled), 1, 1)
 	t.clear()
 	m.street.gate(0, true)
 	n.scene = false
 	n.beat = "walk"
+	n._flows = true
 	n._did["flees"] = true
 	n._did["fled"] = true
 	h.place(Vector3(11, 0, 0), 0.0)
-	n._flees = t.send(1, 13.0)
-	n._flees.z = -40.0
-	var by := [9.0]
-	for i in int(12.0 / dt):
-		t._process(dt)
-		n._cars()
-		for c in t.out():
-			by[0] = minf(by[0], maxf(absf(c.x - 1.2) - 1.9, absf(c.z + 105.6) - 5.2))
-	check("past the car he came in, the nearest", by[0], 0.8, 3.0, "m")
-	check("   and gone", float(t.out().size()), 0, 0)
+	var beside := 0
+	for i in t.LANES.size():
+		if absf(t.LANES[i][0] - n.bike.global_position.x) < absf(t.LANES[beside][0] - n.bike.global_position.x):
+			beside = i
+	for lane in [1, beside]:
+		n._flees = t.send(lane, 13.0)
+		n._flees.z = -40.0 if t.LANES[lane][1] < 0 else -114.0
+		var by := [9.0]
+		for i in int(12.0 / dt):
+			t._process(dt)
+			n._cars()
+			t._many = 0 # (only this one)
+			for c in t.out():
+				var o: Vector3 = n.bike.global_position
+				by[0] = minf(by[0], maxf(absf(c.x - o.x) - 0.95 - 0.45, absf(c.z - o.z) - 2.4 - 1.05))
+		check("past the motorcycle he came on, lane %d, the nearest" % lane, by[0], 0.5, absf(t.LANES[lane][0] - n.bike.global_position.x) - 1.4 + 0.3, "m")
+		if lane == 1:
+			check("   and gone", float(t.out().size()), 0, 0)
+		t.clear()
 	m._title()
 	t.clear()
 

@@ -9,6 +9,7 @@ signal flicked(i: int) # a switch of the board; -1: he lets it be
 const BONE := Color(0.93, 0.91, 0.86)
 const LAMP := Color(1.0, 0.80, 0.50)
 const NAMES := {"TESS": Color(1.0, 0.80, 0.50), "DOMINIC": Color(0.78, 0.86, 0.95), "GIRL": Color(0.72, 0.92, 0.80), "JUNE": Color(0.72, 0.92, 0.80), "RUTH": Color(0.95, 0.80, 0.72), "ISOLDE": Color(0.86, 0.72, 0.95)}
+const TOLD := Color(0.97, 0.90, 0.76)
 const OTHERS := Color(0.93, 0.46, 0.38) # whoever is dead and talks
 const PX := [[27, 33, 40], [30, 36, 42]] # letters: normal, large, largest, on a big screen and on a phone
 const SKIP := Vector2(78, 74) # from the top right corner, where Pause is in play
@@ -179,11 +180,36 @@ func _put(f: Font, s: String, at: Vector2, px: int, col: Color, middle := false)
 	return w
 
 
+## He tells it, twelve years later: his words stand alone, in the letters of a book, with no name and no box.
+func telling() -> bool:
+	return lines.who == "NARRATOR"
+
+
 func subtitle_rows() -> PackedStringArray:
+	if telling():
+		return in_rows(_title, lines.text, _book_px(), room().size.x)
 	return in_rows(ThemeDB.fallback_font, lines.who + ": " + lines.text, PX[1 if phone else 0][Settings.subtitle_size], room().size.x)
 
 
+func _book_px() -> int:
+	return roundi(PX[1 if phone else 0][Settings.subtitle_size] * 1.36)
+
+
+func _tell() -> void:
+	var px := _book_px()
+	var r := room()
+	var rows := subtitle_rows()
+	var a := clampf(minf(lines.age * 2.6, lines.left * 4.0), 0.0, 1.0)
+	var step := px * 1.08
+	var top := r.end.y - step * rows.size() - 6.0
+	for i in rows.size():
+		_put(_title, rows[i], Vector2(r.get_center().x, top + step * i + px * 0.86), px, Color(TOLD, a), true)
+
+
 func _say() -> void:
+	if telling():
+		_tell()
+		return
 	var f := ThemeDB.fallback_font
 	var px: int = PX[1 if phone else 0][Settings.subtitle_size]
 	var r := room()

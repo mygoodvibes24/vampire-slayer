@@ -6,7 +6,7 @@ uniform sampler2D windows : source_color, filter_linear_mipmap, repeat_enable;
 varying vec3 wp;
 
 void vertex() {
-	wp = VERTEX;
+	wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 }
 
 void fragment() {

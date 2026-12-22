@@ -42,3 +42,6 @@ Nothing from outside. The driving cars are the parked cars' two models with whee
 
 ## The Lantern, 2026-12
 Nothing from outside but surfaces already listed above. The rooms, furniture, signs, posters and light (`club/`) are built, painted and baked by `tools/club/` (letters: Cormorant Garamond, listed above, and DejaVu Sans, free licence, only as painted pixels); the crowd is a lighter copy of the vampires above. The music (`club_*`) is an own composition, played by `tools/club/music.py` from sine, saw and noise; so are `paper`, `door_big`, `crowd_hiss`, `music_stop`, `switch_big`, `lift_*`.
+
+## The motorcycle and the ride in, 2026-12
+Nothing from outside but surfaces and letters already listed above. The motorcycle (`ride/bike*`) is modelled and baked in Blender by `tools/ride/bike.py` after no real maker's; the cellar, its papers, map and photographs (`ride/lair*`, `ride/papers.jpg`) by `tools/ride/lair.py` and `papers.py`. The road, bridge and city are built by `scripts/ride.gd`. The sounds and the music (`bike_*`, `lair_*`, `ride_music`) are made from noise and sine waves by `tools/ride/sounds.py`.

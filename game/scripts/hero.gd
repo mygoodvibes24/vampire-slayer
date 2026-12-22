@@ -526,6 +526,7 @@ func _bind(delta: float) -> void:
 		bound.emit()
 
 
+var posed := Callable() # in a scene: whoever puts his whole body where it is (seconds since the last frame)
 var looks_to = null # in a scene (cinema.gd): the place he looks at
 
 
@@ -548,6 +549,9 @@ func revive() -> void:
 # ---------------------------------------------------------------- every frame
 func _process(delta: float) -> void:
 	delta = minf(delta, 0.05)
+	if posed.is_valid(): # (a scene has him: on the motorcycle, bike.gd)
+		posed.call(delta)
+		return
 	_button(delta)
 	if freeze > 0.0:
 		var held := minf(freeze, delta)
