@@ -439,6 +439,7 @@ func _leaves() -> void:
 	for b in m.menu.find_children("*", "Button", true, false):
 		if b.text == "Main menu" and not b.is_queued_for_deletion():
 			b.pressed.emit()
+	await process_frame
 	yes("dead, then Main menu", m.state == m.TITLE and not h.dead() and m.menu.page == "main")
 
 

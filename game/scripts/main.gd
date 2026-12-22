@@ -330,7 +330,7 @@ func _ui() -> void:
 	menu.play.connect(func(): _start("practice"))
 	menu.story.connect(func(anew): _start("long_night", anew))
 	menu.resume.connect(_resume)
-	menu.to_title.connect(_title)
+	menu.to_title.connect(_title, CONNECT_DEFERRED) # (the button that says so is on the page it takes away)
 	menu.again.connect(_retry)
 	for n in modes: # (after the hero, the sound and the picture are there)
 		if n != "practice":
