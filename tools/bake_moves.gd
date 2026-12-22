@@ -4,7 +4,7 @@ extends SceneTree
 ## by shares of its own arms and legs, ground distances by the length of its legs. Run it again after a
 ## move or a body has changed:
 ##
-##   godot --headless --path game -s "$PWD/tools/bake_moves.gd"
+##   godot --headless --path game -s "$PWD/tools/bake_moves.gd" [-- --who=driver,waitress]
 ##
 ## HOW A MOVE IS WRITTEN. Degrees and seconds; metres are those of a man with 0.80 m legs. He starts at
 ## 0,0 facing +Z; +X is his LEFT. Angles to the left, and up, are positive. Angles are plain numbers, never
@@ -16,7 +16,8 @@ extends SceneTree
 ##   rows close together and then the same value again.
 ##     hip   [x, y, z]  where the hips are on the ground, y = metres above (+) or below (-) standing
 ##     pel   [turn, lean forward, lean to his left]  of the pelvis;  chest  the same for the rib cage
-##     look  [turn, up]  of the face
+##           (a fourth number in both rolls him about his own spine: lying on his side)
+##     look  [turn, up]  of the face;  a third number lays the head to his left, a fourth rolls it
 ##     r, l  [turn, up, reach]  right / left hand seen from its shoulder; the turn counts from the chest's
 ##           own turn, reach 1 = straight arm
 ##     re, le [x, y, z]  which way that elbow points (x to his left, z ahead of the chest)
@@ -28,7 +29,7 @@ extends SceneTree
 ##           ground's own axes; where the knee points; toes pulled up (-) or stretched (+)
 ##     Two "on" rows with nothing between them make a step; "lift" (metres) sets how high.
 ##   "len" seconds;  "lag" seconds the chest follows the hips, and again the arms the chest
-##   "bare": true: no sword in the right hand;  "rig": "hero" (the default) or "vampire";  "loop": true for a stance
+##   "bare": true: no sword in the right hand;  "rig": "hero" (the default), "vampire" (all of them) or one of them;  "loop": true for a stance
 
 const BodyAnim = preload("res://scripts/body_anim.gd")
 const Characters = preload("res://scripts/characters.gd")
@@ -55,7 +56,12 @@ var _say := []
 
 func _initialize() -> void:
 	var data = load((get_script() as Script).resource_path.get_base_dir().path_join("ref_moves.gd"))
+	var only := ""
+	for s in OS.get_cmdline_user_args():
+		only = s.trim_prefix("--who=") if s.begins_with("--who=") else only
 	for who in Characters.ALL:
+		if only != "" and not who in only.split(","):
+			continue
 		var c: Dictionary = Characters.ALL[who]
 		var model := Characters.make(who)
 		a = BodyAnim.new()
@@ -75,7 +81,8 @@ func _initialize() -> void:
 		print("\n%s: legs %.3f" % [who, leg_len("Left")])
 		var lib := AnimationLibrary.new()
 		for n in data.MOVES:
-			if data.MOVES[n].get("rig", "hero") == c.rig:
+			var rig: String = data.MOVES[n].get("rig", "hero")
+			if rig == who or (rig == "vampire" and c.rig == "vampire"):
 				lib.add_animation(n, bake(n, data.MOVES[n]))
 		print("saved ", ResourceSaver.save(lib, c.moves, ResourceSaver.FLAG_COMPRESS))
 		model.free()
@@ -128,7 +135,8 @@ func track(m: Dictionary, ch: String, t: float) -> Array:
 
 # ---------------------------------------------------------------- turns
 func turn(v: Array) -> Basis:
-	return Basis(Vector3.UP, deg_to_rad(v[0])) * Basis(Vector3.RIGHT, deg_to_rad(v[1])) * Basis(Vector3.BACK, deg_to_rad(-v[2] if v.size() > 2 else 0.0))
+	var b := Basis(Vector3.UP, deg_to_rad(v[0])) * Basis(Vector3.RIGHT, deg_to_rad(v[1])) * Basis(Vector3.BACK, deg_to_rad(-v[2] if v.size() > 2 else 0.0))
+	return b * Basis(Vector3.UP, deg_to_rad(v[3])) if v.size() > 3 else b
 
 
 func way(yaw: float, up: float) -> Vector3:
@@ -217,12 +225,12 @@ func solve(m: Dictionary, t: float) -> Dictionary:
 		worst.sink = maxf(worst.get("sink", 0.0), sink)
 		a.hips.y -= sink
 	var part := func(f: float) -> Basis:
-		return turn([lerpf(pel[0], chest[0], f), lerpf(pel[1], chest[1], f), lerpf(pel[2], chest[2], f)])
+		return turn(range(mini(pel.size(), chest.size())).map(func(i): return lerpf(pel[i], chest[i], f)))
 	put("Spine02", part.call(0.3) * rest("Spine02").basis)
 	put("Spine01", part.call(0.65) * rest("Spine01").basis)
 	put("Spine", turn(chest) * rest("Spine").basis)
 	var c := turn(chest)
-	var face := turn([look[0], -look[1]])
+	var face := turn([look[0], -look[1]] + look.slice(2))
 	put("neck", Basis(c.get_rotation_quaternion().slerp(face.get_rotation_quaternion(), 0.45)) * rest("neck").basis)
 	put("Head", face * rest("Head").basis)
 	for s in ["Left", "Right"]:

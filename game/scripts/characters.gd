@@ -14,7 +14,16 @@ extends RefCounted
 ##           are. Long legs need not mean wide stands, and the reach of the blows stays as it was tuned
 ##   looks   the model's own material names -> settings of the people's shader
 ##   grip    the sword in the right hand bone's space: blade along +Z, +Y the edge facing away from the arm
+##   height, bulk  a vampire's: metres; how wide he is to walk into, beside a slim man
+##   idle    his own stance, one of the hand-posed moves
+##   claws   how far his fingers are bent, 0 to 1
+##   hang    radians his head hangs in that stance: he lifts it that much to look at the hero
+##   twitch  seconds: he goes through his stance in snatches this long
+##   hit     where a blade or boot finds him: [joint, joint, radius (, metres on along the second)]
+##   wear    the colours he comes in, over his pictures: skin, cloth1, cloth2, hair
 ##   mount   the sheathed sword at rest, in skeleton space, carried by `mount_bone`
+
+const WS = preload("res://scripts/world_scale.gd")
 
 const ALL := {
 	"hero": {
@@ -34,11 +43,46 @@ const ALL := {
 		"mount_bone": "Spine01",
 		"mount": Transform3D(Vector3(0.01226, -0.02303, -0.99966), Vector3(0.88274, 0.46986, 0.00000), Vector3(0.46970, -0.88244, 0.02609), Vector3(-0.16500, 1.64000, -0.12717)),
 	},
-	"vampire": {
+	"driver": {
+		"scene": "res://assets/characters/driver/driver.glb",
+		"clips": "res://assets/characters/driver/clips.res",
+		"moves": "res://assets/characters/driver/moves.res",
+		"rig": "vampire",
+		"textures": "res://assets/characters/driver/driver_%s_%s",
+		"height": WS.DRIVER_H,
+		"bulk": 1.1,
+		"idle": "ref_idle_driver",
+		"claws": 0.16,
+		"hang": 0.32,
+		"hit": [["Hips", "Spine01", 0.20], ["Spine01", "Spine", 0.18], ["neck", "Head", 0.10, 0.10], ["LeftArm", "LeftForeArm", 0.06], ["RightArm", "RightForeArm", 0.06],
+			["LeftForeArm", "LeftHand", 0.05], ["RightForeArm", "RightHand", 0.05], ["LeftUpLeg", "LeftLeg", 0.09], ["RightUpLeg", "RightLeg", 0.09], ["LeftLeg", "LeftFoot", 0.065], ["RightLeg", "RightFoot", 0.065]],
+		"wear": [{},
+			{"skin": Color(0.80, 0.74, 0.70), "cloth1": Color(0.92, 0.80, 0.62), "cloth2": Color(1.9, 1.5, 1.1), "hair": Color(2.6, 2.4, 2.2)},
+			{"skin": Color(0.55, 0.47, 0.43), "cloth1": Color(0.62, 0.72, 0.70), "cloth2": Color(1.0, 1.5, 1.3), "hair": Color(0.45, 0.45, 0.45)}],
+	},
+	"old": {
 		"scene": "res://assets/characters/vampire.scn",
 		"moves": "res://assets/characters/vampire_moves.res",
 		"rig": "vampire",
-		"textures": "res://assets/characters/vampire_%s.jpg",
+		"textures": "res://assets/characters/%s_%s",
+		"body": "vampire",
+		"height": 1.82,
+		"bulk": 1.0,
+		"idle": "idle",
+		"hit": [["Hips", "Head", 0.25, 0.1], ["LeftUpLeg", "LeftFoot", 0.12], ["RightUpLeg", "RightFoot", 0.12]],
+		"wear": [{"tint": Color(0.72, 0.66, 0.6)}],
+	},
+	"olddoor": {
+		"scene": "res://assets/characters/vampire.scn",
+		"moves": "res://assets/characters/vampire_moves.res",
+		"rig": "vampire",
+		"textures": "res://assets/characters/%s_%s",
+		"body": "vampire",
+		"height": 2.30,
+		"bulk": 1.2,
+		"idle": "idle",
+		"hit": [["Hips", "Head", 0.30, 0.1], ["LeftUpLeg", "LeftFoot", 0.12], ["RightUpLeg", "RightFoot", 0.12]],
+		"wear": [{"tint": Color(0.5, 0.46, 0.46)}],
 	},
 }
 

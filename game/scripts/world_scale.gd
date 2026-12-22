@@ -5,7 +5,8 @@ extends RefCounted
 
 # ---- people (feet to the top of the hair)
 const HERO_H := 1.83
-const FLEDGLING_H := [1.70, 1.82]
+const DRIVER_H := 1.78
+const WAITRESS_H := 1.68
 const DOORMAN_H := 2.30
 
 # ---- the camera

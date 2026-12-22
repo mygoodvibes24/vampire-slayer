@@ -10,6 +10,7 @@ signal landed(who: Node) # on his back, after a kick
 const Characters = preload("res://scripts/characters.gd")
 const BodyAnim = preload("res://scripts/body_anim.gd")
 const Street = preload("res://scripts/street.gd")
+const Hands = preload("res://scripts/hands.gd")
 
 enum { STAND, STAGGER, DYING, BURNING, GONE, RETURNING, KNOCKED }
 
@@ -25,9 +26,12 @@ const SLIDE := 15.0 # m/s lost each second on the wet street
 const LENGTH := 1.15 # metres of him behind his hips, lying: no wall may be nearer than that
 const WATCH := 7.0 # metres: he turns to a hero this near
 const FAR := 44.0 # metres: in Phone Mode he is not drawn beyond this, lost in the mist
+const NEAR := [15.0, 8.0] # metres from the camera (PC, Phone Mode): beyond it the copy with a quarter of the triangles
+const REACH := 0.05 # metres past his skin that still count
 const TRUNK := [["Spine02", 0.35], ["Spine01", 0.35], ["Spine", 0.4], ["neck", 0.35], ["Head", 0.3]]
 
 var kind := ""
+var who := "" # his entry in characters.gd
 var height := 1.8
 var bulk := 1.0
 var tough := false # only a heavy swing makes him flinch
@@ -39,7 +43,11 @@ var since_hit := 99.0
 var model: Node3D
 var mat: ShaderMaterial
 var burn_mat: ShaderMaterial
+var hair_mat: ShaderMaterial
+var jaw := -1
+var _gape := 0.0 # his mouth, wider than it hangs
 var mesh: MeshInstance3D
+var far_mesh: MeshInstance3D
 var anim := BodyAnim.new()
 var home := Vector3.ZERO
 var returns := true # back at his post some seconds after he dies (Practice); a mission clears it
@@ -64,11 +72,13 @@ var _next_wound := 0
 var _dead_t := 0.0
 
 
-func setup(n: String, h: float, at: Vector3, yaw: float, wide: float, tint: Color, spill: Texture2D, hp: float) -> void:
+func setup(n: String, w: String, at: Vector3, yaw: float, variant: int, spill: Texture2D, hp: float) -> void:
 	name = n + "Body"
 	kind = n
-	height = h
-	bulk = wide
+	who = w
+	var c: Dictionary = Characters.ALL[who]
+	height = c.height
+	bulk = c.bulk
 	health = hp
 	health_max = hp
 	collision_layer = 8
@@ -79,39 +89,78 @@ func setup(n: String, h: float, at: Vector3, yaw: float, wide: float, tint: Colo
 	home_yaw = yaw
 	position = home
 	shape = CollisionShape3D.new()
-	var c := CapsuleShape3D.new()
-	c.radius = 0.28 * bulk
-	c.height = h
-	shape.shape = c
-	shape.position.y = h * 0.5
+	var cap := CapsuleShape3D.new()
+	cap.radius = 0.28 * bulk
+	cap.height = height
+	shape.shape = cap
+	shape.position.y = height * 0.5
 	add_child(shape)
-	model = Characters.make("vampire")
+	model = Characters.make(who)
 	model.name = n
 	add_child(model)
 	mesh = model.get_node("Skeleton3D/Mesh")
-	mat = ShaderMaterial.new()
-	mat.shader = load("res://shaders/character_wound.gdshader")
-	burn_mat = ShaderMaterial.new()
-	burn_mat.shader = load("res://shaders/character_burn.gdshader")
-	for m in [mat, burn_mat]:
-		for t in ["albedo", "normal", "orm"]:
-			m.set_shader_parameter(t + "_tex", load(Characters.ALL.vampire.textures % t))
-		m.set_shader_parameter("spill_map", spill)
-		m.set_shader_parameter("tint", tint)
-	mesh.material_override = mat
-	mesh.extra_cull_margin = 1.0
-	mesh.layers = 2 # they stand on the sidewalk: left out of the road's mirror
-	mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	var s := h / mesh.mesh.get_aabb().size.y
-	model.scale = Vector3(s * bulk, s, s * bulk)
-	model.position.y = 0.026 * h # his idle stands a little deep
+	far_mesh = model.get_node_or_null("Skeleton3D/MeshFar")
+	var wear: Dictionary = c.wear[variant % (c.wear as Array).size()]
+	mat = _stuff("character_wound", "body", spill, wear)
+	burn_mat = _stuff("character_burn", "body", spill, wear)
+	for m: MeshInstance3D in [mesh, far_mesh]:
+		if m == null:
+			continue
+		if m.mesh.get_surface_count() > 1:
+			if hair_mat == null:
+				hair_mat = _stuff("hair_burn", "hair", spill, wear)
+				hair_mat.set_shader_parameter("has_orm", 0.0)
+				hair_mat.set_shader_parameter("gloss", 0.12)
+				hair_mat.set_shader_parameter("tint", wear.get("hair", Color.WHITE))
+			m.set_surface_override_material(1, hair_mat)
+		m.extra_cull_margin = 1.0
+		m.layers = 2 # they stand on the sidewalk: left out of the road's mirror
+		m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_wear(mat)
+	if c.has("body"): # (the old one, stretched)
+		var k := height / mesh.mesh.get_aabb().size.y
+		model.scale = Vector3(k * bulk, k, k * bulk)
+		model.position.y = 0.026 * height
 	model.rotation.y = yaw
-	anim.setup_clips(model, ["idle", "stagger", "death", "ref_knocked"])
-	var p: Vector3 = (anim.clips.idle.a as Animation).position_track_interpolate(anim.clips.idle.pos, 0.0)
-	anim.centre = Vector2(p.x, p.z)
+	for s in ["Left", "Right"]:
+		var h := Hands.new()
+		if h.setup(model.get_node("Skeleton3D"), s):
+			h.pose(c.get("claws", 0.1))
+	anim.setup_clips(model, [c.idle, "stagger", "death", "ref_knocked"])
+	anim.clips.idle = anim.clips[c.idle]
+	jaw = anim.skel.find_bone("Jaw")
 	_steps = anim.steps(anim.clips.stagger)
 	_idle_t = randf() * 3.0
 	_pose(0.0)
+
+
+func _stuff(shader: String, part: String, spill: Texture2D, wear: Dictionary) -> ShaderMaterial:
+	var m := ShaderMaterial.new()
+	m.shader = load("res://shaders/%s.gdshader" % shader)
+	m.set_shader_parameter("spill_map", spill)
+	for t in ["albedo", "normal", "orm"]:
+		for e in [".jpg", ".png"]:
+			var p: String = (Characters.ALL[who].textures as String) % [Characters.ALL[who].get("body", part), t] + e
+			if ResourceLoader.exists(p):
+				m.set_shader_parameter(t + "_tex", load(p))
+	m.set_shader_parameter("tint", wear.get("tint", Color.WHITE))
+	for k in ["skin", "cloth1", "cloth2"]:
+		if wear.has(k):
+			m.set_shader_parameter(k + "_tint", wear[k])
+	return m
+
+
+func _wear(m: ShaderMaterial) -> void:
+	mesh.set_surface_override_material(0, m)
+	if far_mesh != null:
+		far_mesh.set_surface_override_material(0, m)
+
+
+## How burnt away and how see-through he is, for all he is made of.
+func _burn(k: String, v: Variant) -> void:
+	burn_mat.set_shader_parameter(k, v)
+	if hair_mat != null:
+		hair_mat.set_shader_parameter(k, v)
 
 
 func alive() -> bool:
@@ -127,16 +176,18 @@ func standing() -> bool:
 func touched_by(a: Vector3, b: Vector3) -> Array:
 	if state == KNOCKED and _t > DOWN_AT * 0.8 and _t < UP_AT - 0.3: # down there nothing reaches him
 		return []
-	var foot := global_position + Vector3.UP * 0.35
-	var top := global_position + Vector3.UP * (height - 0.12)
-	var p := Geometry3D.get_closest_points_between_segments(a, b, foot, top)
-	var r := 0.25 * bulk
-	var gap := p[0].distance_to(p[1])
-	if gap > r + 0.05:
-		return []
-	# the wound shows on the side he was struck from
-	var out := (a - p[1]) * Vector3(1, 0, 1)
-	return [p[1] + (out.normalized() if out.length() > 0.01 else Vector3.BACK) * r * 0.75]
+	var x := model.global_transform
+	var best: Array = []
+	var least := REACH
+	for h in Characters.ALL[who].hit: # the limbs and trunk he is made of, as he stands now
+		var p := Geometry3D.get_closest_points_between_segments(a, b, x * anim.bone_at(h[0]).origin, x * (anim.bone_at(h[1]) * Vector3(0, h[3] if h.size() > 3 else 0.0, 0)))
+		var gap: float = p[0].distance_to(p[1]) - h[2]
+		if gap < least:
+			least = gap
+			# the wound shows on the side he was struck from
+			var out := (a - p[1]) * Vector3(1, 0, 1)
+			best = [p[1] + (out.normalized() if out.length() > 0.01 else Vector3.BACK) * h[2] * 0.9]
+	return best
 
 
 ## A cut or a kick: `along` is the way it was going, `from` where the one who did it stands, `shove` how
@@ -312,7 +363,7 @@ func _process(delta: float) -> void:
 				ashes.emit(self)
 		BURNING:
 			_dead_t += delta
-			burn_mat.set_shader_parameter("burn", clampf(_t / BURN, 0.0, 1.0) * 1.15)
+			_burn("burn", clampf(_t / BURN, 0.0, 1.0) * 1.15)
 			if _t >= BURN:
 				state = GONE
 				model.visible = false
@@ -321,13 +372,19 @@ func _process(delta: float) -> void:
 			if returns and _dead_t >= BACK_AFTER and (hero == null or hero.global_position.distance_to(home) > 1.3):
 				_return()
 		RETURNING:
-			burn_mat.set_shader_parameter("burn", (1.0 - clampf(_t / 1.1, 0.0, 1.0)) * 1.15)
+			_burn("burn", (1.0 - clampf(_t / 1.1, 0.0, 1.0)) * 1.15)
 			if _t >= 1.1:
 				state = STAND
-				mesh.material_override = mat
+				_burn("burn", 0.0)
+				_wear(mat)
 	var far := FAR if get_node("/root/Settings").phone_mode else 0.0 # (by path: the checks load this file early)
-	if mesh.visibility_range_end != far:
-		mesh.visibility_range_end = far
+	var near: float = NEAR[1 if far > 0.0 else 0]
+	if far_mesh != null and mesh.visibility_range_end != near:
+		mesh.visibility_range_end = near
+		mesh.visibility_range_end_margin = 0.6
+		far_mesh.visibility_range_begin = near
+		far_mesh.visibility_range_begin_margin = 0.6
+		far_mesh.visibility_range_end = far
 	if state != GONE:
 		_pose(delta)
 		_show_wounds(delta)
@@ -350,12 +407,12 @@ func _step_aside(from: Vector3, delta: float) -> void:
 	var was := _veil
 	_veil = move_toward(_veil, want, delta * 5.0)
 	if _veil != was:
-		burn_mat.set_shader_parameter("veil", _veil)
+		_burn("veil", _veil)
 	if alive():
 		var m := burn_mat if _veil > 0.0 else mat
-		if mesh.material_override != m:
-			burn_mat.set_shader_parameter("burn", 0.0)
-			mesh.material_override = m
+		if mesh.get_surface_override_material(0) != m:
+			_burn("burn", 0.0)
+			_wear(m)
 
 
 ## The kick's push, spent in the air slowly and on the street fast.
@@ -397,7 +454,7 @@ func _eyes(delta: float) -> void:
 	if hero != null and (state == STAND or state == STAGGER) and hero.global_position.distance_to(global_position) < WATCH:
 		var to := hero.global_position + Vector3.UP * 1.65 - global_position - Vector3.UP * height * 0.92
 		want.x = clampf(wrapf(atan2(to.x, to.z) - model.rotation.y, -PI, PI), -1.1, 1.1)
-		want.y = clampf(atan2(to.y, Vector2(to.x, to.z).length()), -0.5, 0.4)
+		want.y = clampf(atan2(to.y, Vector2(to.x, to.z).length()), -0.5, 0.4) + Characters.ALL[who].get("hang", 0.0)
 	_look = _look.lerp(want, 1.0 - exp(-5.0 * delta))
 	if _look.length() < 0.005:
 		return
@@ -423,8 +480,8 @@ func _go(m: Vector3) -> void:
 
 
 func _burn_from(v: float) -> void:
-	burn_mat.set_shader_parameter("burn", v)
-	mesh.material_override = burn_mat
+	_burn("burn", v)
+	_wear(burn_mat)
 
 
 func _return() -> void:
@@ -451,7 +508,8 @@ func reset() -> void:
 	state = STAND
 	freeze = 0.0
 	anim._fade = 0.0
-	mesh.material_override = mat
+	_burn("burn", 0.0)
+	_wear(mat)
 	_pose(0.0)
 	_show_wounds(0.0)
 
@@ -459,7 +517,7 @@ func reset() -> void:
 # ---------------------------------------------------------------- his body
 func _pose(delta: float) -> void:
 	var c: Dictionary = anim.clips.idle
-	anim.mix(c, fposmod(_idle_t * 0.8, c.len))
+	anim.mix(c, fposmod(_idle_at(), c.len))
 	match state:
 		STAGGER:
 			anim.mix(anim.clips.stagger, _stagger_time(), 1.0, PackedFloat32Array(), true)
@@ -490,13 +548,26 @@ func _pose(delta: float) -> void:
 			var parent := g * anim.q[i].inverse()
 			anim.q[i] = (parent.inverse() * Quaternion(axis, turn.length() * b[1]) * g).normalized()
 	_eyes(delta)
+	if jaw >= 0:
+		var wide := 1.0 if state in [STAGGER, DYING, BURNING] or (state == KNOCKED and _t < 0.9) or since_hit < 0.45 else 0.0
+		_gape = move_toward(_gape, wide, delta * (9.0 if wide > _gape else 2.5))
+		anim.q[jaw] = anim.rest_q[jaw] * Quaternion(anim.skel.get_bone_global_rest(jaw).basis.inverse() * Vector3.RIGHT, _gape * 0.22)
 	anim.fade_in(delta)
 	anim.show_pose()
 
 
+## Where he is in his stance. A twitchy one goes through it in snatches: still, then all at once.
+func _idle_at() -> float:
+	var beat: float = Characters.ALL[who].get("twitch", 0.0)
+	if beat <= 0.0:
+		return _idle_t
+	var i := floorf(_idle_t / beat)
+	return (i + smoothstep(0.0, 0.32, _idle_t / beat - i)) * beat
+
+
 func _show_wounds(delta: float) -> void:
 	if state == BURNING or state == RETURNING:
-		burn_mat.set_shader_parameter("burn_from", _chest() * Vector3(_last_wound.x, _last_wound.y, _last_wound.z))
+		_burn("burn_from", _chest() * Vector3(_last_wound.x, _last_wound.y, _last_wound.z))
 	var any := false
 	for i in 2:
 		var w: Vector4 = _wounds[i]

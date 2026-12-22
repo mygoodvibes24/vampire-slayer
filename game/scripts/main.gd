@@ -136,12 +136,12 @@ func _environment() -> void:
 
 
 # ---------------------------------------------------------------- vampires
-## Puts a vampire at a post, `h` metres tall; `bulk` thickens trunk and limbs. A `tough` one only
-## flinches at a heavy swing.
-func vampire(n: String, h: float, at: Vector3, yaw: float, bulk: float, tint: Color, health: float, tough := false) -> Vampire:
+## Puts a vampire at a post: `who` is his entry in characters.gd, `variant` which of its colours he wears. A
+## `tough` one only flinches at a heavy swing.
+func vampire(n: String, who: String, at: Vector3, yaw: float, variant: int, health: float, tough := false) -> Vampire:
 	var v := Vampire.new()
 	add_child(v)
-	v.setup(n, h, at, yaw, bulk, tint, street.spill_tex, health)
+	v.setup(n, who, at, yaw, variant, street.spill_tex, health)
 	v.tough = tough
 	v.hero = hero
 	v.fell.connect(func(w):
@@ -153,7 +153,7 @@ func vampire(n: String, h: float, at: Vector3, yaw: float, bulk: float, tint: Co
 		effects.burn(w)
 		sound.play("burn", w.global_position))
 	vampires.append(v)
-	folk.append({"node": v.model, "height": h, "kind": n, "who": v})
+	folk.append({"node": v.model, "height": v.height, "kind": n, "who": v})
 	return v
 
 

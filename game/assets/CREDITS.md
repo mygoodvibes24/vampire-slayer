@@ -22,3 +22,9 @@ Built by the scripts in `tools/characters/`. Everything outside those scripts is
   - `faceunits01`, `visemes02` (Mika Suominen): the face shapes
 - Clothes, boots, hair, beard, strap, scabbard, sword hilt and all other surfaces: modelled and painted by the scripts
 - Sword blade: the one above, carried over
+
+## The driver (`characters/driver/`), made here in Blender, 2026-12
+Built by the scripts in `tools/characters/folk/`. Everything outside those scripts is CC0:
+- Base body, shape targets and weights: MakeHuman, as for Dominic, with the same `hands01` fingers and knuckles
+- From MakeHuman's own system assets (released as CC0, September 2020): `male_casualsuit01` (cut into a shirt and trousers), `shoes04`, `short04` hair (cut down to a fringe), and the fine detail of the skin `old_caucasian_male`
+- Tie, teeth, eyes, badge, patches, blood and all colours: modelled and painted by the scripts

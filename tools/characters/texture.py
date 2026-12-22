@@ -187,6 +187,7 @@ class Sheet:
         s.uv = np.zeros((n, n, 2), np.float32)
         s.part = np.full((n, n), -1, np.int16)
         s.chart = np.full((n, n), -1, np.int32)
+        s.face = np.zeros((n, n), np.int32); s.slope = []  # each triangle's way along its first picture's u and v
 
     def add(s, o, pid):
         me = o.data
@@ -198,6 +199,10 @@ class Sheet:
         v = coords(me); f = np.array(polys(me)); u = uvs(o).reshape(-1, 3, 2) * s.n
         m = uvs(o, "mh").reshape(-1, 3, 2)
         lab = islands(u / s.n, f)
+        first = sum(map(len, s.slope))
+        e1, e2, m1, m2 = v[f[:, 1]] - v[f[:, 0]], v[f[:, 2]] - v[f[:, 0]], m[:, 1] - m[:, 0], m[:, 2] - m[:, 0]
+        det = m1[:, 0] * m2[:, 1] - m2[:, 0] * m1[:, 1]; det = np.where(np.abs(det) < 1e-12, 1e-12, det)[:, None]
+        s.slope.append(np.stack([(e1 * m2[:, 1:] - e2 * m1[:, 1:]) / det, (e2 * m1[:, :1] - e1 * m2[:, :1]) / det], 1))
         for i in range(len(f)):
             t = u[i]
             x0, y0 = np.floor(t.min(0) - 1.0).astype(int); x1, y1 = np.ceil(t.max(0) + 1.0).astype(int)
@@ -226,6 +231,7 @@ class Sheet:
             s.uv[yy, xx] = w @ m[i]
             s.part[yy, xx] = pid
             s.chart[yy, xx] = pid * 100000 + lab[i]
+            s.face[yy, xx] = first + i
 
 
 def fine(o, p):
@@ -287,6 +293,7 @@ def bake(names, tag, margin):
         else:
             q, nn, cu, br = p, s.Nl[m].astype(float), np.zeros(len(p)), np.zeros(len(p))
         PLACE[n] = p
+        PLACE["slope"] = np.concatenate(s.slope)[s.face[m]]
         h, c, r, k, a = paint(n, q, nn, cu, br, s.uv[m].astype(float), s.Nl[m].astype(float))
         hgt[m] = h; col[m] = c; rough[m] = r; met[m] = k; nor[m] = nn; ao0[m] = a
         print("  ", n, round(time.time() - t0, 1), "s", m.sum())

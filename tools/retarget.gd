@@ -219,6 +219,16 @@ func _carry(src: Body, dst: Body, n: String) -> Animation:
 				an.remove_track(i)
 	print("%-14s %.2f s, legs %.3f of the old, %.3f to %.3f lower, forearm rolls %.0f wrist bends %.0f" % [n, c.len, leg, Array(drops).min(), Array(drops).max(), worst.x, worst.y])
 	worst = Vector2.ZERO
+	if n == "stagger": # it travels by its steps, and flatter feet would hide them: they are kept as the old body took them
+		src.a.centre = Vector2(src.a.hips.x, src.a.hips.z)
+		var steps := src.a.steps(c)
+		for k in ["root", "left", "right"]:
+			var way := PackedVector2Array()
+			for v: Vector2 in steps[k]:
+				way.append(v * leg)
+			an.set_meta(k, way)
+		for k in ["left_on", "right_on"]:
+			an.set_meta(k, steps[k])
 	return an
 
 

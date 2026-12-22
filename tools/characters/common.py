@@ -10,7 +10,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(os.path.dirname(HERE))
 WORK = os.environ.get("CHAR_WORK", "/tmp/characters")
 PACKS = os.path.join(WORK, "dl", "x")
-OUT = os.path.join(WORK, "out")
+OUT = os.environ.get("CHAR_OUT", os.path.join(WORK, "out"))  # (folk/ keeps each person apart)
 os.makedirs(OUT, exist_ok=True)
 
 
@@ -72,6 +72,7 @@ def new_mesh(name, v, f, uv=None, mat=None, smooth=True):
 
 
 def only(ob):
+    bpy.context.view_layer.update()
     for o in bpy.context.view_layer.objects:
         o.select_set(False)
     ob.hide_set(False)
