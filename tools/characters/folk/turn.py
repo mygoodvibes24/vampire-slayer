@@ -36,7 +36,7 @@ def stand(hiss=0.0):
             if c + S[0] + "1" in B:
                 P.turn(a, c + S[0] + "1", Y, (ad * 0.62) * s); P.turn(a, c + S[0] + "1", X, 2 if c[-1] == "F" else -2)
         e, sh = B[S + "ForeArm"].head_local, B[S + "Arm"].head_local; dn = math.degrees(math.atan2(e.z - sh.z, abs(e.x - sh.x)))
-        P.turn(a, S + "Shoulder", Y, 4 * s); P.turn(a, S + "Arm", Y, (90 + dn - 10) * s); P.turn(a, S + "Arm", X, 9); P.turn(a, S + "ForeArm", X, 26); P.turn(a, S + "Hand", Z, -40 * s); P.curl(a, S, 8)
+        P.turn(a, S + "Shoulder", Y, 4 * s); P.turn(a, S + "Arm", Y, (90 + dn - 10) * s); P.turn(a, S + "Arm", X, 9); P.turn(a, S + "ForeArm", X, -6); P.curl(a, S, 8)
     P.turn(a, "Head", X, 9); P.turn(a, "neck", X, 2); P.turn(a, "Spine", X, -3)
     if "HairF" in B:
         bpy.context.view_layer.update(); a.pose.bones["HairF"].matrix = a.pose.bones["Spine"].matrix @ B["Spine"].matrix_local.inverted() @ B["HairF"].matrix_local
