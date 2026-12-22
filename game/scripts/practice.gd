@@ -2,7 +2,7 @@ extends Node
 ## Practice: the open street, and the vampires in it. At first it is calm: two fledglings some way up the road who
 ## have not noticed him, the Doorman at the club's door. They wake and hunt (pack.gd, hunter.gd). When a group is
 ## ash the street is quiet for a while, then the next one is there, harder than the last, for as long as he lives;
-## when he dies the same group is tried again from where he met it. With Vampires attack off (Options) nobody
+## when he dies the same group is tried again from where he met it. With "they attack" off (Options) nobody
 ## hunts: they stand at their posts to be practised on, and are back some seconds after each death.
 ##
 ## main.gd owns the street, the hero, the screens and the fighting; a mode owns who is out there and what happens to

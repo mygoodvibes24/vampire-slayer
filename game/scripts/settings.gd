@@ -16,6 +16,10 @@ var passive := false # practise in peace: the vampires only stand there
 var shake := true # the camera is knocked when the sword lands
 var sound_volume := 0.8
 var street_volume := 0.7
+var subtitles := true
+var subtitle_size := 0 # 0 normal, 1 large, 2 largest
+var reminders := true # after a while without getting on, a mission says again what there is to do
+var saves := {} # mission -> {"at": the checkpoint's number, ...}: how far he has got in each (mission.gd)
 var touch_device := false
 
 
@@ -34,13 +38,19 @@ func _is_touch_device() -> bool:
 	return OS.has_feature("mobile")
 
 
+## A test (godot -s res://tests/...) starts with every option as it comes, and leaves the player's file alone.
+func _keeps() -> bool:
+	var a := OS.get_cmdline_args()
+	return not (a.has("-s") or a.has("--script"))
+
+
 func _load() -> void:
 	var c := ConfigFile.new()
 	var ok := false
 	if OS.has_feature("web"):
 		var s = JavaScriptBridge.eval("window.vsStore ? window.vsStore.get() : ''", true)
 		ok = s is String and s != "" and c.parse(s) == OK
-	else:
+	elif _keeps():
 		ok = c.load(PATH) == OK
 	if not ok:
 		return
@@ -51,7 +61,19 @@ func _load() -> void:
 	passive = bool(c.get_value("play", "passive", false))
 	shake = bool(c.get_value("play", "shake", true))
 	sound_volume = clampf(float(c.get_value("play", "sound_volume", sound_volume)), 0.0, 1.0)
+	subtitles = bool(c.get_value("play", "subtitles", true))
+	subtitle_size = clampi(int(c.get_value("play", "subtitle_size", 0)), 0, 2)
+	reminders = bool(c.get_value("play", "reminders", true))
+	var kept = c.get_value("story", "saves", {})
+	saves = kept if kept is Dictionary else {}
 	street_volume = clampf(float(c.get_value("play", "street_volume", street_volume)), 0.0, 1.0)
+
+
+## The last checkpoint reached in a mission, 0: none. (Whatever is in the browser's store, this is a number.)
+func kept(mission: String) -> int:
+	var s = saves.get(mission)
+	var at = s.get("at", 0) if s is Dictionary else 0
+	return int(at) if at is int or at is float else 0
 
 
 func save() -> void:
@@ -64,9 +86,13 @@ func save() -> void:
 	c.set_value("play", "shake", shake)
 	c.set_value("play", "sound_volume", sound_volume)
 	c.set_value("play", "street_volume", street_volume)
+	c.set_value("play", "subtitles", subtitles)
+	c.set_value("play", "subtitle_size", subtitle_size)
+	c.set_value("play", "reminders", reminders)
+	c.set_value("story", "saves", saves)
 	if OS.has_feature("web"):
 		JavaScriptBridge.eval("window.vsStore && window.vsStore.set(%s)" % JSON.stringify(c.encode_to_text()), true)
-	else:
+	elif _keeps():
 		c.save(PATH)
 
 

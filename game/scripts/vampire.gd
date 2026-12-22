@@ -25,7 +25,7 @@ const BURN := 1.5
 const BURN_AFTER := 0.14 # seconds into his fall: he goes up as his knees give, and never reaches the ground whole
 ## clip -> [from, to (seconds of the clip), speed]; and what only one kind of them does
 const OWN := {
-	"driver": {"wake": ["ref_wake_driver", 0.98], "run": "ref_run_driver", "prowl": "ref_prowl_driver", "climb": "ref_climb"},
+	"driver": {"ref_call": 5.6, "ref_pick_up": 1.25, "ref_pipe": 1.70, "wake": ["ref_wake_driver", 0.98], "run": "ref_run_driver", "prowl": "ref_prowl_driver", "climb": "ref_climb"},
 	"waitress": {"wake": ["ref_wake_waitress", 0.78], "run": "ref_run_waitress", "prowl": "ref_prowl_waitress", "climb": "ref_spring"},
 	"doorman": {"wake": ["ref_wake_doorman", 1.40], "run": "ref_walk_doorman", "prowl": "ref_walk_doorman", "climb": "ref_climb", "ref_door_swing": 2.15, "ref_door_shove": 1.50},
 }
@@ -109,6 +109,9 @@ var _burn_t0 := 0.0 # how far into his fall the fire took hold
 
 var mind := Hunter.new()
 var pack: Node # pack.gd, or null: nobody hunts
+var told := Callable() # a mission moves him, (vampire, seconds) every frame he stands: he neither sees nor hunts till it is empty again
+var stance := "" # the clip he stands in, in place of his own stance
+var armed: Node3D # what he has picked up to swing
 var up := false # he is on a car, or on his way down from it
 var _vy := 0.0
 var _squeeze := 0.0 # seconds he still works himself out from against something
@@ -179,6 +182,7 @@ func setup(n: String, w: String, at: Vector3, yaw: float, variant: int, spill: T
 	var mine := ["ref_claw", "ref_claw_left", "ref_pounce", "ref_bite", OWN[who].climb, OWN[who].wake[0], OWN[who].prowl]
 	if OWN[who].run != OWN[who].prowl:
 		mine.append(OWN[who].run)
+	mine.append("ref_pound")
 	_ends = {OWN[who].wake[0]: OWN[who].wake[1]}
 	for n2 in OWN[who]:
 		if n2.begins_with("ref_"):
@@ -740,7 +744,9 @@ func _process(delta: float) -> void:
 				anim.ease_from_here(0.45)
 		STAND:
 			_walked = false
-			if pack != null and pack.on:
+			if told.is_valid():
+				told.call(self, delta)
+			elif pack != null and pack.on:
 				mind.think(delta)
 			else:
 				_face(delta)
@@ -801,6 +807,11 @@ func _process(delta: float) -> void:
 		far_mesh.visibility_range_begin = near
 		far_mesh.visibility_range_begin_margin = 0.6
 		far_mesh.visibility_range_end = far
+	if armed != null:
+		if state == DYING or state == BURNING:
+			drop()
+		elif not armed.visible and (_clip != "ref_pick_up" or _t > 0.5):
+			armed.visible = true
 	if state != GONE:
 		_pose(delta)
 		_show_wounds(delta)
@@ -926,6 +937,44 @@ func walk(dir: Vector3, speed: float, delta: float) -> void:
 	_go(Vector3(sin(model.rotation.y), 0, cos(model.rotation.y)) * speed * delta)
 	var made := ((global_position - was) * Vector3(1, 0, 1)).length() / maxf(delta, 0.0001)
 	_gait_speed = lerpf(_gait_speed, made, 1.0 - exp(-14.0 * delta))
+
+
+## Into another stance ("": his own), softly.
+func take_stance(n: String) -> void:
+	if n != stance:
+		stance = n
+		_idle_t = 0.0
+		anim.ease_from_here(0.4)
+
+
+## Bends for something at his feet; `thing` is in his right hand from the moment he comes up with it.
+func pick_up(thing: Node3D, yaw: float) -> void:
+	_act("ref_pick_up", STAGGER, yaw, 1.0)
+	take(thing)
+
+
+func take(thing: Node3D) -> void:
+	var hand := BoneAttachment3D.new()
+	anim.skel.add_child(hand)
+	hand.bone_name = "RightHand"
+	thing.get_parent().remove_child(thing)
+	hand.add_child(thing)
+	thing.transform = Transform3D(Basis(Vector3.RIGHT, -0.35), Vector3(-0.02, 0.09, 0.0))
+	thing.visible = false
+	armed = thing
+
+
+## What he held lies on the street where he stood.
+func drop() -> void:
+	if armed == null:
+		return
+	var hand := armed.get_parent()
+	hand.remove_child(armed)
+	pack.street.add_child(armed)
+	armed.global_transform = Transform3D(Basis(Vector3.UP, model.rotation.y + 0.8), Vector3(global_position.x, Street.ground_y(global_position.x, global_position.z) + 0.03, global_position.z))
+	armed.visible = true
+	armed = null
+	hand.queue_free()
 
 
 ## Where he is, turned to that place.
@@ -1126,6 +1175,9 @@ func _return() -> void:
 	_bits.clear()
 	_flinch_t = 9.0
 	held = 0.0
+	told = Callable()
+	stance = ""
+	drop()
 	_no_head()
 	_set_up(false)
 	collision_mask = 15
@@ -1157,7 +1209,7 @@ func reset() -> void:
 # ---------------------------------------------------------------- his body
 func _pose(delta: float) -> void:
 	_limbs.clear()
-	var c: Dictionary = anim.clips.idle
+	var c: Dictionary = anim.clips[stance] if stance != "" else anim.clips.idle
 	anim.mix(c, fposmod(_idle_at(), c.len))
 	match state:
 		STAGGER, KNEEL, HELD, WAKE, ATTACK, CLIMB, BITE:
@@ -1232,7 +1284,7 @@ func _legs(delta: float) -> void:
 ## Where he is in his stance. A twitchy one goes through it in snatches: still, then all at once.
 func _idle_at() -> float:
 	var beat: float = Characters.ALL[who].get("twitch", 0.0)
-	if beat <= 0.0:
+	if beat <= 0.0 or stance != "":
 		return _idle_t
 	var i := floorf(_idle_t / beat)
 	return (i + smoothstep(0.0, 0.32, _idle_t / beat - i)) * beat

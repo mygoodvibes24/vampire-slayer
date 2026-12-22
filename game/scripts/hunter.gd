@@ -13,6 +13,7 @@ const BLOWS := {
 	"ref_claw": {"hit": [0.61, 0.76], "track": 0.54, "reach": 1.42, "wide": 0.85, "damage": 16.0, "from": 1.95, "ideal": 1.0, "extra": 0.35, "high": 1.65, "how": "claw"},
 	"ref_claw_left": {"hit": [0.61, 0.76], "track": 0.54, "reach": 1.42, "wide": 0.85, "damage": 16.0, "from": 1.95, "ideal": 1.0, "extra": 0.35, "high": 1.65, "how": "claw"},
 	"ref_pounce": {"hit": [0.72, 1.02], "track": 0.62, "reach": 0.92, "wide": 1.0, "damage": 8.0, "from": 3.5, "near": 2.0, "high": 0.7, "how": "bite"},
+	"ref_pipe": {"hit": [0.84, 1.00], "track": 0.76, "reach": 2.0, "wide": 1.1, "damage": 22.0, "from": 2.6, "ideal": 1.55, "extra": 0.35, "high": 2.0, "how": "pipe"},
 	"ref_door_swing": {"hit": [1.04, 1.24], "track": 0.90, "reach": 2.05, "wide": 1.15, "damage": 30.0, "from": 2.35, "ideal": 1.35, "extra": 0.3, "high": 2.1, "how": "fist"},
 	"ref_door_shove": {"hit": [0.57, 0.70], "track": 0.48, "reach": 1.55, "wide": 0.75, "damage": 14.0, "from": 1.35, "ideal": 1.0, "extra": 0.2, "high": 2.1, "how": "shove"},
 }
@@ -196,6 +197,8 @@ func _come_in(to: Vector3, d: float, delta: float) -> bool:
 			_next = "ref_claw" if randf() < 0.5 else "ref_claw_left"
 			if pack.may_bite() and randf() < 0.45 and absf(up) < 0.4 and not v.up:
 				_next = "ref_pounce"
+			if v.armed != null:
+				_next = "ref_pipe"
 	if v.tough and _warn < 0.0:
 		_next = "ref_door_shove" if d < 1.35 else "ref_door_swing"
 	var b: Dictionary = BLOWS[_next]
@@ -236,7 +239,7 @@ func _come_in(to: Vector3, d: float, delta: float) -> bool:
 
 ## The blow is over.
 func struck(landed: bool) -> void:
-	if not v.tough and not landed and not _again and randf() < 0.5 and away() < 2.6 and not v.hero.dead(): # (and the other hand)
+	if not v.tough and v.armed == null and not landed and not _again and randf() < 0.5 and away() < 2.6 and not v.hero.dead(): # (and the other hand)
 		_again = true
 		turn = 1.2
 		cool = 0.0

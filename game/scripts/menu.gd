@@ -3,6 +3,7 @@ extends Control
 ## and gamepad; every target is at least 74 units high (44 pt on a phone held sideways).
 
 signal play
+signal story(anew: bool)
 signal resume
 signal to_title
 signal again
@@ -17,6 +18,7 @@ var margins := Vector4.ZERO
 var _title_font: Font
 var _pad: MarginContainer
 var _ink: TextureRect
+var _waiting: Array = [] # the buttons of the page of his death, for its first half second
 
 
 func _init() -> void:
@@ -101,14 +103,22 @@ func show_page(p: String) -> void:
 				_heading(col, "Paused", 70)
 				first = _button(col, "Resume", func(): resume.emit(), true)
 			else:
-				_heading(col, "VAMPIRE\nSLAYER", 104)
+				_heading(col, "VAMPIRE\nSLAYER", 96)
 				var sub := Label.new()
 				sub.text = "Harrow Point, after the rain"
 				sub.add_theme_color_override("font_color", DIM)
 				sub.add_theme_font_size_override("font_size", 24)
 				col.add_child(sub)
 				_gap(col, 6)
-				first = _button(col, "Play", func(): play.emit(), true)
+				if Settings.kept("long_night") > 0:
+					var both := HBoxContainer.new()
+					both.add_theme_constant_override("separation", 12)
+					col.add_child(both)
+					first = _button(both, "Continue story", func(): story.emit(false), true, 300)
+					_button(both, "New", func(): story.emit(true), false, 138)
+				else:
+					first = _button(col, "Story", func(): story.emit(true), true)
+				_button(col, "Practice", func(): play.emit())
 			_phone_switch(col)
 			var row := HBoxContainer.new()
 			row.add_theme_constant_override("separation", 12)
@@ -125,38 +135,37 @@ func show_page(p: String) -> void:
 			# (whoever was still hitting buttons does not choose by it)
 			for b in [first, other]:
 				b.disabled = true
-			get_tree().create_timer(0.5).timeout.connect(func():
-				if is_instance_valid(first) and page == "dead" and visible:
-					first.disabled = false
-					other.disabled = false
-					_focus(first))
+			_waiting = [first, other]
+			get_tree().create_timer(0.5).timeout.connect(_may_choose)
 			return
 		"options":
 			_heading(col, "Options", 58)
-			var top := HBoxContainer.new()
-			top.add_theme_constant_override("separation", 34)
-			col.add_child(top)
-			first = _phone_switch(top)
-			_flag(top, "Vampires attack", "passive", true)
+			var sides := HBoxContainer.new()
+			sides.add_theme_constant_override("separation", 18)
+			col.add_child(sides)
+			var w := clampi(int((get_viewport_rect().size.x - 112.0 - margins.x - margins.z - 36.0) / 3.0), 340, 430)
+			var cols: Array = []
+			for i in 3:
+				var c := VBoxContainer.new()
+				c.add_theme_constant_override("separation", 12)
+				sides.add_child(c)
+				cols.append(c)
+			first = _phone_switch(cols[0], w)
+			_slider(cols[0], "Look speed", "look_speed", 0.3, 2.5, w)
+			_flag(cols[0], "Invert look", "invert_y", false, w)
+			_flag(cols[0], "Screen shake", "shake", false, w)
+			_flag(cols[1], "Subtitles", "subtitles", false, w)
+			_choice(cols[1], "Subtitle size", "subtitle_size", ["Normal", "Large", "Largest"], w)
+			_flag(cols[1], "Story reminders", "reminders", false, w)
+			_flag(cols[1], "Practice: they attack", "passive", true, w)
+			_slider(cols[2], "Sounds", "sound_volume", 0.0, 1.0, w)
+			_slider(cols[2], "Rain and city", "street_volume", 0.0, 1.0, w)
+			_flag(cols[2], "Show frame rate", "show_fps", false, w)
 			var note := Label.new()
-			note.text = "Phone Mode on: touch controls, light graphics.  Off: keyboard, mouse or gamepad.   Vampires attack off: practise in peace."
+			note.text = "Phone Mode on: touch controls, light graphics.  Off: keyboard, mouse or gamepad."
 			note.add_theme_color_override("font_color", DIM)
 			note.add_theme_font_size_override("font_size", 20)
 			col.add_child(note)
-			var sides := HBoxContainer.new()
-			sides.add_theme_constant_override("separation", 34)
-			col.add_child(sides)
-			var a := VBoxContainer.new()
-			var b := VBoxContainer.new()
-			for c in [a, b]:
-				c.add_theme_constant_override("separation", 12)
-				sides.add_child(c)
-			_slider(a, "Look speed", "look_speed", 0.3, 2.5)
-			_slider(a, "Sounds", "sound_volume", 0.0, 1.0)
-			_slider(a, "Rain and city", "street_volume", 0.0, 1.0)
-			_flag(b, "Screen shake", "shake")
-			_flag(b, "Invert look up and down", "invert_y")
-			_flag(b, "Show frame rate", "show_fps")
 			_button(col, "Back", func(): show_page.call_deferred("main"))
 		"controls":
 			_heading(col, "Controls", 58)
@@ -182,7 +191,7 @@ func show_page(p: String) -> void:
 				["Bandage", "Round button, top left; it takes a moment", "H  /  D-pad up"],
 				["One has you", "Tap anything, fast", "Space or any of these  /  A"],
 				["Look, distance", "Drag the right half, CAM button", "Mouse, C  /  right stick, Y"],
-				["Pause", "Button, top right", "Esc  /  Start"]]:
+				["Pause; skip a scene", "Button, top right", "Esc; Space  /  Start; A"]]:
 				for i in 3:
 					var l := Label.new()
 					l.text = r[i]
@@ -193,6 +202,14 @@ func show_page(p: String) -> void:
 			first = _button(col, "Back", func(): show_page.call_deferred("main"))
 	if first != null and not Settings.phone_mode:
 		_focus.call_deferred(first)
+
+
+func _may_choose() -> void:
+	if page != "dead" or not visible:
+		return
+	for b in _waiting:
+		b.disabled = false
+	_focus(_waiting[0])
 
 
 func _focus(c: Control) -> void:
@@ -234,8 +251,8 @@ func _button(to: Node, s: String, f: Callable, strong := false, w := 450) -> But
 	return b
 
 
-func _phone_switch(to: Node) -> Button:
-	var b := _button(to, "", func(): pass)
+func _phone_switch(to: Node, w := 450) -> Button:
+	var b := _button(to, "", func(): pass, false, w)
 	b.name = "PhoneMode"
 	b.alignment = HORIZONTAL_ALIGNMENT_LEFT
 	b.text = "PHONE MODE:  " + ("ON" if Settings.phone_mode else "OFF")
@@ -266,14 +283,14 @@ class Switch:
 
 
 ## A name, how much, and a bar to drag: the whole row answers a finger; left and right move it on keys.
-func _slider(to: Node, s: String, key: String, lo: float, hi: float) -> void:
+func _slider(to: Node, s: String, key: String, lo: float, hi: float, w := 450) -> void:
 	var b := Slide.new()
 	b.name = key
 	b.text_of = s
 	b.key = key
 	b.lo = lo
 	b.hi = hi
-	b.custom_minimum_size = Vector2(450, 74)
+	b.custom_minimum_size = Vector2(w, 74)
 	to.add_child(b)
 
 
@@ -328,8 +345,18 @@ class Slide:
 		draw_circle(Vector2(24 + w * _share(), 55), 11, BONE)
 
 
-func _flag(to: Node, s: String, key: String, turned := false) -> void:
-	var b := _button(to, "", func(): pass)
+## One of a few: each press goes on to the next.
+func _choice(to: Node, s: String, key: String, names: Array, w := 450) -> void:
+	var b := _button(to, "%s:  %s" % [s, names[Settings.get(key)]], func(): pass, false, w)
+	b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	b.name = key
+	b.pressed.connect(func():
+		Settings.set_option(key, (int(Settings.get(key)) + 1) % names.size())
+		b.text = "%s:  %s" % [s, names[Settings.get(key)]])
+
+
+func _flag(to: Node, s: String, key: String, turned := false, w := 450) -> void:
+	var b := _button(to, "", func(): pass, false, w)
 	b.alignment = HORIZONTAL_ALIGNMENT_LEFT
 	b.name = key
 	b.text = "%s:  %s" % [s, "On" if Settings.get(key) != turned else "Off"]

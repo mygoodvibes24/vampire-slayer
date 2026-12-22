@@ -26,6 +26,13 @@ const CLIPS := {
 	"case": [["case_drop"], -17.0],
 	"ricochet": [["ricochet"], -9.0],
 	"silver": [["silver_burn"], -11.0],
+	"radio": [["radio_in_1", "radio_in_2"], -17.0],
+	"key": [["radio_key"], -21.0],
+	"pound": [["pound_1", "pound_2"], -3.0],
+	"lamp": [["lamp_out"], -9.0],
+	"bolt": [["bolt"], -8.0],
+	"ring": [["ring"], -6.0],
+	"swell": [["swell"], -9.0],
 }
 const BEDS := {"street": -13.0, "rain_patter": -20.0}
 const FAR := [["siren_far", -25.0], ["wind_gust_1", -22.0], ["wind_gust_2", -23.0]]

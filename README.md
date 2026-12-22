@@ -22,14 +22,16 @@ Third-person action-horror, in the vein of Resident Evil Requiem's Leon sections
 | Held by one of them | Tap anything, fast | Space, or any of these | A |
 | Falling cut, flying kick | JUMP, then ATTACK or KICK | the same | the same |
 | Lunge | Tap RUN, then ATTACK | the same | the same |
+| Skip a scene | SKIP, top right | Space | A |
 
-A dash goes where the stick points, backwards with the stick at rest. The pause menu lists all of them. Options has "Vampires attack: Off", to practise in peace.
+A dash goes where the stick points, backwards with the stick at rest. The pause menu lists all of them. **Story** on the main menu is the Prologue so far, "The Long Night" (**Continue story** and **New** once there is a checkpoint); **Practice** is the open street. Options has subtitles on or off, their size, the story's reminders, and "Practice: they attack: Off", to practise in peace.
 
 ## Run and build
 
 - Play it here: `godot --path game` (Godot 4.3). Phone Mode is a switch on the main menu.
 - Web version: `tools/build_web.sh` writes `build/web`; publish those files as they are, to the slug in `docs/TASKS.md`. GitHub does the same on every push to `main`, for https://mygoodvibes24.github.io/vampire-slayer/.
 - Sizes: `godot --headless --path game -s res://tests/scale_checks.gd` measures the built world against `game/scripts/world_scale.gd` and must say ALL GOOD.
+- Story: `godot --headless --fixed-fps 2000 --path game -s res://tests/story_checks.gd` has a scripted player go through the mission from start to end, die at every checkpoint and try the ways to get stuck, at 60 and 30 frames a second (`-- --only=whole --rate=30` for a part of it), and must say ALL GOOD.
 - Sword: `godot --headless --fixed-fps 2000 --path game -s res://tests/combat_checks.gd` plays the swings, kicks, shots, aiming, reloads, mixes, falls, dashes, jumps on to everything that carries him, and random buttons at 60 and 30 frames a second, and must say ALL GOOD (`-- --only=air` for the dashes and jumps alone). `tests/film.gd` makes a strip of frames of any move, `tests/act.gd` of any row of buttons.
 - Vampires: `godot --headless --fixed-fps 2000 --path game -s res://tests/hunt_checks.gd` has them wake, chase, take turns, bite and climb, has him heal, die and try again, and lets scripted players fight whole groups (about 3.5 minutes; `-- --only=cars --rate=60` for a part).
 - Pictures: `xvfb-run godot --path game --rendering-driver opengl3 -s res://tests/shots.gd -- --out=/some/folder [--phone] [--only=street,door]`.

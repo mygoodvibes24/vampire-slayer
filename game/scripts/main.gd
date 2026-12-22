@@ -19,7 +19,7 @@ const GunHud = preload("res://scripts/gun_hud.gd")
 
 enum { TITLE, PLAY, PAUSE, OVER }
 
-const MODES := {"practice": preload("res://scripts/practice.gd")}
+const MODES := {"practice": preload("res://scripts/practice.gd"), "long_night": preload("res://scripts/long_night.gd")}
 const MOUSE_LOOK := 0.0023
 const TOUCH_LOOK := 0.0042
 const PAD_LOOK := 2.4
@@ -27,7 +27,8 @@ const HUNT_CLOSE := 4.2 # one who comes for him is seen past his shoulder from h
 const CLOSE_BY := 2.3 # metres: a vampire this near brings the fight camera in
 
 var state := TITLE
-var mode: Node
+var modes := {} # name -> the one of each (MODES); practice first: it makes the vampires they all share
+var mode: Node # the one being played
 var street: Street
 var hero: Hero
 var cam: FollowCamera
@@ -71,8 +72,10 @@ func _ready() -> void:
 	add_child(hero)
 	hero.setup(street.spill_tex)
 	hero.leap.street = street
-	mode = MODES.practice.new()
-	add_child(mode)
+	for n in MODES:
+		modes[n] = MODES[n].new()
+		add_child(modes[n])
+	mode = modes.practice
 	mode.setup(self)
 	hero.folk = vampires
 	hero.place(mode.START, mode.START_YAW)
@@ -324,10 +327,16 @@ func _ui() -> void:
 	hud.add_child(fps)
 	menu = Menu.new()
 	hud.add_child(menu)
-	menu.play.connect(_play)
+	menu.play.connect(func(): _start("practice"))
+	menu.story.connect(func(anew): _start("long_night", anew))
 	menu.resume.connect(_resume)
 	menu.to_title.connect(_title)
 	menu.again.connect(_retry)
+	for n in modes: # (after the hero, the sound and the picture are there)
+		if n != "practice":
+			modes[n].setup(self)
+			hud.add_child(modes[n].hud)
+			hud.move_child(modes[n].hud, touch.get_index() + 1)
 
 
 func _apply() -> void:
@@ -342,17 +351,50 @@ func _layout() -> void:
 	gun_hud.phone = Settings.phone_mode
 	hero_hud.margins = touch.margins
 	hero_hud.phone = Settings.phone_mode
-	hero_hud.visible = (state == PLAY or state == OVER) and mode.hunting
+	hero_hud.visible = (state == PLAY or state == OVER) and mode.hunting and not _scene()
+	for m in modes.values():
+		if m != modes.practice:
+			m.hud.margins = touch.margins
+			m.hud.phone = Settings.phone_mode
+			m.hud.device = _device()
+			m.hud.visible = m == mode and state == PLAY
 	touch.bandages = hero.bandages if mode.hunting else -1
 	fps.position = Vector2(20 + touch.margins.x, 130 + touch.margins.y)
-	touch.visible = state == PLAY and Settings.phone_mode
+	touch.visible = state == PLAY and Settings.phone_mode and not _scene()
 	touch.queue_redraw()
+
+
+## The mode shows something with a camera of its own: nobody plays now.
+func _scene() -> bool:
+	return state == PLAY and mode != modes.practice and mode.scene
+
+
+## And has just ended it.
+func scene_over() -> void:
+	touch.reset()
+	hero.attack_clear()
+	_quiet = maxf(_quiet, 0.2)
+	_layout()
+
+
+## Whose words a prompt uses.
+func _device() -> String:
+	return "pad" if hero_hud.pad else ("touch" if Settings.phone_mode else "keys")
+
+
+## From the menu: a mode by its name. `anew`: a mission from its beginning, not from the last checkpoint.
+func _start(n: String, anew := false) -> void:
+	mode.end()
+	mode = modes[n]
+	_play(anew)
 
 
 func _title() -> void:
 	state = TITLE
 	get_tree().paused = false
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	mode.end()
+	mode = modes.practice
 	hero.place(mode.START, mode.START_YAW)
 	hero.stick = Vector2.ZERO
 	hero.model.visible = true
@@ -365,10 +407,13 @@ func _title() -> void:
 	_layout()
 
 
-func _play() -> void:
+func _play(anew := false) -> void:
 	state = PLAY
 	menu.visible = false
-	mode.begin()
+	if mode == modes.practice:
+		mode.begin()
+	else:
+		mode.begin(anew)
 	hero.place(mode.START, mode.START_YAW)
 	hero_hud.reset()
 	_dead_t = -1.0
@@ -377,6 +422,8 @@ func _play() -> void:
 	touch.reset()
 	_layout()
 	_grab_mouse()
+	if mode != modes.practice: # (a mission says what there is to know when it is needed)
+		return
 	_say(mode.TITLE if Settings.phone_mode else mode.TITLE + "\nW A S D to walk,  hold Shift to run,  tap it to dash,  Space to jump,  C for camera distance\nClick to swing the sword,  hold to swing heavy,  right click or F to kick\nG or middle click to shoot,  hold to aim,  R to reload,  H for a bandage", 4.0)
 
 
@@ -460,12 +507,18 @@ func _notification(what: int) -> void:
 
 func _unhandled_input(e: InputEvent) -> void:
 	if e is InputEventJoypadButton or e is InputEventKey or e is InputEventMouseButton:
-		hero_hud.pad = e is InputEventJoypadButton
+		if hero_hud.pad != (e is InputEventJoypadButton):
+			hero_hud.pad = e is InputEventJoypadButton
+			_layout()
 	if state != PLAY:
 		return
 	if e.is_action_pressed("pause"):
 		_pause()
 		get_viewport().set_input_as_handled()
+	elif _scene():
+		if (e.is_action_pressed("jump") or e.is_action_pressed("ui_accept")) and not e.is_echo():
+			mode.skip()
+			get_viewport().set_input_as_handled()
 	elif e.is_action_pressed("cam"):
 		_next_cam()
 	elif e.is_action_pressed("attack") and not e.is_echo():
@@ -625,6 +678,15 @@ func _process(delta: float) -> void:
 			mode.tick(delta)
 			cam.dip_to = -0.30
 			cam.update_view(delta)
+		PLAY when _scene():
+			if touch.visible or hero_hud.visible:
+				touch.reset()
+				hero.attack_clear()
+				_layout()
+			hero.sprint = false
+			mode.tick(delta)
+			if not _scene() and state == PLAY:
+				_layout()
 		PLAY:
 			var s := Input.get_vector("left", "right", "back", "forward")
 			if Settings.phone_mode:
@@ -683,7 +745,9 @@ func _process(delta: float) -> void:
 	mirror.sync()
 	var p := hero.global_position
 	# the side street's walls only join the road's mirror when he is near the corner that hides them
-	for n in ["CrossLSolid", "CrossRSolid"]:
+	for n in ["CrossLSolid", "CrossRSolid", "CrossLGlow", "CrossRGlow", "CrossLCards", "CrossRCards"]:
 		street.get_node(n).layers = 1 if absf(p.z + 14.0) < 32.0 else 2
 	# (his shadow falls on what he stands on: up on a car there is none on the street)
+	var up: float = hero.leap.ground - Street.ground_y(p.x, p.z)
+	RenderingServer.global_shader_parameter_set("on_top", Vector4(p.x, hero.leap.ground, p.z, clampf(1.0 - (p.y - hero.leap.ground) / 1.6, 0.0, 1.0) if up > 0.4 else 0.0))
 	street.mats.ground.set_shader_parameter("hero", Vector4(p.x, p.y if hero.leap.on_top() else Street.ground_y(p.x, p.z), p.z, WS.HERO_H * (clampf(1.0 - _dead_t, 0.12, 1.0) if _dead_t >= 0.0 else 1.0)))
