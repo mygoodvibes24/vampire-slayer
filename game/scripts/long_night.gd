@@ -350,15 +350,21 @@ func _cars() -> void:
 		for i in 2:
 			if not main.street._gates[i].open and not sees(Vector3(0, 1, [Street.PLAY_MIN, Street.PLAY_MAX][i]), 90.0, 0.3):
 				main.street.gate(i, true)
-	if beat == "walk" and h.z > -41.0 and h.z < -20.0 and _did.has("ran") and main.street._gates[0].open and once("flees"):
-		_flees = t.send(1, 13.0, "sedan", Color(0.36, 0.35, 0.32))
-	elif beat == "lantern" and _t > 3.0 and h.z < 34.0 and once("flees"):
-		_flees = t.send(2, 13.0, "pickup", Color(0.03, 0.11, 0.11))
+	if beat == "walk" and h.z > -41.0 and h.z < -28.0 and _did.has("ran") and main.hero.ground_speed < 2.6 and main.street._gates[0].open and once("flees"):
+		_flees = t.send(1, 13.0, "sedan", Color(0.36, 0.35, 0.32)) # (not for one who runs: he would be at the bus with it)
+	elif beat == "lantern" and _t > 1.0 and _t < 6.0 and h.z < 32.0 and not sees(Vector3(0, 1, h.z - 70.0), 200.0, 0.1) and once("flees"):
+		_flees = t.send(2, 13.0, "pickup", Color(0.03, 0.11, 0.11)) # (from close behind him, so that it is gone before the laundry)
+		if _flees != null:
+			_flees.z = h.z - 70.0
+			t._put(_flees)
 	if _flees != null:
+		var to_go: float = (h.z - _flees.z) * _flees.way
 		if not _flees.on:
 			_flees = null
-		elif absf(_flees.z - h.z) < 9.0 and not lines.busy() and once("fled"):
-			talk([["DOMINIC", "They weren't stopping for anybody."], ["TESS", "Would you?"]] if beat != "lantern" else [["DOMINIC", "Another one. All his doors were open."]], 3.0)
+		elif beat == "walk" and to_go < 75.0 and to_go > 0.0 and not lines.busy() and once("fled"):
+			talk([["DOMINIC", "Headlights. Coming fast."], ["TESS", "Then let them by."]], 3.0)
+		elif beat == "lantern" and to_go < 0.0 and to_go > -30.0 and not lines.busy() and once("fled"):
+			talk([["DOMINIC", "Somebody got out."], ["TESS", "Nobody's got out yet, Dom."]], 3.0)
 
 
 func _walking(delta: float) -> void:
