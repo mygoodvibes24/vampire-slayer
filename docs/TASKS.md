@@ -39,6 +39,10 @@ The order follows "Building order" in [`CAMPAIGN.md`](CAMPAIGN.md). Searching, t
 - **Weak spots:** times and difficulty come from a scripted player who never hesitates. The three at the door are easy for one who dashes. The end picture is a door and a light, nothing behind it.
 
 ## Task 9 as built
+**Harder since Dec 22 (owner: "they are not even fighting back"); these replace the numbers below:** they see him at 17 m; in Practice they come by themselves after about 4 s; from the first group on two may strike at once, with shorter pauses. A quick cut no longer stops a blow in its last quarter second (kick, heavy, bullet and dash still do or get out of it), and a second quick cut in a row to the same one makes him strike back at once. The "they attack" option is stored under a new name, so an old "off" is forgotten; when it is off, Practice says so. Scripted: one who only taps ATTACK against group 2 is struck 1-10 times in a 12-25 s fight.
+
+**GUN and CAM** changed places on the phone (owner, Dec 22): GUN beside Pause, CAM by the thumb.
+
 - **Waking:** they see him at up to 13 m ahead of them, feel him at 3.4 m, hear him run up at 7 m and a shot at 20 m. The head turns, the eyes flare, a hiss, and whoever wakes wakes those within 7 m. A quiet walk up to someone's back works.
 - **Moving:** the Man 3.3 m/s, low, arms swept back; the Woman 3.9, quicker still; the Doorman 1.65, never faster, never round anyone. Each has his own hand-posed gait, played by the ground he covers. `way.gd` is the street as a grid of 0.4 m, read from the collision shapes, so new cars and bins need nothing.
 - **On a car or the bus** he is clawed at from the street, or they climb up after him, the Doorman too; the Doorman's blows knock him off.

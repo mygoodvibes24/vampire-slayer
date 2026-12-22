@@ -17,6 +17,7 @@ const BodyAnim = preload("res://scripts/body_anim.gd")
 const Street = preload("res://scripts/street.gd")
 const Hands = preload("res://scripts/hands.gd")
 const Hunter = preload("res://scripts/hunter.gd")
+const COMMITTED := 0.26 # seconds of a blow, before it can hurt, in which a quick cut no longer stops it
 const Tails = preload("res://scripts/tails.gd")
 
 enum { STAND, STAGGER, DYING, BURNING, GONE, RETURNING, KNOCKED, KNEEL, HELD, WAKE, ATTACK, CLIMB, BITE }
@@ -388,8 +389,16 @@ func hurt(damage: float, heavy: bool, point: Vector3, along: Vector3, from: Vect
 		if not mind.awake: # (and the others hear it)
 			mind.awake = true
 			pack.told.call_deferred(self)
-		if not tough or (heavy and shove <= 0.0):
+		# a quick cut comes too late once his arm is on its way (kick, heavy, bullet or dash, then), and who is only
+		# cut and cut again strikes back
+		var light := how == "blade" and not heavy and shove <= 0.0 and health > 0.0 and not tough
+		var late: bool = light and state == ATTACK and _blow.how != "bite" and _clip_t() > _blow.hit[0] - COMMITTED
+		if not late and (not tough or (heavy and shove <= 0.0)):
 			mind.broken(0.9 if tough else 0.36)
+			if light:
+				mind.cut_again()
+			else:
+				mind.cuts = 0
 			if state >= WAKE:
 				state = STAND
 				_t = 0.0
