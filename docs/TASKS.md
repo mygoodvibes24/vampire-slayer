@@ -40,6 +40,7 @@ The order follows "Building order" in [`CAMPAIGN.md`](CAMPAIGN.md). Searching, t
 - Practice has three more fledglings on the road ahead of the start.
 - **Where it is:** `tools/ref_moves.gd` (the poses), `tools/bake_moves.gd` (how a pose is written; run it after a change), `swings.gd` (timing, damage, reach). A pistol shot would be another word in `hero.gd` `_choose()`.
 - **Buttons:** `touch_controls.gd` `THUMB` already has places for JUMP and GUN; add them to `SHOWN`. Free for them: Space, gamepad A, LB, LT.
+- **Not done yet:** the heavy cut on a single vampire is still an older clip; the kicked vampire falls flat, he does not roll; a second kick passes over one who is already lying down; a cut chain goes for the nearest one each time, not a new one on purpose; not yet played on a real phone.
 
 ## Jump and dash (task 7), what to build
 - **JUMP** button on the phone (Space, gamepad A). A real, weighty jump: about 1 m standing, further with a run. No double jump for now. He can land on car bonnets and roofs, the bus and low walls, and drop off them; he still cannot leave the street.
