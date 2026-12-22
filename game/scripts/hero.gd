@@ -18,6 +18,11 @@ signal clicked # an empty gun
 signal leapt # off the ground
 signal landed(hard: float) # and back on it: 0 a hop, 1 off a roof
 signal dashed
+signal hurt(damage: float, from: Vector3, how: String) # struck: "claw", "fist", "shove" or "bite"
+signal grabbed(who: Node) # one has him by the shoulders
+signal freed(who: Node) # and he has torn it off
+signal died
+signal bound # a bandage is on
 
 const WS = preload("res://scripts/world_scale.gd")
 const HeroAnim = preload("res://scripts/hero_anim.gd")
@@ -45,7 +50,17 @@ const RUN_TAP := 0.20 # seconds: RUN let go sooner than this is a dash, held it 
 const DASH_EVERY := 1.05 # from the start of one dash to the next
 const DASH := 3.0 # metres
 
-enum { MOVE, SWING }
+const HEALTH := 100.0
+const SAFE_AFTER := 1.0 # seconds after a blow that nothing else can touch him
+const SAFE_DASH := 0.34 # and from the start of a dash
+const TAPS := 5 # presses of anything to tear one of them off him
+const BITES := [0.55, 5.0] # every so many seconds it costs him that much
+const BITE_MOST := 2.4 # seconds, then it lets go by itself
+const BANDAGES := 3 # the most he carries
+const BANDAGE := 45.0 # what one gives back
+const BIND := 1.25 # seconds it takes to put on
+
+enum { MOVE, SWING, HURT, HELD, DEAD }
 
 var model: Node3D
 var anim := HeroAnim.new()
@@ -105,6 +120,19 @@ var _since_dash := 9.0
 var _fly_was: Array = [] # where boot or blade was a moment ago, in the world: in the air he carries it along
 var shape: CollisionShape3D
 
+var health := HEALTH
+var bandages := 1
+var safe_t := 0.0 # seconds nothing can touch him
+var held_by: Node3D # the one that has him
+var taps := 0
+var _act := "" # the clip of his hurt
+var _act_t := 0.0
+var _act_was := Vector2.ZERO
+var _held_t := 0.0
+var _bite_t := 0.0
+var binding := -1.0 # seconds into putting on a bandage, -1: not
+var since_hurt := 99.0
+
 
 func _init() -> void:
 	name = "Hero"
@@ -150,6 +178,8 @@ func posed_height() -> float:
 
 # ---------------------------------------------------------------- the buttons
 func attack_down() -> void:
+	if _tapped():
+		return
 	if aiming and _gun >= 0.0: # GUN is held: this is the trigger
 		_pull = mini(_pull + 1, 2)
 		return
@@ -164,12 +194,16 @@ func attack_up() -> void:
 
 
 func kick_down() -> void:
+	if _tapped():
+		return
 	_lower()
 	_ask("kick")
 
 
 ## GUN: a tap fires at once at whoever is before him, whatever he is doing; held, he aims, and letting go fires.
 func gun_down() -> void:
+	if _tapped():
+		return
 	_gun = 0.0
 	_shot_since = false
 
@@ -188,12 +222,16 @@ func gun_up() -> void:
 
 ## JUMP.
 func jump_down() -> void:
+	if _tapped():
+		return
 	_lower()
 	leap.want = Leap.EARLY if leap.air else Leap.LATER
 
 
 ## RUN: he runs from the moment it is down; let go at once, it was a dash.
 func run_down() -> void:
+	if _tapped():
+		return
 	_run_t = 0.0
 
 
@@ -204,6 +242,8 @@ func run_up() -> void:
 
 
 func reload_down() -> void:
+	if _tapped():
+		return
 	if state == MOVE and pistol.reload < 0.0 and pistol.rounds < Pistol.ROUNDS:
 		_hip.clear()
 		calm = 0.0
@@ -259,7 +299,7 @@ func _button(delta: float) -> void:
 			_ask("heavy")
 	if _gun >= 0.0:
 		_gun += delta
-		if _gun > Swings.TAP and not aiming and leap.wind < 0.0 and not leap.air and (state == MOVE or swing_r >= Swings.ALL[swing]["cancel" if Swings.ALL[swing].has("dash") else "chain"]):
+		if _gun > Swings.TAP and not aiming and leap.wind < 0.0 and not leap.air and state != HURT and (state == MOVE or swing_r >= Swings.ALL[swing]["cancel" if Swings.ALL[swing].has("dash") else "chain"]):
 			aiming = true
 			_pull = 0
 			_hip.clear()
@@ -278,6 +318,226 @@ func _button(delta: float) -> void:
 			_queue.pop_front()
 
 
+# ---------------------------------------------------------------- what is done to him
+func dead() -> bool:
+	return state == DEAD
+
+
+func reeling() -> bool:
+	return state == HURT and _act != "ref_break"
+
+
+## Nothing touches him now: just struck, in the first half of a dash, or at an end he gives one of them.
+func safe() -> bool:
+	if safe_t > 0.0 or state == DEAD or state == HELD:
+		return true
+	if state != SWING:
+		return false
+	var m: Dictionary = Swings.ALL[swing]
+	return (m.has("dash") and _since_dash < SAFE_DASH) or m.has("grab") or m.has("down") or swing == "ref_behead"
+
+
+## A blow, if it finds him: from which side decides how he takes it.
+func struck_by(damage: float, from: Vector3, how: String) -> bool:
+	if safe():
+		return false
+	var to := (from - global_position) * Vector3(1, 0, 1)
+	var hard := how != "claw"
+	health -= damage
+	since_hurt = 0.0
+	safe_t = SAFE_AFTER + (0.6 if hard else 0.0)
+	hurt.emit(damage, from, how)
+	if health <= 0.0:
+		_die()
+		return true
+	var off := wrapf(atan2(to.x, to.z) - heading, -PI, PI)
+	var n := "ref_hurt_front"
+	if absf(off) > 2.2:
+		n = "ref_hurt_back"
+	elif hard:
+		n = "ref_thrown"
+	elif absf(off) > 0.8:
+		n = "ref_hurt_left" if off > 0.0 else "ref_hurt_right"
+	var away := -to.normalized()
+	var top: bool = leap.on_top()
+	_taken(n)
+	if n == "ref_thrown":
+		heading = heading + off
+	if hard and top: # off the car
+		leap.launch(away * 3.6, 0.28)
+		leap.jumped = false
+	return true
+
+
+## Out of whatever he was doing, into a clip of what happens to him.
+func _taken(n: String) -> void:
+	attack_clear()
+	_hip.clear()
+	_after.clear()
+	_closer(null)
+	anim.throat = null
+	pistol.want_up = false
+	pistol.end_reload()
+	binding = -1.0
+	leap.wind = -1.0
+	target = null
+	state = HURT
+	swing = ""
+	_since = 0.0
+	calm = 0.0
+	_act = n
+	_act_t = 0.0
+	_act_was = HeroAnim.at(anim.hurts[n], 0.0)
+	pace = 0.0
+	ground_speed = 0.0
+	_turn_v = 0.0
+	_drag = 0.0
+	freeze = 0.0
+	anim.raise = 0.0
+	anim.begin(0.07)
+
+
+## One of them leaps on him and has him.
+func seized(who: Node3D) -> bool:
+	if safe() or leap.air:
+		return false
+	_taken("ref_held")
+	state = HELD
+	held_by = who
+	taps = 0
+	_held_t = 0.0
+	_bite_t = 0.0
+	_closer(who)
+	_bitten(8.0)
+	if state == HELD:
+		grabbed.emit(who)
+	return true
+
+
+func _bitten(damage: float) -> void:
+	health -= damage
+	since_hurt = 0.0
+	hurt.emit(damage, held_by.global_position, "bite")
+	if health <= 0.0:
+		_die()
+
+
+## A press of anything while one has him; true: it went for that.
+func _tapped() -> bool:
+	if state != HELD:
+		return state == DEAD
+	taps += 1
+	return true
+
+
+func _held(delta: float) -> void:
+	_held_t += delta
+	_bite_t += delta
+	var to := held_by.global_position - global_position
+	heading = lerp_angle(heading, atan2(to.x, to.z), 1.0 - exp(-14.0 * delta))
+	model.rotation.y = heading
+	anim.act("ref_held", fposmod(_held_t, 0.72), delta)
+	if taps >= TAPS and _held_t > 0.35:
+		var who := held_by
+		_taken("ref_break")
+		held_by = null
+		safe_t = SAFE_AFTER + 0.4
+		who.off_him(5.2)
+		freed.emit(who)
+	elif _bite_t >= BITES[0]:
+		_bite_t -= BITES[0]
+		_bitten(BITES[1])
+		if state == HELD and _held_t >= BITE_MOST:
+			let_off()
+
+
+## It lets go of him, or something else made it.
+func let_off() -> void:
+	var who := held_by
+	held_by = null
+	_taken("ref_hurt_front")
+	safe_t = SAFE_AFTER + 0.4
+	if is_instance_valid(who):
+		who.off_him(0.0)
+		freed.emit(who)
+
+
+func _die() -> void:
+	health = 0.0
+	var who := held_by
+	held_by = null
+	_taken("ref_dead")
+	state = DEAD
+	if is_instance_valid(who):
+		who.off_him(0.0)
+	died.emit()
+
+
+## Reeling, thrown, or on his way down for good.
+func _hurting(delta: float) -> void:
+	_act_t += delta
+	var len: float = anim.clips[_act].len
+	if leap.air:
+		_act_t = minf(_act_t, 0.30) if _act != "ref_dead" else _act_t
+		if leap.fly(delta, null):
+			landed.emit(leap.hard)
+	var now := HeroAnim.at(anim.hurts[_act], _act_t)
+	var step := now - _act_was
+	_act_was = now
+	if not leap.air:
+		_slide((Vector3(step.x, 0, step.y) * model.scale.x).rotated(Vector3.UP, heading), true)
+	model.rotation.y = heading
+	anim.act(_act, minf(_act_t, len - 0.001), delta)
+	ground_speed = 0.0
+	if state == DEAD or leap.air:
+		return
+	# (up again as soon as he wants something: nobody is held still by being hurt)
+	var enough: float = {"ref_thrown": 0.80, "ref_break": 0.36}.get(_act, 0.34)
+	if _act_t >= len or (_act_t > enough and (stick.length() > 0.3 or not _queue.is_empty())):
+		state = MOVE
+		_act = ""
+		anim.ease_from_here(0.26)
+
+
+## BANDAGE: one of those he carries goes round his arm. He can walk meanwhile; anything else he does, or that is done
+## to him, stops it, and the bandage is not lost.
+func heal_down() -> void:
+	if _tapped() or state != MOVE or leap.air or bandages <= 0 or health >= HEALTH or binding >= 0.0:
+		return
+	attack_clear()
+	_hip.clear()
+	pistol.end_reload()
+	pistol.stow()
+	binding = 0.0
+
+
+func _bind(delta: float) -> void:
+	if binding < 0.0:
+		return
+	if state != MOVE or leap.air or _press >= 0.0 or not _queue.is_empty() or aiming or _gun >= 0.0 or not _hip.is_empty():
+		binding = -1.0
+		return
+	binding += delta
+	if binding >= BIND:
+		binding = -1.0
+		bandages -= 1
+		health = minf(health + BANDAGE, HEALTH)
+		bound.emit()
+
+
+## Whole again, for a new try.
+func revive() -> void:
+	health = HEALTH
+	since_hurt = 99.0
+	safe_t = 0.0
+	held_by = null
+	taps = 0
+	binding = -1.0
+	_act = ""
+	state = MOVE
+	_closer(null)
+
+
 # ---------------------------------------------------------------- every frame
 func _process(delta: float) -> void:
 	delta = minf(delta, 0.05)
@@ -293,6 +553,18 @@ func _process(delta: float) -> void:
 		delta *= 0.45
 	_since += delta
 	_since_shot += delta
+	since_hurt += delta
+	safe_t = maxf(safe_t - delta, 0.0)
+	if state == HELD or state == DEAD:
+		leap.tick(delta)
+		anim.watch = null
+		if state == HELD:
+			_held(delta)
+		else:
+			_hurting(delta)
+		return
+	_bind(delta)
+	anim.binding = binding >= 0.0
 	_leave_ground(delta)
 	if state == MOVE and not _queue.is_empty() and (_hip.is_empty() or _hip.done) and _air_ready():
 		var n := _choose()
@@ -302,6 +574,8 @@ func _process(delta: float) -> void:
 	_watch()
 	if state == SWING:
 		_swing(delta)
+	elif state == HURT:
+		_hurting(delta)
 	elif leap.air:
 		_fly(delta)
 	elif not _after.is_empty():
@@ -316,6 +590,8 @@ func _process(delta: float) -> void:
 func _loose() -> bool:
 	if state == MOVE:
 		return true
+	if state == HURT:
+		return _act_t > (0.62 if _act == "ref_thrown" else 0.20) and not leap.air
 	var m: Dictionary = Swings.ALL[swing]
 	if m.has("dash"):
 		return swing_t > 0.14
@@ -339,6 +615,8 @@ func _leave_ground(delta: float) -> void:
 			_take_off()
 	elif leap.ready() and _loose():
 		var way := velocity if state == MOVE else Vector3.ZERO
+		if state == HURT:
+			state = MOVE
 		if state == SWING:
 			if Swings.ALL[swing].has("dash"):
 				way = Vector3(sin(_dash_way), 0, cos(_dash_way)) * 4.6
@@ -741,6 +1019,9 @@ func _sees(v: Node3D) -> bool:
 ## The pistol's part of a frame outside the moves: up when he aims or a quick shot is due, its trigger, the reload,
 ## and away when the fight is over.
 func _gunwork(delta: float) -> void:
+	if state == HURT or binding >= 0.0:
+		pistol.want_up = false
+		return
 	if state == SWING and not Swings.ALL[swing].has("dash"):
 		return
 	pistol.want_up = false
@@ -880,7 +1161,7 @@ func _watch() -> void:
 	if aiming or not _hip.is_empty():
 		anim.watch = pistol.point
 		return
-	if state == SWING and Swings.ALL[swing].has("dash"):
+	if state == HURT or binding >= 0.0 or state == SWING and Swings.ALL[swing].has("dash"):
 		return
 	if state == SWING and Swings.ALL[swing].has("fire"):
 		anim.watch = pistol.point if swing_t < Swings.ALL[swing].fire + 0.12 else null
@@ -912,6 +1193,8 @@ func _move(delta: float) -> void:
 	anim.backwards = false
 	if tilt > 0.08:
 		var target_pace := HeroAnim.SPRINT if sprint else (lerpf(0.7, HeroAnim.WALK, clampf(tilt / 0.5, 0, 1)) if tilt < STICK_WALK else HeroAnim.RUN)
+		if binding >= 0.0:
+			target_pace = minf(target_pace, HeroAnim.WALK * 1.2)
 		if _press > 0.12: # winding up a heavy swing slows him to a walk
 			target_pace = minf(target_pace, HeroAnim.WALK)
 		var yaw := _stick_yaw()
@@ -1365,7 +1648,7 @@ func place(p: Vector3, yaw: float) -> void:
 	ground_speed = 0.0
 	_turn_v = 0.0
 	_drag = 0.0
-	state = MOVE
+	revive()
 	swing = ""
 	freeze = 0.0
 	attack_clear()

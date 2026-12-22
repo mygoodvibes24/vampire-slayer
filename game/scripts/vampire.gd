@@ -1,29 +1,41 @@
 extends CharacterBody3D
-## A vampire who stands at his post and can be fought: he watches the hero when he is near, gives way where and
+## A vampire's body. He stands at his post, wakes, hunts and strikes (what he wants is hunter.gd's business, whose
+## turn it is pack.gd's; without a pack that is on he only watches the hero when he is near). He gives way where and
 ## how he was struck (`hurt()` says which part, from where and with what), is kicked off his feet and gets up
-## again, sinks to his knees with silver in his head, falls when he has had enough, burns to ash and is back at
-## his post some seconds later. He does not chase or attack yet.
+## again, sinks to his knees with silver in his head, falls when he has had enough, burns to ash and, in peaceful
+## practice, is back at his post some seconds later.
 
 signal fell(who: Node)
 signal ashes(who: Node)
 signal landed(who: Node) # on his back, after a kick
+signal winding(who: Node, how: String) # a blow is on its way
+signal stomped(who: Node) # a heavy one's boot
+signal lashed(who: Node, how: String) # and here it is
 
 const Characters = preload("res://scripts/characters.gd")
 const BodyAnim = preload("res://scripts/body_anim.gd")
 const Street = preload("res://scripts/street.gd")
 const Hands = preload("res://scripts/hands.gd")
+const Hunter = preload("res://scripts/hunter.gd")
 
-enum { STAND, STAGGER, DYING, BURNING, GONE, RETURNING, KNOCKED, KNEEL, HELD }
+enum { STAND, STAGGER, DYING, BURNING, GONE, RETURNING, KNOCKED, KNEEL, HELD, WAKE, ATTACK, CLIMB, BITE }
 
 const BACK_AFTER := 10.0 # seconds from his fall to his return
 const BURN := 1.5
 const BURN_AFTER := 0.14 # seconds into his fall: he goes up as his knees give, and never reaches the ground whole
-## clip -> [from, to (seconds of the clip), speed]
+## clip -> [from, to (seconds of the clip), speed]; and what only one kind of them does
+const OWN := {
+	"driver": {"wake": ["ref_wake_driver", 0.98], "run": "ref_run_driver", "prowl": "ref_prowl_driver", "climb": "ref_climb"},
+	"waitress": {"wake": ["ref_wake_waitress", 0.78], "run": "ref_run_waitress", "prowl": "ref_prowl_waitress", "climb": "ref_spring"},
+	"doorman": {"wake": ["ref_wake_doorman", 1.40], "run": "ref_walk_doorman", "prowl": "ref_walk_doorman", "climb": "ref_climb", "ref_door_swing": 2.15, "ref_door_shove": 1.50},
+}
 const PLAY := {
 	"ref_reel_back": [0.0, 1.05, 1.1], "ref_reel_left": [0.0, 1.0, 1.1], "ref_reel_right": [0.0, 1.0, 1.1],
 	"ref_leg_left": [0.0, 1.20, 1.0], "ref_leg_right": [0.0, 1.20, 1.0], "ref_kneel": [0.0, 3.0, 1.0],
 	"death": [1.18, 2.45, 1.15], "ref_die_back": [0.0, 1.30, 1.0], "ref_die_knees": [0.0, 1.50, 1.0], "ref_die_headless": [0.0, 1.50, 1.0],
 	"ref_knocked": [0.0, 1.20, 1.0], "ref_grab_down": [0.0, 2.0, 1.0], "ref_grab_up": [0.0, 2.0, 1.0],
+	"ref_claw": [0.0, 1.28, 1.0], "ref_claw_left": [0.0, 1.28, 1.0], "ref_pounce": [0.0, 1.90, 1.0], "ref_bite": [0.0, 0.72, 1.0],
+	"ref_climb": [0.0, 1.15, 1.0], "ref_spring": [0.0, 0.95, 1.0],
 }
 const KNEELS := [0.30, 2.05] # from when to when of that clip he is on his knees
 const FLINCH := 0.55 # seconds a light cut shows in him
@@ -33,6 +45,7 @@ const SLIDE := 15.0 # m/s lost each second on the wet street
 const LENGTH := 1.15 # metres of him behind his hips, lying: no wall may be nearer than that
 const WATCH := 7.0 # metres: he turns to a hero this near
 const FAR := 44.0 # metres: in Phone Mode he is not drawn beyond this, lost in the mist
+const NEAR_CROWD := 4.4
 const NEAR := [15.0, 8.0] # metres from the camera (PC, Phone Mode): beyond it the copy with a quarter of the triangles
 const REACH := 0.05 # metres past his skin that still count
 const TRUNK := [["Spine02", 0.35], ["Spine01", 0.35], ["Spine", 0.4], ["neck", 0.35], ["Head", 0.3]]
@@ -94,6 +107,24 @@ var _next_wound := 0
 var _dead_t := 0.0
 var _burn_t0 := 0.0 # how far into his fall the fire took hold
 
+var mind := Hunter.new()
+var pack: Node # pack.gd, or null: nobody hunts
+var up := false # he is on a car, or on his way down from it
+var _vy := 0.0
+var _squeeze := 0.0 # seconds he still works himself out from against something
+var _ends := {} # clip -> its end, for those in OWN
+var _rate := 1.0
+var _blow := {} # the blow he strikes (hunter.gd BLOWS)
+var _landed_it := false
+var _lashed := false
+var _k := 1.0
+var _extra := 0.0
+var _gait := "" # the clip his legs go by, or none
+var _gait_speed := 0.0
+var _phase := 0.0
+var _walked := false
+var _bite_way := Vector3.BACK # from the one he has hold of to himself
+
 
 func setup(n: String, w: String, at: Vector3, yaw: float, variant: int, spill: Texture2D, hp: float) -> void:
 	name = n + "Body"
@@ -145,10 +176,21 @@ func setup(n: String, w: String, at: Vector3, yaw: float, variant: int, spill: T
 		var h := Hands.new()
 		if h.setup(model.get_node("Skeleton3D"), s):
 			h.pose(c.get("claws", 0.1))
-	anim.setup_clips(model, [c.idle, "death", "ref_reel_back", "ref_reel_left", "ref_reel_right", "ref_leg_left", "ref_leg_right", "ref_kneel", "ref_die_back", "ref_die_knees", "ref_die_headless", "ref_knocked", "ref_grab_down", "ref_grab_up"])
+	var mine := ["ref_claw", "ref_claw_left", "ref_pounce", "ref_bite", OWN[who].climb, OWN[who].wake[0], OWN[who].prowl]
+	if OWN[who].run != OWN[who].prowl:
+		mine.append(OWN[who].run)
+	_ends = {OWN[who].wake[0]: OWN[who].wake[1]}
+	for n2 in OWN[who]:
+		if n2.begins_with("ref_"):
+			mine.append(n2)
+			_ends[n2] = OWN[who][n2]
+	anim.setup_clips(model, mine + [c.idle, "death", "ref_reel_back", "ref_reel_left", "ref_reel_right", "ref_leg_left", "ref_leg_right", "ref_kneel", "ref_die_back", "ref_die_knees", "ref_die_headless", "ref_knocked", "ref_grab_down", "ref_grab_up"])
 	for p in PLAY:
-		if p.begins_with("ref_"):
+		if p.begins_with("ref_") and anim.clips.has(p):
 			_roots[p] = (anim.clips[p].a as Animation).get_meta("root")
+	for p in mine:
+		_roots[p] = (anim.clips[p].a as Animation).get_meta("root")
+	mind.setup(self)
 	_upper.resize(anim.skel.get_bone_count())
 	for j in [["Spine02", 0.6], ["Spine01", 0.8], ["Spine", 1.0], ["neck", 1.0], ["Head", 1.0], ["LeftShoulder", 1.0], ["LeftArm", 0.9], ["LeftForeArm", 0.8], ["LeftHand", 0.8], ["RightShoulder", 1.0], ["RightArm", 0.9], ["RightForeArm", 0.8], ["RightHand", 0.8]]:
 		_upper[anim.joint(j[0])] = j[1]
@@ -187,12 +229,12 @@ func _burn(k: String, v: Variant) -> void:
 
 
 func alive() -> bool:
-	return state == STAND or state == STAGGER or state == KNOCKED or state == KNEEL or state == HELD
+	return state == STAND or state == STAGGER or state == KNOCKED or state == KNEEL or state == HELD or state >= WAKE
 
 
 ## On his feet: worth turning to.
 func standing() -> bool:
-	return state == STAND or state == STAGGER or state == KNEEL or (state == KNOCKED and _t > UP_AT)
+	return state == STAND or state == STAGGER or state == KNEEL or state >= WAKE or (state == KNOCKED and _t > UP_AT)
 
 
 func kneeling() -> bool:
@@ -293,6 +335,21 @@ func hurt(damage: float, heavy: bool, point: Vector3, along: Vector3, from: Vect
 		_flinch_t = 9.0
 	health -= damage
 	since_hit = 0.0
+	if state == CLIMB: # half way up: he drops
+		_set_up(true)
+		collision_mask = 15
+	if state == BITE and hero != null and hero.held_by == self:
+		hero.let_off()
+	if pack != null and pack.on:
+		if not mind.awake: # (and the others hear it)
+			mind.awake = true
+			pack.told.call_deferred(self)
+		if not tough or (heavy and shove <= 0.0):
+			mind.broken(0.9 if tough else 0.36)
+			if state >= WAKE:
+				state = STAND
+				_t = 0.0
+				anim.ease_from_here(0.16)
 	if shove <= 0.0:
 		_wound(point, along if how != "shot" else Vector3.UP * 0.001)
 	else:
@@ -349,6 +406,7 @@ func _act(n: String, as_: int, yaw: float, share: float) -> void:
 	state = as_
 	_clip = n
 	_t = 0.0
+	_rate = 1.0
 	_flinch_t = 9.0
 	_was = _root(_from())
 	anim.ease_from_here(0.12)
@@ -356,11 +414,15 @@ func _act(n: String, as_: int, yaw: float, share: float) -> void:
 
 
 func _from() -> float:
-	return PLAY[_clip][0]
+	return PLAY[_clip][0] if PLAY.has(_clip) else 0.0
+
+
+func _to() -> float:
+	return PLAY[_clip][1] if PLAY.has(_clip) else _ends[_clip]
 
 
 func _clip_t() -> float:
-	return clampf(PLAY[_clip][0] + _t * PLAY[_clip][2], PLAY[_clip][0], PLAY[_clip][1])
+	return clampf(_from() + _t * _rate * (PLAY[_clip][2] if PLAY.has(_clip) else 1.0), _from(), _to())
 
 
 func _root(at: float) -> Vector2:
@@ -644,6 +706,11 @@ func _process(delta: float) -> void:
 		if state == KNOCKED and _t > 1.15:
 			_t = 1.15
 	_thrown(delta)
+	if up:
+		_drop(delta)
+	elif _squeeze > 0.0 and alive():
+		_squeeze -= delta
+		squeeze(delta)
 	match state:
 		KNOCKED:
 			model.rotation.y = lerp_angle(model.rotation.y, _yaw_to, 1.0 - exp(-16.0 * delta))
@@ -667,12 +734,32 @@ func _process(delta: float) -> void:
 		STAGGER, KNEEL:
 			model.rotation.y = lerp_angle(model.rotation.y, _yaw_to, 1.0 - exp(-14.0 * delta))
 			_walk_clip()
-			if _clip_t() >= PLAY[_clip][1]:
+			if _clip_t() >= _to():
 				state = STAND
 				_t = 0.0
 				anim.ease_from_here(0.45)
 		STAND:
-			_face(delta)
+			_walked = false
+			if pack != null and pack.on:
+				mind.think(delta)
+			else:
+				_face(delta)
+			if not _walked:
+				_gait_speed = 0.0
+		WAKE:
+			if _t > 0.14 and hero != null:
+				_round_to(hero.global_position - global_position, 1.8 if tough else 3.6, delta)
+			_walk_clip()
+			if _clip_t() >= _to():
+				state = STAND
+				_t = 0.0
+				anim.ease_from_here(0.3)
+		ATTACK:
+			_blow_goes(delta)
+		CLIMB:
+			_climbs(delta)
+		BITE:
+			_worries(delta)
 		DYING:
 			_dead_t += delta
 			if _clip != "ref_knocked":
@@ -706,6 +793,8 @@ func _process(delta: float) -> void:
 				_wear(mat)
 	var far := FAR if get_node("/root/Settings").phone_mode else 0.0 # (by path: the checks load this file early)
 	var near: float = NEAR[1 if far > 0.0 else 0]
+	if far > 0.0 and pack != null and pack.on and pack.crowd > 3: # (many at once on a phone: the plainer body sooner)
+		near = minf(near, NEAR_CROWD)
 	if far_mesh != null and mesh.visibility_range_end != near:
 		mesh.visibility_range_end = near
 		mesh.visibility_range_end_margin = 0.6
@@ -778,10 +867,17 @@ func _face(delta: float) -> void:
 ## His head turns to the hero, on top of whatever the rest of him does.
 func _eyes(delta: float) -> void:
 	var want := Vector2.ZERO
-	if hero != null and (state == STAND or state == STAGGER or (state == KNEEL and _t > 1.2)) and hero.global_position.distance_to(global_position) < WATCH:
+	var knows: bool = pack != null and pack.on
+	var much := 1.0
+	if knows and not mind.awake: # only half sure of it
+		much = mind.sure * 0.7
+	if hero != null and (state == STAND or state == STAGGER or state >= WAKE and state != BITE and _t > 0.1 or (state == KNEEL and _t > 1.2)) and hero.global_position.distance_to(global_position) < (30.0 if knows else WATCH) and much > 0.0:
 		var to := hero.global_position + Vector3.UP * 1.65 - global_position - Vector3.UP * height * 0.92
 		want.x = clampf(wrapf(atan2(to.x, to.z) - model.rotation.y, -PI, PI), -1.1, 1.1)
 		want.y = clampf(atan2(to.y, Vector2(to.x, to.z).length()), -0.5, 0.4) + Characters.ALL[who].get("hang", 0.0)
+		if _gait_speed > 0.2 or state == ATTACK: # (those clips already look ahead)
+			want.y *= 0.4
+		want *= much
 	_look = _look.lerp(want, 1.0 - exp(-5.0 * delta))
 	if _look.length() < 0.005:
 		return
@@ -799,7 +895,218 @@ func _go(m: Vector3) -> void:
 		var n := hit.get_normal() * Vector3(1, 0, 1)
 		if n.length() > 0.01:
 			move_and_collide(hit.get_remainder().slide(n.normalized()) * Vector3(1, 0, 1))
+	if not up:
+		global_position.y = Street.ground_y(global_position.x, global_position.z)
+
+
+# ---------------------------------------------------------------- hunting
+## Something is there: the head round, and he is awake.
+func wake() -> void:
+	if state != STAND:
+		return
+	_act(OWN[who].wake[0], WAKE, model.rotation.y, 1.0)
+	pack.told(self)
+
+
+func _round_to(d: Vector3, most: float, delta: float) -> float:
+	var off := wrapf(atan2(d.x, d.z) - model.rotation.y, -PI, PI)
+	model.rotation.y += clampf(off * 9.0, -most, most) * delta
+	return off
+
+
+## On his feet that way, `speed` metres a second: he turns to it, and goes where he faces.
+func walk(dir: Vector3, speed: float, delta: float) -> void:
+	_walked = true
+	_shuffle = 0.0
+	if dir.length() > 0.01:
+		var off := _round_to(dir, mind.w.turn, delta)
+		if speed < 0.2 and absf(off) > 0.1:
+			_shuffle = 1.0
+	var was := global_position
+	_go(Vector3(sin(model.rotation.y), 0, cos(model.rotation.y)) * speed * delta)
+	var made := ((global_position - was) * Vector3(1, 0, 1)).length() / maxf(delta, 0.0001)
+	_gait_speed = lerpf(_gait_speed, made, 1.0 - exp(-14.0 * delta))
+
+
+## Where he is, turned to that place.
+func stand_to(at: Vector3, turn: float, delta: float) -> void:
+	var to := at - global_position
+	var off := wrapf(atan2(to.x, to.z) - model.rotation.y, -PI, PI)
+	if _shuffle <= 0.0 and absf(off) > 0.45:
+		_shuffle = 1.0
+	if _shuffle > 0.0:
+		model.rotation.y += clampf(off, -turn * delta, turn * delta)
+		if absf(off) < 0.06:
+			_shuffle = 0.0
+
+
+## Out from where he cannot stand, through whatever holds him.
+func squeeze(delta: float) -> void:
+	var to: Vector3 = (pack.way.room_near(global_position) - global_position) * Vector3(1, 0, 1) if pack != null else Vector3.ZERO
+	global_position += to.limit_length(1.6 * delta)
 	global_position.y = Street.ground_y(global_position.x, global_position.z)
+
+
+## Strikes: `n` is the clip, `b` what it does (hunter.gd BLOWS). His step is made shorter or longer to end at the
+## right distance from where the hero is now.
+func strike(n: String, b: Dictionary) -> void:
+	var to := (hero.global_position - global_position) * Vector3(1, 0, 1)
+	_act(n, ATTACK, atan2(to.x, to.z), 1.0)
+	_rate = mind.w.pace * pack.quick
+	_blow = b
+	_landed_it = false
+	_lashed = false
+	_gait_speed = 0.0
+	_extra = 0.0
+	_k = 1.0
+	var own := _root(lerpf(b.hit[0], b.hit[1], 0.5)).y * model.scale.x
+	if b.how == "bite":
+		_k = clampf((to.length() - 0.5) / own, 0.6, 1.45)
+	else:
+		var need: float = to.length() - b.ideal
+		_extra = clampf(need - own, 0.0, b.extra)
+		_k = clampf(need / maxf(own, 0.05), 0.1, 1.0)
+	winding.emit(self, b.how)
+
+
+func _blow_goes(delta: float) -> void:
+	var was := _clip_t() - delta * _rate
+	var t := _clip_t()
+	var to := (hero.global_position - global_position) * Vector3(1, 0, 1)
+	if t < _blow.track and not hero.dead():
+		_round_to(to, 2.4 if tough else 5.0, delta)
+	var now := _root(t)
+	var step := Vector3(now.x - _was.x, 0, (now.y - _was.y) * _k) * model.scale.x
+	_was = now
+	var from: float = _blow.track - 0.06
+	step.z += _extra * (smoothstep(from, _blow.hit[0] + 0.04, t) - smoothstep(from, _blow.hit[0] + 0.04, was))
+	if not (to.length() < 0.70 + 0.2 * bulk and step.z > 0.0 and absf(hero.global_position.y - global_position.y) < 1.0): # (not through him)
+		_go(step.rotated(Vector3.UP, model.rotation.y))
+	if t >= _blow.hit[0] - 0.04 and not _lashed:
+		_lashed = true
+		lashed.emit(self, _blow.how)
+	if t >= _blow.hit[0] and t <= _blow.hit[1] and not _landed_it and _reaches():
+		if _blow.how == "bite":
+			if hero.seized(self):
+				_landed_it = true
+				_bite_way = (global_position - hero.global_position) * Vector3(1, 0, 1)
+				_bite_way = _bite_way.normalized() if _bite_way.length() > 0.05 else Vector3.BACK
+				_act("ref_bite", BITE, atan2(-_bite_way.x, -_bite_way.z), 1.0)
+				return
+		else:
+			_landed_it = hero.struck_by(_blow.damage, global_position, _blow.how)
+	if t >= _to():
+		state = STAND
+		_t = 0.0
+		anim.ease_from_here(0.3)
+		mind.struck(_landed_it)
+
+
+## The hero is where this blow goes.
+func _reaches() -> bool:
+	var to := hero.global_position - global_position
+	var d := Vector2(to.x, to.z).length()
+	if d > _blow.reach or to.y > _blow.high or to.y < -1.0:
+		return false
+	return d < 0.6 or absf(wrapf(atan2(to.x, to.z) - model.rotation.y, -PI, PI)) < _blow.wide
+
+
+## On the hero, till he is shaken off: hero.gd says when.
+func _worries(delta: float) -> void:
+	if hero.held_by != self:
+		state = STAND
+		_t = 0.0
+		return
+	if _t > anim.clips.ref_bite.len:
+		_t -= anim.clips.ref_bite.len
+	var at := hero.global_position + _bite_way * (0.40 + 0.06 * bulk)
+	global_position = global_position.lerp(Vector3(at.x, hero.global_position.y, at.z), 1.0 - exp(-18.0 * delta))
+	model.rotation.y = lerp_angle(model.rotation.y, atan2(-_bite_way.x, -_bite_way.z), 1.0 - exp(-16.0 * delta))
+
+
+## The hero has torn him off (`shove` metres a second), or he has had what he wanted.
+func off_him(shove: float) -> void:
+	if state != BITE:
+		return
+	state = STAND
+	_t = 0.0
+	anim.ease_from_here(0.2)
+	mind.struck(true)
+	mind.cool = 2.6
+	if shove > 0.0:
+		_knock(_bite_way, shove)
+
+
+## Up on to something, to `at`.
+func climb(at: Vector3) -> void:
+	_act(OWN[who].climb, CLIMB, atan2(at.x - global_position.x, at.z - global_position.z), 1.0)
+	_rate = (0.8 if tough else 1.0) * clampf(1.7 / maxf(at.y - global_position.y, 0.1), 0.55, 1.0) # (a bus takes longer than a bonnet)
+	_drawn = [global_position, at]
+	_gait_speed = 0.0
+	collision_mask = 0
+
+
+func _climbs(delta: float) -> void:
+	model.rotation.y = lerp_angle(model.rotation.y, _yaw_to, 1.0 - exp(-12.0 * delta))
+	var t := _clip_t()
+	var a: Vector3 = _drawn[0]
+	var b: Vector3 = _drawn[1]
+	var along := clampf((t - 0.28) / 0.34, 0.0, 1.0)
+	var high := along
+	if _clip == "ref_climb":
+		along = smoothstep(0.42, 0.80, t)
+		high = smoothstep(0.22, 0.66, t)
+	global_position = Vector3(lerpf(a.x, b.x, along), lerpf(a.y, b.y, high) + (sin(PI * along) * 0.4 if _clip == "ref_spring" else 0.0), lerpf(a.z, b.z, along))
+	if t >= _to():
+		collision_mask = 15
+		_set_up(true)
+		state = STAND
+		_t = 0.0
+		anim.ease_from_here(0.25)
+
+
+## On top of something his body is measured from the knee up, so that a roof does not stop him (hero.gd KNEE).
+func _set_up(yes: bool) -> void:
+	up = yes
+	_vy = 0.0
+	var knee := 0.5 if yes else 0.0
+	(shape.shape as CapsuleShape3D).height = height - knee
+	shape.position.y = knee + (height - knee) * 0.5
+
+
+func falling() -> bool:
+	return up and _vy < -0.5
+
+
+## What is under him carries him, or he falls to it.
+func _drop(delta: float) -> void:
+	if state == CLIMB or pack == null:
+		return
+	var p := global_position
+	var top: float = pack.street.top_y(p.x, p.z, p.y + 0.4)
+	if p.y > top + 0.32 or _vy < 0.0:
+		_vy -= 19.0 * delta
+		p.y = maxf(p.y + _vy * delta, top)
+	else:
+		p.y = top
+	if p.y <= top + 0.001:
+		if _vy < -3.0 and state == STAND:
+			anim.ease_from_here(0.15)
+		_vy = 0.0
+		if top <= Street.ground_y(p.x, p.z) + 0.2:
+			_set_up(false)
+			_squeeze = 0.6
+	global_position = p
+
+
+## Not on this street at all, till reset().
+func leave() -> void:
+	reset()
+	state = GONE
+	returns = false
+	model.visible = false
+	shape.disabled = true
+	health = 0.0
 
 
 func _burn_from(v: float) -> void:
@@ -820,6 +1127,12 @@ func _return() -> void:
 	_flinch_t = 9.0
 	held = 0.0
 	_no_head()
+	_set_up(false)
+	collision_mask = 15
+	_gait_speed = 0.0
+	_gait = ""
+	_squeeze = 0.0
+	mind.reset()
 	global_position = home
 	model.rotation.y = home_yaw
 	model.visible = true
@@ -847,12 +1160,13 @@ func _pose(delta: float) -> void:
 	var c: Dictionary = anim.clips.idle
 	anim.mix(c, fposmod(_idle_at(), c.len))
 	match state:
-		STAGGER, KNEEL, HELD:
+		STAGGER, KNEEL, HELD, WAKE, ATTACK, CLIMB, BITE:
 			anim.mix(anim.clips[_clip], _clip_t(), 1.0, PackedFloat32Array(), true)
 		KNOCKED:
 			anim.mix(anim.clips.ref_knocked, _t, 1.0, PackedFloat32Array(), true)
 		STAND:
-			if _shuffle > 0.0: # one boot, then the other
+			_legs(delta)
+			if _shuffle > 0.0 and _gait == "": # one boot, then the other
 				var beat := fposmod(_idle_t * 2.4, 1.0)
 				var s := "Left" if beat < 0.5 else "Right"
 				var p := anim.bone_at(s + "Foot").origin
@@ -889,11 +1203,30 @@ func _pose(delta: float) -> void:
 			anim.q[i] = (parent.inverse() * Quaternion(axis, turn.length() * b[1]) * g).normalized()
 	_eyes(delta)
 	if jaw >= 0:
-		var wide := 1.0 if state in [STAGGER, KNEEL, HELD, DYING, BURNING] or (state == KNOCKED and _t < 0.9) or since_hit < 0.45 else 0.0
+		var wide := 1.0 if state in [STAGGER, KNEEL, HELD, DYING, BURNING, BITE, CLIMB] or (state == WAKE and _t > 0.2) or (state == ATTACK and _clip_t() < _blow.hit[1] + 0.2) or (state == KNOCKED and _t < 0.9) or since_hit < 0.45 else 0.0
 		_gape = move_toward(_gape, wide, delta * (9.0 if wide > _gape else 2.5))
 		anim.q[jaw] = anim.rest_q[jaw] * Quaternion(anim.skel.get_bone_global_rest(jaw).basis.inverse() * Vector3.RIGHT, _gape * 0.22)
 	anim.fade_in(delta)
 	anim.show_pose()
+
+
+## Walking and running: the clip goes on by the ground he has really covered, so that his boots stand.
+func _legs(delta: float) -> void:
+	var fast: float = mind.w.prowl + (0.25 if _gait == OWN[who].run else 0.55)
+	var n := "" if _gait_speed < 0.12 else (OWN[who].run as String if _gait_speed > fast or tough else OWN[who].prowl as String)
+	if n != _gait:
+		anim.ease_from_here(0.22)
+		if n == "" or _gait == "":
+			_phase = 0.0
+		_gait = n
+	if n == "":
+		return
+	var r: PackedVector2Array = _roots[n]
+	var was := _phase
+	_phase = fposmod(_phase + _gait_speed * delta / ((r[-1].y - r[0].y) * model.scale.x), 1.0)
+	if tough and int(was * 2.0) != int(_phase * 2.0):
+		stomped.emit(self)
+	anim.mix(anim.clips[n], _phase * anim.clips[n].len, 1.0, PackedFloat32Array(), true)
 
 
 ## Where he is in his stance. A twitchy one goes through it in snatches: still, then all at once.

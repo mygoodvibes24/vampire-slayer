@@ -7,10 +7,11 @@ extends SceneTree
 ##     (let go), stick,x,y  run,0/1  jump  dash  at,x,z,degrees  top (up on what is there)  look,yaw,pitch (radians, over a quarter second)  view,0-2  reload
 ## folk: "who:right,ahead[,health]" from where he stands, separated by blanks. The rest of them are sent away.
 ## cam: game, side, left, back, front, over, or free: --eye=x,y,z --at=x,y,z from where he starts.  --frames=DIR
-## saves every frame.  --probe=1 also lists the joints that jerk.  --worn=1 starts with the sword on his back.
+## saves every frame.  --hunt=1: those of folk hunt him (else they stand there); without folk the real groups come.
+##  --probe=1 also lists the joints that jerk.  --worn=1 starts with the sword on his back.
 
 var a := {"out": "/tmp/act.png", "do": "", "folk": "driver:0,1.7", "cam": "game", "from": "0", "to": "1.2", "every": "0.05", "cols": "8", "w": "400", "h": "225",
-	"zoom": "1", "view": "1", "crop": "0.95", "tall": "300", "frames": "", "probe": "0", "worn": "0", "eye": "", "at": "", "z": "36", "x": "0", "phone": "1", "fps": "60", "gun": "10", "hud": "0", "yaw": "0"}
+	"zoom": "1", "view": "1", "crop": "0.95", "tall": "300", "frames": "", "probe": "0", "worn": "0", "eye": "", "at": "", "z": "36", "x": "0", "phone": "1", "fps": "60", "gun": "10", "hud": "0", "hunt": "0", "yaw": "0"}
 var _was := {}
 var _v := {}
 var _jerk := {}
@@ -28,6 +29,7 @@ func _run() -> void:
 	seed(5)
 	var st = root.get_node("Settings")
 	st.phone_mode = a.phone == "1"
+	st.passive = a.hunt == "0"
 	var m = load("res://scenes/main.tscn").instantiate()
 	root.add_child(m)
 	for i in 6:
@@ -42,7 +44,7 @@ func _run() -> void:
 	var spot := Vector3(float(a.x), 0, float(a.z))
 	var turned := deg_to_rad(float(a.yaw)) # everybody, to the left
 	var rest: Array = m.vampires.duplicate()
-	for f in a.folk.split(" ", false):
+	for f in (a.folk if a.folk != "none" else "").split(" ", false):
 		var p: PackedStringArray = f.split(":")
 		var n := p[1].split(",")
 		for v in rest:
@@ -55,6 +57,16 @@ func _run() -> void:
 				if n.size() > 2:
 					v.health = float(n[2])
 				break
+	if a.hunt == "1" and a.folk != "none":
+		m.mode.quiet = 9999.0
+		m.mode.out = []
+		for v in m.vampires:
+			v.mind.awake = not v in rest
+			if v in rest:
+				v.leave()
+		rest = []
+	elif a.hunt == "1":
+		rest = []
 	for v in rest:
 		v.home = Vector3(9, 0, -40 - 3 * m.vampires.find(v))
 		v.reset()
@@ -96,6 +108,10 @@ func _run() -> void:
 				"aim": h.gun_down()
 				"fire": h.gun_up()
 				"reload": h.reload_down()
+				"heal": h.heal_down()
+				"health": h.health = float(c[1])
+				"strike": # which, clip
+					h.folk.filter(func(f): return f.alive())[int(c[1])].strike(c[2], h.folk[0].Hunter.BLOWS[c[2]])
 				"jump": h.jump_down()
 				"dash":
 					h.run_down()

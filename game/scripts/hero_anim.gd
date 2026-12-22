@@ -22,6 +22,7 @@ const CLIPS := [
 	["run", RUN, 2.95, 1.0, 0.088],
 	["sprint", SPRINT, 2.50, 1.0, 0.488],
 ]
+const HURTS := ["ref_hurt_front", "ref_hurt_back", "ref_hurt_left", "ref_hurt_right", "ref_thrown", "ref_held", "ref_break", "ref_dead"]
 const BACK := 96 # samples of the planted boot's speed per clip
 const BLADE := [0.07, 0.875] # guard to tip along the grip, metres
 ## how much of the raised sword each bone takes while he still walks: trunk, arms and head, no legs
@@ -72,12 +73,17 @@ var _crouch := -1.0 # seconds since JUMP went down
 var _crouch_len := 0.1
 var _landing := -1.0 # seconds into it, standing
 var _hard := 0.0
+var binding := false
+var hurts := {} # the clips of what happens to him -> the ground they cover
+var bind := 0.0 # 0..1: his hands are at a bandage
 var _slopes := {} # foot -> [height of what its heel and its ball are over], eased
 
 
 func setup(m: Node3D, spill: Texture2D) -> void:
 	model = m
-	setup_clips(m, ["ref_idle", "walk", "run", "sprint", "walk_sword", "run_sword", "sprint_sword", "ref_stance", "ref_aim", "ref_crouch", "ref_jump", "ref_leap_left", "ref_leap_right", "ref_land", "ref_land_hard"] + Swings.ALL.keys())
+	setup_clips(m, ["ref_idle", "walk", "run", "sprint", "walk_sword", "run_sword", "sprint_sword", "ref_stance", "ref_aim", "ref_crouch", "ref_jump", "ref_leap_left", "ref_leap_right", "ref_land", "ref_land_hard"] + ["ref_bind"] + HURTS + Swings.ALL.keys())
+	for n in HURTS:
+		hurts[n] = (clips[n].a as Animation).get_meta("root")
 	upper.resize(skel.get_bone_count())
 	for j in UPPER:
 		upper[joint(j)] = UPPER[j]
@@ -207,6 +213,9 @@ func update(delta: float, v: float) -> void:
 	if _crouch >= 0.0:
 		_crouch += delta
 		mix(clips.ref_crouch, 0.0, smoothstep(0.0, 1.0, minf(_crouch / _crouch_len, 1.0)) * (1.0 - smoothstep(0.3, 1.5, v)), PackedFloat32Array(), true)
+	bind = move_toward(bind, 1.0 if binding else 0.0, delta * 5.0)
+	if bind > 0.0:
+		mix(clips.ref_bind, fposmod(t * (1.0 / 0.3 if sheath.armed() else 1.0), clips.ref_bind.len), smoothstep(0.0, 1.0, bind), upper)
 	_sway(delta, v)
 	fade_in(delta)
 	if v < 0.12 and delta > 0.0:
@@ -229,6 +238,24 @@ func _sway(delta: float, v: float) -> void:
 		_lag += _lag_v * h
 	var stride := bone_at("LeftFoot").origin.z - bone_at("RightFoot").origin.z
 	weigh(Vector2(_weight.x, _weight.y), _lag + stride * 0.20 * smoothstep(0.2, 1.2, v), _weight.z)
+
+
+# ---------------------------------------------------------------- hurt
+## One moment of a clip that is about all of him: struck, held, falling. hero.gd moves him by its steps.
+func act(n: String, time: float, delta: float) -> void:
+	t += delta
+	speed = 0.0
+	_pins.clear()
+	_slack.clear()
+	_landing = -1.0
+	_crouch = -1.0
+	_weight = Vector3.ZERO
+	_weight_v = Vector3.ZERO
+	bind = 0.0
+	ready = 1.0 if sheath.armed() else 0.0
+	mix(clips[n], time, 1.0, PackedFloat32Array(), true)
+	fade_in(delta)
+	_finish(delta)
 
 
 # ---------------------------------------------------------------- off the ground

@@ -14,14 +14,16 @@ const Vampire = preload("res://scripts/vampire.gd")
 const Effects = preload("res://scripts/effects.gd")
 const Sound = preload("res://scripts/sound.gd")
 const HealthBars = preload("res://scripts/health_bars.gd")
+const HeroHud = preload("res://scripts/hero_hud.gd")
 const GunHud = preload("res://scripts/gun_hud.gd")
 
-enum { TITLE, PLAY, PAUSE }
+enum { TITLE, PLAY, PAUSE, OVER }
 
 const MODES := {"practice": preload("res://scripts/practice.gd")}
 const MOUSE_LOOK := 0.0023
 const TOUCH_LOOK := 0.0042
 const PAD_LOOK := 2.4
+const HUNT_CLOSE := 4.2 # one who comes for him is seen past his shoulder from here on, not hidden by his back
 const CLOSE_BY := 2.3 # metres: a vampire this near brings the fight camera in
 
 var state := TITLE
@@ -42,6 +44,10 @@ var effects: Effects
 var sound: Sound
 var bars: HealthBars
 var gun_hud: GunHud
+var hero_hud: HeroHud
+var _heart := 0.0
+var _dead_t := -1.0 # seconds since he died
+var _hid := 0.0 # seconds the picture still stays round to the side for somebody his back was hiding
 var _aimed := false
 var _on_him: Node # the vampire the sight lies on, or nearly
 var _swing_to := Vector3.ZERO # what is left of the turn to a target as the gun comes up: yaw, pitch, seconds
@@ -90,6 +96,19 @@ func _ready() -> void:
 	hero.leapt.connect(func(): sound.play("step", null, -3.0, 0.8))
 	hero.dashed.connect(func(): sound.play("swing", null, -9.0, 0.6))
 	hero.landed.connect(_landed)
+	hero.hurt.connect(_hurt)
+	hero.grabbed.connect(func(who):
+		sound.play("hiss", who.global_position + Vector3.UP * 1.6, 5.0, 0.9)
+		sound.play("cloth"))
+	hero.freed.connect(func(who): sound.play("flesh", who.global_position + Vector3.UP, 2.0, 0.8))
+	hero.bound.connect(func(): sound.play("cloth", null, 2.0, 0.85))
+	hero.died.connect(func():
+		_dead_t = 0.0
+		sound.play("fall", hero.global_position, 2.0, 0.8))
+	mode.pack.woke.connect(func(v): sound.play("growl" if v.tough else "hiss", v.global_position + Vector3.UP * 1.6, 5.0, 1.0 if v.tough else 1.12))
+	mode.pack.warned.connect(func(v):
+		sound.play("growl" if v.tough else "hiss", v.global_position + Vector3.UP * 1.6, 7.0, 1.25)
+		hero_hud.warn(v))
 	hero.footstep.connect(func(loud): sound.play("step", null, linear_to_db(loud) * 0.5))
 	cam = FollowCamera.new()
 	cam.hero = hero
@@ -122,11 +141,11 @@ func _ready() -> void:
 
 
 func _actions() -> void:
-	var keys := {"left": [KEY_A, KEY_LEFT], "right": [KEY_D, KEY_RIGHT], "forward": [KEY_W, KEY_UP], "back": [KEY_S, KEY_DOWN], "sprint": [KEY_SHIFT], "cam": [KEY_C], "pause": [KEY_ESCAPE, KEY_P], "attack": [], "kick": [KEY_F], "gun": [KEY_G], "reload": [KEY_R], "jump": [KEY_SPACE]}
+	var keys := {"heal": [KEY_H], "left": [KEY_A, KEY_LEFT], "right": [KEY_D, KEY_RIGHT], "forward": [KEY_W, KEY_UP], "back": [KEY_S, KEY_DOWN], "sprint": [KEY_SHIFT], "cam": [KEY_C], "pause": [KEY_ESCAPE, KEY_P], "attack": [], "kick": [KEY_F], "gun": [KEY_G], "reload": [KEY_R], "jump": [KEY_SPACE]}
 	var axes := {"left": [JOY_AXIS_LEFT_X, -1.0], "right": [JOY_AXIS_LEFT_X, 1.0], "forward": [JOY_AXIS_LEFT_Y, -1.0], "back": [JOY_AXIS_LEFT_Y, 1.0],
 		"attack": [JOY_AXIS_TRIGGER_RIGHT, 1.0], "gun": [JOY_AXIS_TRIGGER_LEFT, 1.0], "look_left": [JOY_AXIS_RIGHT_X, -1.0], "look_right": [JOY_AXIS_RIGHT_X, 1.0], "look_up": [JOY_AXIS_RIGHT_Y, -1.0], "look_down": [JOY_AXIS_RIGHT_Y, 1.0]}
-	var pads := {"sprint": [JOY_BUTTON_LEFT_SHOULDER, JOY_BUTTON_LEFT_STICK], "jump": [JOY_BUTTON_A], "kick": [JOY_BUTTON_B, JOY_BUTTON_RIGHT_SHOULDER], "cam": [JOY_BUTTON_Y], "pause": [JOY_BUTTON_START], "attack": [JOY_BUTTON_X], "reload": [JOY_BUTTON_DPAD_DOWN]}
-	for n in ["left", "right", "forward", "back", "sprint", "cam", "pause", "attack", "kick", "gun", "reload", "jump", "look_left", "look_right", "look_up", "look_down"]:
+	var pads := {"sprint": [JOY_BUTTON_LEFT_SHOULDER, JOY_BUTTON_LEFT_STICK], "jump": [JOY_BUTTON_A], "kick": [JOY_BUTTON_B, JOY_BUTTON_RIGHT_SHOULDER], "cam": [JOY_BUTTON_Y], "pause": [JOY_BUTTON_START], "attack": [JOY_BUTTON_X], "reload": [JOY_BUTTON_DPAD_DOWN], "heal": [JOY_BUTTON_DPAD_UP]}
+	for n in ["left", "right", "forward", "back", "sprint", "cam", "pause", "attack", "kick", "gun", "reload", "heal", "jump", "look_left", "look_right", "look_up", "look_down"]:
 		InputMap.add_action(n, 0.18 if not n in ["attack", "gun"] else 0.4)
 		for k in keys.get(n, []):
 			var e := InputEventKey.new()
@@ -169,9 +188,26 @@ func vampire(n: String, who: String, at: Vector3, yaw: float, variant: int, heal
 	v.ashes.connect(func(w):
 		effects.burn(w)
 		sound.play("burn", w.global_position))
+	v.winding.connect(func(w, how):
+		sound.play("growl" if w.tough else "hiss", w.global_position + Vector3.UP * 1.6, {"claw": 1.0, "bite": 6.0}.get(how, 3.0), {"claw": 1.3, "bite": 0.95, "shove": 1.2}.get(how, 1.0)))
+	v.lashed.connect(func(w, how): sound.play("swing_heavy" if w.tough or how == "bite" else "swing", w.global_position + Vector3.UP * 1.3, 4.0, 0.7 if w.tough else 0.9))
+	v.stomped.connect(func(w): sound.play("fall", w.global_position, -9.0, 0.7))
 	vampires.append(v)
 	folk.append({"node": v.model, "height": v.height, "kind": n, "who": v})
 	return v
+
+
+## He is struck.
+func _hurt(damage: float, from: Vector3, how: String) -> void:
+	var to := (from - hero.global_position) * Vector3(1, 0, 1)
+	var at: Vector3 = hero.global_position + Vector3.UP * (1.5 if how == "bite" else 1.25) + to.normalized() * 0.15
+	hero_hud.hit(from, damage)
+	if how != "shove":
+		effects.hit(at, to.normalized().cross(Vector3.UP), to.normalized(), damage > 20.0)
+	cam.knock(-to.normalized(), clampf(damage / 16.0, 0.3, 1.5))
+	sound.play("flesh", null, 0.0 if how == "bite" else 4.0, {"fist": 0.6, "shove": 0.7}.get(how, 0.95))
+	if damage > 13.0:
+		sound.play("fall", null, 0.0, 1.1)
 
 
 ## The sword landed, or a boot.
@@ -210,6 +246,7 @@ func _shot(from: Vector3, to: Vector3, who: Node, zone: String, normal: Vector3)
 	effects.shot(from, d, to, g * hero.pistol.PORT, -g.basis.x.normalized())
 	effects.throw(hero.pistol.case_mesh, hero.pistol.mat, Transform3D(g.basis, g * hero.pistol.PORT), (g.basis.x * -1.0 + Vector3.UP * 1.5 + g.basis.z * -0.3).normalized() * randf_range(1.7, 2.4), 1.6)
 	sound.play("shot")
+	mode.pack.noise(from, mode.pack.SHOT_HEARD)
 	cam.knock(Vector3.UP * 0.9 + g.basis.x * randf_range(-0.3, 0.3), 0.75)
 	if who != null:
 		effects.hit(to, d * 0.7, -d, false)
@@ -263,6 +300,13 @@ func _ui() -> void:
 	gun_hud.hero = hero
 	hud.add_child(gun_hud)
 	hud.move_child(gun_hud, 0)
+	hero_hud = HeroHud.new()
+	hero_hud.hero = hero
+	hero_hud.cam = cam
+	hud.add_child(hero_hud)
+	hud.move_child(hero_hud, 0)
+	touch.heal_down.connect(hero.heal_down)
+	touch.tapped.connect(func(): hero._tapped())
 	toast = Label.new()
 	toast.set_anchors_preset(Control.PRESET_CENTER_TOP)
 	toast.grow_horizontal = Control.GROW_DIRECTION_BOTH
@@ -283,6 +327,7 @@ func _ui() -> void:
 	menu.play.connect(_play)
 	menu.resume.connect(_resume)
 	menu.to_title.connect(_title)
+	menu.again.connect(_retry)
 
 
 func _apply() -> void:
@@ -295,7 +340,11 @@ func _layout() -> void:
 	touch.margins = Settings.safe_margins()
 	gun_hud.margins = touch.margins
 	gun_hud.phone = Settings.phone_mode
-	fps.position = Vector2(20 + touch.margins.x, 14 + touch.margins.y)
+	hero_hud.margins = touch.margins
+	hero_hud.phone = Settings.phone_mode
+	hero_hud.visible = (state == PLAY or state == OVER) and mode.hunting
+	touch.bandages = hero.bandages if mode.hunting else -1
+	fps.position = Vector2(20 + touch.margins.x, 130 + touch.margins.y)
 	touch.visible = state == PLAY and Settings.phone_mode
 	touch.queue_redraw()
 
@@ -310,6 +359,7 @@ func _title() -> void:
 	hero.visible = true
 	_title_t = 0.0
 	mode.end()
+	_dead_t = -1.0
 	menu.open("main", false)
 	touch.reset()
 	_layout()
@@ -320,16 +370,43 @@ func _play() -> void:
 	menu.visible = false
 	mode.begin()
 	hero.place(mode.START, mode.START_YAW)
+	hero_hud.reset()
+	_dead_t = -1.0
 	cam.snap_behind(hero.heading)
 	sound.start()
 	touch.reset()
 	_layout()
 	_grab_mouse()
-	_say(mode.TITLE if Settings.phone_mode else mode.TITLE + "\nW A S D to walk,  hold Shift to run,  tap it to dash,  Space to jump,  C for camera distance\nClick to swing the sword,  hold to swing heavy,  right click or F to kick\nG or middle click to shoot,  hold to aim,  R to reload", 4.0)
+	_say(mode.TITLE if Settings.phone_mode else mode.TITLE + "\nW A S D to walk,  hold Shift to run,  tap it to dash,  Space to jump,  C for camera distance\nClick to swing the sword,  hold to swing heavy,  right click or F to kick\nG or middle click to shoot,  hold to aim,  R to reload,  H for a bandage", 4.0)
+
+
+## He is dead and has been looked at: again, or the menu.
+func _over() -> void:
+	state = OVER
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	_locked = false
+	touch.reset()
+	menu.open("dead", false)
+	_layout()
+
+
+## The same group again, where he met it.
+func _retry() -> void:
+	state = PLAY
+	_dead_t = -1.0
+	menu.visible = false
+	mode.retry()
+	hero.stick = Vector2.ZERO
+	hero_hud.reset()
+	effects.clear()
+	cam.snap_behind(hero.heading)
+	touch.reset()
+	_layout()
+	_grab_mouse()
 
 
 func _pause() -> void:
-	if state != PLAY:
+	if state != PLAY or hero.dead():
 		return
 	state = PAUSE
 	get_tree().paused = true
@@ -348,6 +425,7 @@ func _resume() -> void:
 	menu.visible = false
 	touch.reset()
 	hero.attack_clear()
+	mode.changed()
 	_layout()
 	_grab_mouse()
 
@@ -365,6 +443,10 @@ func _next_cam() -> void:
 		_say("Camera: %s" % n, 1.6)
 
 
+func said(s: String, secs: float) -> void:
+	_say(s, secs)
+
+
 func _say(s: String, secs: float) -> void:
 	toast.text = s
 	_toast_t = secs
@@ -377,6 +459,8 @@ func _notification(what: int) -> void:
 
 
 func _unhandled_input(e: InputEvent) -> void:
+	if e is InputEventJoypadButton or e is InputEventKey or e is InputEventMouseButton:
+		hero_hud.pad = e is InputEventJoypadButton
 	if state != PLAY:
 		return
 	if e.is_action_pressed("pause"):
@@ -403,6 +487,8 @@ func _unhandled_input(e: InputEvent) -> void:
 		hero.run_down()
 	elif e.is_action_released("sprint"):
 		hero.run_up()
+	elif e.is_action_pressed("heal") and not e.is_echo():
+		hero.heal_down()
 	elif e.is_action_pressed("reload") and not e.is_echo():
 		hero.reload_down()
 	elif not Settings.phone_mode:
@@ -493,6 +579,12 @@ func _aim(delta: float) -> void:
 	hero.aim_at = end
 
 
+## He is ahead, and Dominic's own back would hide him.
+func _behind_him(v: Node3D) -> bool:
+	var to := Basis(Vector3.UP, -cam.yaw) * (v.global_position - hero.global_position)
+	return to.z < -0.3 and to.x > -0.9 and to.x < 0.55
+
+
 func _look(d: Vector2) -> void:
 	if hero.aiming:
 		if d.length() > 0.0005:
@@ -514,7 +606,25 @@ func _process(delta: float) -> void:
 	toast.modulate.a = move_toward(toast.modulate.a, 1.0 if _toast_t > 0.0 and state == PLAY else 0.0, delta * 3.0)
 	if Settings.show_fps:
 		fps.text = "%d fps" % Engine.get_frames_per_second()
+	if touch.bandages >= 0 and (touch.bandages != hero.bandages or touch.hurt != (hero.health < hero.HEALTH)):
+		touch.bandages = hero.bandages
+		touch.hurt = hero.health < hero.HEALTH
+		touch.queue_redraw()
+	if state == PLAY and mode.hunting and hero.health < 30.0 and not hero.dead():
+		_heart -= delta
+		if _heart <= 0.0:
+			_heart = 0.95
+			sound.play("heart")
+	if _dead_t >= 0.0:
+		_dead_t += delta
+		hero_hud.night = clampf((_dead_t - 1.7) / 1.0, 0.0, 1.0) * 0.72
+		if _dead_t > 2.6 and state == PLAY:
+			_over()
 	match state:
+		OVER:
+			mode.tick(delta)
+			cam.dip_to = -0.30
+			cam.update_view(delta)
 		PLAY:
 			var s := Input.get_vector("left", "right", "back", "forward")
 			if Settings.phone_mode:
@@ -536,13 +646,22 @@ func _process(delta: float) -> void:
 			for v in vampires:
 				var far: float = v.global_position.distance_to(hero.global_position)
 				near = near or (v.alive() and far < CLOSE_BY)
+				if mode.hunting and v.alive() and v.mind.awake and far < HUNT_CLOSE and _behind_him(v):
+					_hid = 0.7
+				near = near or (mode.hunting and v.alive() and v.mind.turn > 0.0 and far < HUNT_CLOSE)
 				if v.tough and v.alive() and far < CLOSE_BY and (v.global_position - hero.global_position).dot(cam.global_basis.z) < 0.2:
 					big = 1.0
+			_hid -= delta
 			cam.fight = near or hero.attacking()
 			var now: Dictionary = hero.Swings.ALL[hero.swing] if hero.state == hero.SWING and hero.swing_r < (1.35 if hero.Swings.ALL[hero.swing].has("grab") else 0.75) else {}
-			cam.round_to = now.get("round", 0.36 * big)
+			var round := maxf(0.36 * big, 0.25 if _hid > 0.0 else 0.0)
+			if hero.held_by != null: # (her face at his throat, not the back of his head)
+				round = 0.62
+			elif _hid > 0.0 and big < 1.0:
+				big = 0.7
+			cam.round_to = now.get("round", round)
 			cam.past_to = big if not hero.aiming else 0.0
-			cam.dip_to = now.get("dip", 0.0)
+			cam.dip_to = -0.30 if hero.dead() else now.get("dip", 0.0) # (down to where he lies)
 			cam.update_view(delta)
 			_aim(delta)
 			# the browser's own Esc frees the mouse without a key event: treat it as pause
@@ -566,4 +685,5 @@ func _process(delta: float) -> void:
 	# the side street's walls only join the road's mirror when he is near the corner that hides them
 	for n in ["CrossLSolid", "CrossRSolid"]:
 		street.get_node(n).layers = 1 if absf(p.z + 14.0) < 32.0 else 2
-	street.mats.ground.set_shader_parameter("hero", Vector4(p.x, Street.ground_y(p.x, p.z), p.z, WS.HERO_H))
+	# (his shadow falls on what he stands on: up on a car there is none on the street)
+	street.mats.ground.set_shader_parameter("hero", Vector4(p.x, p.y if hero.leap.on_top() else Street.ground_y(p.x, p.z), p.z, WS.HERO_H * (clampf(1.0 - _dead_t, 0.12, 1.0) if _dead_t >= 0.0 else 1.0)))

@@ -5,6 +5,7 @@ extends Control
 signal play
 signal resume
 signal to_title
+signal again
 
 const BONE := Color(0.93, 0.90, 0.84)
 const DIM := Color(0.93, 0.90, 0.84, 0.66)
@@ -116,11 +117,29 @@ func show_page(p: String) -> void:
 			_button(row, "Controls", func(): show_page.call_deferred("controls"), false, 219)
 			if paused:
 				_button(col, "Main menu", func(): to_title.emit())
+		"dead":
+			_heading(col, "The night\nhas you", 92)
+			_gap(col, 10)
+			first = _button(col, "Try again", func(): again.emit(), true)
+			var other := _button(col, "Main menu", func(): to_title.emit())
+			# (whoever was still hitting buttons does not choose by it)
+			for b in [first, other]:
+				b.disabled = true
+			get_tree().create_timer(0.5).timeout.connect(func():
+				if is_instance_valid(first) and page == "dead" and visible:
+					first.disabled = false
+					other.disabled = false
+					_focus(first))
+			return
 		"options":
 			_heading(col, "Options", 58)
-			first = _phone_switch(col)
+			var top := HBoxContainer.new()
+			top.add_theme_constant_override("separation", 34)
+			col.add_child(top)
+			first = _phone_switch(top)
+			_flag(top, "Vampires attack", "passive", true)
 			var note := Label.new()
-			note.text = "On: touch controls and light graphics.   Off: keyboard, mouse or gamepad and fuller graphics."
+			note.text = "Phone Mode on: touch controls, light graphics.  Off: keyboard, mouse or gamepad.   Vampires attack off: practise in peace."
 			note.add_theme_color_override("font_color", DIM)
 			note.add_theme_font_size_override("font_size", 20)
 			col.add_child(note)
@@ -160,12 +179,14 @@ func show_page(p: String) -> void:
 				["Reload", "By itself when it is empty or quiet", "R  /  D-pad down"],
 				["Finish", "ATTACK one on his knees or on the ground", "The same"],
 				["By the throat", "Hold ATTACK on one on his knees, or ATTACK one reeling at a wall", "The same"],
+				["Bandage", "Round button, top left; it takes a moment", "H  /  D-pad up"],
+				["One has you", "Tap anything, fast", "Space or any of these  /  A"],
 				["Look, distance", "Drag the right half, CAM button", "Mouse, C  /  right stick, Y"],
 				["Pause", "Button, top right", "Esc  /  Start"]]:
 				for i in 3:
 					var l := Label.new()
 					l.text = r[i]
-					l.add_theme_font_size_override("font_size", 19)
+					l.add_theme_font_size_override("font_size", 18)
 					l.add_theme_color_override("font_color", BONE if i == 0 or r[0] == "" else DIM)
 					g.add_child(l)
 			_gap(col, 8)
@@ -307,18 +328,21 @@ class Slide:
 		draw_circle(Vector2(24 + w * _share(), 55), 11, BONE)
 
 
-func _flag(to: Node, s: String, key: String) -> void:
+func _flag(to: Node, s: String, key: String, turned := false) -> void:
 	var b := _button(to, "", func(): pass)
 	b.alignment = HORIZONTAL_ALIGNMENT_LEFT
-	b.text = "%s:  %s" % [s, "On" if Settings.get(key) else "Off"]
+	b.name = key
+	b.text = "%s:  %s" % [s, "On" if Settings.get(key) != turned else "Off"]
 	b.pressed.connect(func():
 		Settings.set_option(key, not Settings.get(key))
-		b.text = "%s:  %s" % [s, "On" if Settings.get(key) else "Off"])
+		b.text = "%s:  %s" % [s, "On" if Settings.get(key) != turned else "Off"])
 
 
 func _input(e: InputEvent) -> void:
 	if visible and e.is_action_pressed("ui_cancel"):
-		if page != "main":
+		if page == "dead":
+			pass
+		elif page != "main":
 			show_page("main")
 		elif paused:
 			resume.emit()

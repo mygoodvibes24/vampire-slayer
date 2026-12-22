@@ -19,6 +19,8 @@ signal gun_up
 signal jump_down
 signal run_down
 signal run_up
+signal heal_down
+signal tapped # a finger went down anywhere but on a button
 
 const STICK_R := 92.0
 const DEAD := 0.10
@@ -38,6 +40,8 @@ var stick := Vector2.ZERO # x right, y forward
 var look_rel := Vector2.ZERO # collected since the last take_look()
 var run_on := false # RUN is held, or was a moment ago
 var margins := Vector4.ZERO
+var bandages := -1 # how many he has, or -1: nobody hurts him here and there is no button
+var hurt := false # and one would help
 var _stick_id := -1
 var _stick_at := Vector2.ZERO
 var _stick_now := Vector2.ZERO
@@ -69,6 +73,8 @@ func buttons() -> Dictionary:
 	var r := s.x - margins.z
 	var b := s.y - margins.w
 	var all := {"cam": [Vector2(r - 210, 74 + margins.y), 50.0, "CAM"], "pause": [Vector2(r - 78, 74 + margins.y), 50.0, ""]}
+	if bandages >= 0:
+		all["heal"] = [Vector2(margins.x + 78, 74 + margins.y), 50.0, ""]
 	for n in SHOWN:
 		all[n] = [Vector2(r - THUMB[n][0], b - THUMB[n][1]), THUMB[n][2], THUMB[n][3]]
 	return all
@@ -171,12 +177,15 @@ func _down(id: int, p: Vector2) -> void:
 			"jump":
 				_on[id] = p
 				jump_down.emit()
+			"heal":
+				heal_down.emit()
 			"cam":
 				cam_pressed.emit()
 			"pause":
 				pause_pressed.emit()
 		queue_redraw()
 		return
+	tapped.emit()
 	if p.x < size.x * 0.45:
 		if _stick_id < 0:
 			_stick_id = id
@@ -226,7 +235,12 @@ func _draw() -> void:
 		var on: bool = n in _held.values() or (n == "run" and run_on)
 		draw_circle(b[0], b[1], Color(0.45, 0.04, 0.04, 0.75) if on else (Color(0.16, 0.02, 0.02, 0.45) if n == "attack" else Color(0, 0, 0, 0.36)))
 		draw_arc(b[0], b[1], 0, TAU, 48, Color(white, 0.75 if on else 0.45), 2.5, true)
-		if n == "pause":
+		if n == "heal": # a bandage, bright when he needs one
+			var much := 0.95 if hurt and bandages > 0 else 0.35
+			draw_rect(Rect2(b[0] + Vector2(-24, -12), Vector2(48, 24)), Color(white, much))
+			draw_rect(Rect2(b[0] + Vector2(-4, -9), Vector2(8, 18)), Color(0.62, 0.05, 0.04, much))
+			draw_rect(Rect2(b[0] + Vector2(-9, -4), Vector2(18, 8)), Color(0.62, 0.05, 0.04, much))
+		elif n == "pause":
 			for x in [-10.0, 10.0]:
 				draw_rect(Rect2(b[0] + Vector2(x - 4.5, -16), Vector2(9, 32)), Color(white, 0.9))
 		else:

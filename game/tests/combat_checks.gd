@@ -148,6 +148,7 @@ func dealt(v: Vampire) -> float:
 
 
 func _run() -> void:
+	root.get_node("Settings").passive = true # (these checks are about his moves: nobody strikes back. hunt_checks.gd has that)
 	m = load("res://scenes/main.tscn").instantiate()
 	root.add_child(m)
 	for i in 8:
