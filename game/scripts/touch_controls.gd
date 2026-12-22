@@ -7,7 +7,8 @@ extends Control
 ##
 ## RUN held runs; tapped it is a dash (hero.gd tells them apart).
 ##
-## THUMB holds the place of every button, ATTACK in the middle and the rest round it.
+## THUMB holds the place of every button, ATTACK in the middle and the rest round it. GUN is at the top by
+## Pause and CAM by the thumb: the owner had the two change places (Dec 22).
 
 signal cam_pressed
 signal pause_pressed
@@ -30,9 +31,9 @@ const THUMB := {
 	"kick": [362.0, 104.0, 68.0, "KICK"],
 	"run": [84.0, 76.0, 66.0, "RUN"],
 	"jump": [74.0, 322.0, 62.0, "JUMP"],
-	"gun": [334.0, 304.0, 62.0, "GUN"],
+	"cam": [334.0, 304.0, 50.0, "CAM"],
 }
-const SHOWN := ["attack", "kick", "gun", "run", "jump"]
+const SHOWN := ["attack", "kick", "cam", "run", "jump"]
 const RUN_ON := 0.7 # seconds he runs on after RUN is let go, so that the same thumb can get to JUMP or ATTACK
 const SLIDE := {"attack": 34.0, "kick": 34.0, "gun": 9.0} # a finger that went down on one looks once it has moved this far
 
@@ -78,7 +79,7 @@ func buttons() -> Dictionary:
 	var s := size
 	var r := s.x - margins.z
 	var b := s.y - margins.w
-	var all := {"cam": [Vector2(r - 210, 74 + margins.y), 50.0, "CAM"], "pause": [Vector2(r - 78, 74 + margins.y), 50.0, ""]}
+	var all := {"gun": [Vector2(r - 212, 76 + margins.y), 62.0, "GUN"], "pause": [Vector2(r - 78, 74 + margins.y), 50.0, ""]}
 	if bandages >= 0:
 		all["heal"] = [Vector2(margins.x + 78, 74 + margins.y), 50.0, ""]
 	for n in SHOWN:
