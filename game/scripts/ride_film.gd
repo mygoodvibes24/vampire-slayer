@@ -10,7 +10,7 @@ const TELLS := [ # voice file, words
 	["intro_02", "Twelve years ago I was twenty-two. I lived under a clock repair shop."],
 	["intro_03", "I had a sword, a pistol, and all the silver I could melt."],
 	["intro_04", "Tess, my big sister, led us. The Lamplighters. She had gone in ahead of me."],
-	["intro_05", "Harrow Point had been dark for two nights. No power. No police."],
+	["intro_05", "Harrow Point had been dark for two nights. A few old lamps. No police."],
 	["intro_06", "Something had come up from under the city, and it was hungry."],
 	["intro_07", "Everyone with a car was driving out. I was going in."],
 	["intro_08", "That was the first one I ever saw. She smiled at me."],
@@ -41,16 +41,17 @@ func shots() -> Array:
 	var b: Node3D = ride.bike
 	var L := Ride.LAIR
 	var Y := Ride.YARD
+	var tall := main.get_viewport().get_visible_rect().size.aspect() < 1.0 # (a phone held upright: he would be off its edge)
 	var by := func(l: float, u: float, a: float) -> Callable: return func() -> Vector3: return ride.by(l, u, a)
-	var face := func() -> Vector3: return h.model.global_transform * (h.anim.bone_at("Head").origin + Vector3(0, 0.05, 0.05))
+	var face := func() -> Vector3: return b.global_transform * b.head # (it has moved on since he was last posed)
 	return [
 		# an ordinary house
 		{"begin": _shop, "tick": _sounds, "eye": [Y + Vector3(5.4, 1.15, 7.6), Y + Vector3(3.9, 0.95, 6.4)], "at": [Y + Vector3(-7.0, 3.1, 1.6), Y + Vector3(-7.0, 1.9, 2.2)], "lens": 46.0, "soft": true, "fade_in": 1.4,
 			"caption": ["Across the river", "Harrow Point, twelve years ago. The second night without power"], "lines": [tell(0, 0.8)], "tail": 0.1},
 		# and what is under it
-		{"begin": _cellar, "tick": _loads, "eye": [L + Vector3(2.9, 1.42, 8.5), L + Vector3(2.35, 1.38, 7.9)], "at": [L + Vector3(-1.9, 0.95, 3.4), L + Vector3(-2.2, 1.0, 3.5)], "lens": 47.0, "soft": true, "lines": [tell(1, 0.4)]},
+		{"begin": _cellar, "tick": _loads, "eye": [L + Vector3(2.9, 1.42, 8.5), L + Vector3(2.35, 1.38, 7.9)], "at": [L + (Vector3(-3.0, 0.95, 4.2) if tall else Vector3(-1.9, 0.95, 3.4)), L + (Vector3(-3.1, 1.0, 4.2) if tall else Vector3(-2.2, 1.0, 3.5))], "lens": 47.0, "soft": true, "lines": [tell(1, 0.4)]},
 		{"begin": _silver, "tick": _loads, "eye": [L + Vector3(-4.62, 1.10, 2.62), L + Vector3(-4.66, 1.14, 2.74)], "at": [L + Vector3(-3.98, 1.24, 4.0), L + Vector3(-3.94, 1.28, 4.02)], "lens": 46.0, "lines": [tell(2)]},
-		{"tick": _reads, "eye": [L + Vector3(-4.32, 1.40, 4.96), L + Vector3(-4.42, 1.38, 5.04)], "at": [L + Vector3(-4.97, 1.33, 5.13), L + Vector3(-4.97, 1.33, 5.13)], "lens": 40.0, "lines": [tell(3, 0.2)]},
+		{"tick": _reads, "eye": [L + Vector3(-4.32, 1.40, 4.96), L + Vector3(-4.42, 1.38, 5.04)], "at": [L + Vector3(-4.97, 1.33, 5.13), L + Vector3(-4.97, 1.33, 5.13)], "lens": 74.0 if tall else 40.0, "lines": [tell(3, 0.2)]},
 		{"begin": _sword, "tick": _sheathes, "eye": [L + Vector3(-1.7, 1.30, 5.1), L + Vector3(-1.85, 1.35, 5.0)], "at": [L + Vector3(-3.62, 1.32, 4.15), L + Vector3(-3.62, 1.36, 4.15)], "lens": 40.0, "secs": 2.0},
 		{"begin": _mount, "tick": _starts, "eye": [Ride.STAND + Vector3(0.95, 0.72, 2.2), Ride.STAND + Vector3(0.80, 0.80, 2.05)], "at": [Ride.STAND + Vector3(0.0, 0.98, 0.35), Ride.STAND + Vector3(0.0, 1.06, 0.25)], "lens": 42.0, "secs": 3.0},
 		{"begin": _door, "tick": _goes, "eye": [Ride.STAND + Vector3(1.15, 1.12, -2.9), Ride.STAND + Vector3(0.95, 1.05, -2.5)], "at": [Ride.STAND + Vector3(-0.1, 1.05, 2.0), Ride.STAND + Vector3(0.0, 1.05, 2.4)], "lens": 46.0, "secs": 3.1},

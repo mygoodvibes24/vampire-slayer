@@ -7,6 +7,7 @@ Merrow Street, second night of the blackout. Dominic is 22, on his first real jo
 
 | # | Beat | The player does | Teaches |
 |---|---|---|---|
+| 0 | **The ride in** (a film, about 90 s, SKIP at any moment). Dominic, telling it twelve years later: his cellar under a clock repair shop across the river, the silver, Tess's note, the motorcycle; over the bridge against the cars that flee; a woman by the road who smiles at him; Merrow Street, engine off. Then Tess on the radio | Watches. The motorcycle stays parked where he leaves it | Who he is, why he goes, what is waiting |
 | 1 | **"Stay on the lights."** Tess sends him up Merrow Street to The Lantern, where the vampires are coming from | Walks the street; objective and radio lines on screen | Moving, looking, camera |
 | 2 | **The number 14 bus.** The driver is dead and still calling stops to empty seats. He stops when he notices Dominic | First fight, one fledgling | Drawing the sword, quick swing |
 | 3 | **The laundry.** A pounding at Dove Laundry's door: three of them want in, and a child inside will not say yes | Fights three; one stays back and picks up something to swing | Heavy swing, dodge, being surrounded |

@@ -30,6 +30,7 @@ var lean := 0.0 # radians to its left
 var yaw := 0.0
 var steer := 0.0
 var down := 1.0 # the stand: 1 down, 0 up
+var head := Vector3(0, 1.45, 0.05) # where his head was last, seen from the motorcycle
 var shake := 0.0 # the engine: how hard it shakes
 var bounce := 0.0
 var kick := 0.0 # 0..1: his left boot goes down to the stand
@@ -205,6 +206,7 @@ func _pose(delta: float) -> void:
 	var a: RefCounted = h.anim
 	a.watch = watch
 	a.ride(delta, self, k)
+	head = global_transform.affine_inverse() * (h.model.global_transform * (a.bone_at("Head").origin + Vector3(0, 0.05, 0.05)))
 	for m in h.mats:
 		m.set_shader_parameter("wind", 0.0075 * clampf(speed / 20.0, 0.0, 1.0))
 

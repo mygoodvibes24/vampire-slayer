@@ -309,6 +309,7 @@ func _opening() -> void:
 		return
 	var h: Node3D = main.hero
 	var me := func() -> Vector3: return h.global_position + Vector3.UP * 1.62
+	var tall := 1.3 if main.get_viewport().get_visible_rect().size.aspect() < 1.0 else 0.0 # (a phone held upright: him nearer the middle)
 	pack.on = false
 	lines.radio = true
 	main.street.gate(0, true) # (he comes in by it)
@@ -319,10 +320,10 @@ func _opening() -> void:
 	list.append_array([
 		{"begin": _gets_off, "eye": [Vector3(0.9, 1.05, -91.6), Vector3(0.75, 1.15, -90.7)], "at": me, "lens": [30.0, 27.0], "tick": _comes_on,
 			"lines": [["TESS", "You made it. Nervous, little brother?", 0.3], ["DOMINIC", "I'm never nervous."]]},
-		{"begin": func(): _feeding(), "eye": [FEED + Vector3(1.9, 0.55, 2.4), FEED + Vector3(1.55, 0.62, 2.0)], "at": [FEED + Vector3(0, 0.55, 0), FEED + Vector3(-0.05, 0.75, 0)], "lens": 34.0, "secs": 3.2, "tick": _feeds},
+		{"begin": func(): _feeding(), "eye": [FEED + Vector3(1.9, 0.55, 2.4), FEED + Vector3(1.55, 0.62, 2.0)], "at": [FEED + Vector3(0, 0.55, 0), FEED + Vector3(-0.05, 0.75, 0)], "lens": 34.0, "secs": 2.8, "tick": _feeds},
 		{"begin": func(): _checks_gun(), "eye": [Vector3(-0.15, 1.50, -90.4), Vector3(-0.25, 1.52, -90.55)], "at": Vector3(-0.66, 1.30, -92.0), "lens": 43.0, "tick": _behind_you, "look": {"DOMINIC": func(): return h.global_position + Vector3(-0.1, 1.0, 1.0)},
-			"lines": [["TESS", "The Lantern. Far end of the street. Find the way down. Don't dance.", 0.4]], "secs": 5.4},
-		{"begin": func(): h.pistol.stow(), "eye": [Vector3(-2.5, 0.75, -95.7), Vector3(-2.1, 0.85, -95.0)], "at": [Vector3(0.1, 1.9, -86.0), Vector3(0.0, 1.8, -86.0)], "lens": 42.0,
+			"lines": [["TESS", "The Lantern. Far end of the street. Find the way down. Don't dance.", 0.2]], "secs": 5.0},
+		{"begin": func(): h.pistol.stow(), "eye": [Vector3(-2.5, 0.75, -95.7), Vector3(-2.1, 0.85, -95.0)], "at": [Vector3(tall + 0.1, 1.9, -86.0), Vector3(tall, 1.8, -86.0)], "lens": 42.0,
 			"lines": [["TESS", "I'm across the city, on the radio. You're not alone.", 0.3]]},
 	])
 	film(list, _opened, {"DOMINIC": h})

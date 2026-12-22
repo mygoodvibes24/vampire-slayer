@@ -56,6 +56,11 @@ jobs:
         run: timeout 900 godot --headless --fixed-fps 2000 --path game -s res://tests/hunt_checks.gd
       - name: Traffic checks
         run: timeout 900 godot --headless --fixed-fps 2000 --path game -s res://tests/traffic_checks.gd
+      - name: Checks of the opening
+        run: |
+          set -o pipefail
+          timeout 1500 godot --headless --fixed-fps 2000 --path game -s res://tests/ride_checks.gd 2>&1 | tee ride.txt
+          ! grep "SCRIPT ERROR" ride.txt
       - name: Story checks
         run: |
           set -o pipefail
