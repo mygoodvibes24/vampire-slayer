@@ -153,6 +153,10 @@ func show_page(p: String) -> void:
 				["Quick swing", "Tap ATTACK, up to three in a row", "Left click  /  RT or X"],
 				["Heavy swing", "Hold ATTACK; a full spin when surrounded", "Hold left click  /  hold RT or X"],
 				["Kick", "KICK button; while sprinting, a flying kick", "Right click or F  /  B or RB"],
+				["Shoot", "Tap GUN; it finds the one ahead", "G or middle click  /  LT"],
+				["Aim", "Hold GUN and slide; let go to fire", "Hold it; left click  /  RT fires"],
+				["Reload", "By itself when it is empty or quiet", "R  /  D-pad down"],
+				["Finish", "ATTACK one on his knees or on the ground", "The same"],
 				["Look", "Drag the right half", "Mouse  /  right stick"],
 				["Camera distance", "CAM button", "C  /  Y"],
 				["Pause", "Button, top right", "Esc  /  Start"]]:

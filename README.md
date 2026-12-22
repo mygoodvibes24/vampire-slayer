@@ -13,7 +13,7 @@ Third-person action-horror, in the vein of Resident Evil Requiem's Leon sections
 - Play it here: `godot --path game` (Godot 4.3). Phone Mode is a switch on the main menu.
 - Web version: `tools/build_web.sh` writes `build/web`; publish those files as they are, to the slug in `docs/TASKS.md`. GitHub does the same on every push to `main`, for https://mygoodvibes24.github.io/vampire-slayer/.
 - Sizes: `godot --headless --path game -s res://tests/scale_checks.gd` measures the built world against `game/scripts/world_scale.gd` and must say ALL GOOD.
-- Sword: `godot --headless --fixed-fps 2000 --path game -s res://tests/combat_checks.gd` plays the swings, hits, kicks, falls, drawing and putting away at 60 and 30 frames a second, and must say ALL GOOD. `tests/film.gd` makes a strip of frames of any move.
+- Sword: `godot --headless --fixed-fps 2000 --path game -s res://tests/combat_checks.gd` plays the swings, kicks, shots, aiming, reloads, mixes, falls and 60 random buttons at 60 and 30 frames a second, and must say ALL GOOD. `tests/film.gd` makes a strip of frames of any move, `tests/act.gd` of any row of buttons.
 - Pictures: `xvfb-run godot --path game --rendering-driver opengl3 -s res://tests/shots.gd -- --out=/some/folder [--phone] [--only=street,door]`.
 - Hand-posed moves: edit `tools/ref_moves.gd`, then `godot --headless --path game -s "$PWD/tools/bake_moves.gd"`.
 - After a change to a body or a move: `godot --headless --fixed-fps 2000 --path game -s res://tests/body_checks.gd` lists where blade, scabbard or arms run into him. `tests/portrait.gd` takes pictures of the hero.

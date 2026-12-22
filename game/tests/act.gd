@@ -95,7 +95,12 @@ func _run() -> void:
 				"aim": h.gun_down()
 				"fire": h.gun_up()
 				"reload": h.reload_down()
-				"stick": m.touch.stick = Vector2(float(c[1]), float(c[2]))
+				"stick":
+					var v := Vector2(float(c[1]), float(c[2]))
+					m.touch.stick = v
+					if a.phone == "0":
+						for k in [["left", -v.x], ["right", v.x], ["forward", v.y], ["back", -v.y]]:
+							Input.action_press(k[0], maxf(k[1], 0.0)) if k[1] > 0.0 else Input.action_release(k[0])
 				"run": m.touch.run_on = c[1] == "1"
 				"look": look = Vector3(float(c[1]), float(c[2]), 0.25)
 				"view": m.cam.view = int(c[1])

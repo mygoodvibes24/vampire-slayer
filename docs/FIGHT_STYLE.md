@@ -12,8 +12,18 @@ The owner's reference (Dec 21) is the fighting in the Blade films. We match the 
 | **Draw and put away without looking or hurry** | Yes |
 | **Ash.** Embers spread from the wound, then dark ash and smoke | Yes |
 
+## Sword, boot and gun
+| Want | Now |
+|---|---|
+| Any of the three after any other, no return to his stance | Yes |
+| Cut, cut, shot against the chest; kick, then a shot before he lands; spin, then shot | Yes |
+| Cut one, shoot the one beside him | Yes |
+| Shot to its knees, then its head | Yes. A head shot needs aiming: hold GUN |
+| Boot on one who is down, stabbed or shot | Yes, but the boot is more beside him than on him |
+| The sword stays the main weapon | A cut does 10 and never runs out; a round does 8 to 15 and there are ten |
+
 ## Hand-posed moves
-The cuts, the stab behind, the spin, the kicks and the kicked-back fall are posed by hand (`tools/ref_moves.gd`), test only until the owner likes them. Still to come: throws, finishers, the pistol, parry. The heavy cut on a single vampire is still a clip we own.
+The cuts, the heavy, the stab behind, the spin, the kicks, the shots, both finishers, and the vampires' reeling, kneeling and dying are posed by hand (`tools/ref_moves.gd`). Still to come: throws, parry.
 
 ## Checking a move
-Judge it from frames at the game camera, not from the clip alone: `tests/film.gd`.
+Judge it from frames at the game camera, not from the clip alone: `tests/film.gd`, or `tests/act.gd` for a whole row of buttons.

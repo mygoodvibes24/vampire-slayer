@@ -102,7 +102,7 @@ func snap_behind(heading: float) -> void:
 func update_view(delta: float) -> void:
 	since_look += delta
 	var speed: float = hero.ground_speed
-	if delta > 0.0 and since_look > FOLLOW_WAIT and speed > 0.4:
+	if not gun and delta > 0.0 and since_look > FOLLOW_WAIT and speed > 0.4:
 		# drift round behind him; hold still when he walks at the camera
 		var off := wrapf(hero.heading + PI - yaw, -PI, PI)
 		if absf(off) < 2.4:

@@ -41,3 +41,6 @@ Built by the same scripts. From outside them, all CC0:
 - Base body, shape targets and weights as for the driver, the giant's build shaped on by `people.py`; skin detail as the driver's
 - From the community pack `suits01` (CC0): suit with dinner jacket (MRT), split and recoloured; from MakeHuman's own system assets (CC0): `shoes04`
 - Torn seams, shirt underneath, undone tie, cuffs and all colours: modelled and painted by the scripts
+
+## The pistol, 2026-12
+Nothing from outside. Pistol, holster, pouch, magazine and case are modelled by `tools/characters/pistol.py` after no real maker's gun. Its sounds (`pistol_*`, `case_drop`, `ricochet`, `holster`, `silver_burn`) are made from noise and sine waves by `tools/make_pistol_sounds.py`.

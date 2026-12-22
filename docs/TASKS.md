@@ -11,8 +11,8 @@ One at a time, in order. **Play link:** https://mygoodvibes24.github.io/vampire-
 - [x] 5A. **Dominic's new body, made in Blender**: modelled, rigged, pose-tested and seen in the street, not in the live game ([`CHARACTERS.md`](CHARACTERS.md))
 - [x] 5B. **Dominic is in the game** in place of Sol, with every move, real fists and fingers, sword on the back. As built: [`CHARACTERS.md`](CHARACTERS.md). Not yet played on a real phone
 - [x] 6. **The driver, the waitress and the Doorman**, made in Blender; the shared vampire is gone. In Practice: two drivers, three waitresses, no two alike, and the Doorman at the door of The Lantern. Each has his own stance, hit zones and a lighter copy for distance; a kicked fledgling tumbles and gets up. As built: [`CHARACTERS.md`](CHARACTERS.md). Not yet played on a real phone
-- [ ] 7. **Next: animations, and sword + kick + gun as one fight** (owner's priority, Dec 22). Details below.
-- [ ] 8. **Jump and dash** (owner, Dec 21). Details below.
+- [x] 7. **Animations, and sword + kick + gun as one fight** (owner's priority, Dec 22). As built, below. Not yet played on a real phone
+- [ ] 8. **Next: Jump and dash** (owner, Dec 21). Details below.
 - [ ] 9. Fledglings that wake, chase and attack; the hero's health, death and retry
 - [ ] 10. **Prologue part 1** (beats 1-3): Story on the main menu, objectives, radio lines with subtitles, checkpoints
 - [ ] 11. Parry, dodge, stake finisher
@@ -39,9 +39,9 @@ The order follows "Building order" in [`CAMPAIGN.md`](CAMPAIGN.md). Searching, t
 - Cut and kick follow each other in any order; two presses can wait.
 - Sword in hand he stands dead still, and his eyes go to the next vampire. Vampires watch him when he is near. One who stands between the camera and him is drawn see-through.
 - Practice has three more fledglings on the road ahead of the start.
-- **Where it is:** `tools/ref_moves.gd` (the poses), `tools/bake_moves.gd` (how a pose is written; run it after a change), `swings.gd` (timing, damage, reach). A pistol shot would be another word in `hero.gd` `_choose()`.
-- **Buttons:** `touch_controls.gd` `THUMB` already has places for JUMP and GUN; add them to `SHOWN`. Free for them: Space, gamepad A, LB, LT.
-- **Not done yet:** the heavy cut on a single vampire is still an older clip; a second kick passes over one who is already lying down; a cut chain goes for the nearest one each time, not a new one on purpose; not yet played on a real phone.
+- **Where it is:** `tools/ref_moves.gd` (the poses), `tools/bake_moves.gd` (how a pose is written; run it after a change), `swings.gd` (timing, damage, reach). A shot is the word `shot` in `hero.gd` `_choose()`.
+- **Buttons:** `touch_controls.gd` `THUMB` already has a place for JUMP; add it to `SHOWN`. Free for it: Space, gamepad A, LB.
+- **Not done yet:** a second kick passes over one who is already lying down; a cut chain goes for the nearest one each time, not a new one on purpose; not yet played on a real phone.
 
 ## Jump and dash (task 8), what to build
 - **JUMP** button on the phone (Space, gamepad A). A real, weighty jump: about 1 m standing, further with a run. No double jump for now. He can land on car bonnets and roofs, the bus and low walls, and drop off them; he still cannot leave the street.
@@ -49,7 +49,16 @@ The order follows "Building order" in [`CAMPAIGN.md`](CAMPAIGN.md). Searching, t
 - **In a fight:** jump + ATTACK is a falling overhead cut, jump + KICK a flying kick, dash + ATTACK a fast lunge. Dash cuts the late part of any swing short.
 - Later, once he has Isolde's powers in Act 1, the dash gets faster and the jump higher. In the Prologue he is only human.
 
-## Animations, and sword + kick + gun (task 7), what to build
+## Task 7 as built
+- **Moving:** every change from one move to the next carries on at the speed the body had (`body_anim.gd ease_from_here()`); he leans into starts, stops and turns; the wrist never bends past about 56 degrees; new heavy cut with a narrow stance; the camera comes round to show the stab behind from the side.
+- **Pistol** (`pistol.gd`, model `tools/characters/pistol.py`): holster on the left thigh, left hand. **GUN** tapped fires at the one ahead, on the run too; held, he aims over the shoulder and walks forwards, across and back. Sliding from the held button aims, letting go fires; ATTACK fires while it is held. With thumbs or a pad the sight turns to the nearest one and settles on him; with a mouse it does not. 10 rounds, reload on the move, by itself when empty or when it is quiet.
+- **Damage** (`swings.gd` SHOT): head 15, body 12, limb 8; close to the chest 1.4 times, on the ground 3.4 times. Fledglings have 34, the Doorman 150.
+- **Mixes** (`_choose()`, `_choose_shot()`): after a cut, close to the chest; after a kick, at the one in the air; after a spin, at the nearest; mid-cut with another beside him, at that one. **On his knees** (a head shot does it): ATTACK takes the head. **On the ground:** ATTACK or GUN with a boot on him. A few steps away, ATTACK runs up first.
+- **Vampires** (`vampire.gd` `hurt()`): give way by zone, direction and weapon; arms and head are knocked aside; to the knees; five ways to end, one without a head. The Doorman only rocks and never kneels.
+- **Seen from a script:** `tests/act.gd` plays any row of buttons and saves strips, films or a list of jerks.
+- **Weak:** in cuts and hip-height shots the gun is partly behind his own back from the game camera; boots slide a little (up to 0.4 m) while he turns round with the gun up; a boot is beside the one on the ground more than on him.
+
+## Animations, and sword + kick + gun (task 7), what was asked
 **Animations first.** Every move has to feel weighty and smooth on Dominic, judged as moving video from the game camera, not single frames:
 - Starts, stops and turns with weight instead of sliding into and out of a run; shoulders and hips work against each other; head leads.
 - Each attack: clear wind-up, very fast strike, a short hold on impact, follow-through, then settle. Smooth blends, no popping between moves.
