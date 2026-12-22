@@ -11,8 +11,8 @@ One at a time, in order. **Play link:** https://mygoodvibes24.github.io/vampire-
 - [x] 5A. **Dominic's new body, made in Blender**: modelled, rigged, pose-tested and seen in the street, not in the live game ([`CHARACTERS.md`](CHARACTERS.md))
 - [x] 5B. **Dominic is in the game** in place of Sol, with every move, real fists and fingers, sword on the back. As built: [`CHARACTERS.md`](CHARACTERS.md). Not yet played on a real phone
 - [ ] 6. **Next: the driver, the waitress and the Doorman**, made in Blender, replacing the shared vampire
-- [ ] 7. **Jump and dash** (owner, Dec 21). Details below.
-- [ ] 8. Pistol, and sword, kick and gun as one fighting style (same file)
+- [ ] 7. **Animations, and sword + kick + gun as one fight** (owner's priority, Dec 22). Details below.
+- [ ] 8. **Jump and dash** (owner, Dec 21). Details below.
 - [ ] 9. Fledglings that wake, chase and attack; the hero's health, death and retry
 - [ ] 10. **Prologue part 1** (beats 1-3): Story on the main menu, objectives, radio lines with subtitles, checkpoints
 - [ ] 11. Parry, dodge, stake finisher
@@ -43,8 +43,31 @@ The order follows "Building order" in [`CAMPAIGN.md`](CAMPAIGN.md). Searching, t
 - **Buttons:** `touch_controls.gd` `THUMB` already has places for JUMP and GUN; add them to `SHOWN`. Free for them: Space, gamepad A, LB, LT.
 - **Not done yet:** the heavy cut on a single vampire is still an older clip; the kicked vampire falls flat, he does not roll; a second kick passes over one who is already lying down; a cut chain goes for the nearest one each time, not a new one on purpose; not yet played on a real phone.
 
-## Jump and dash (task 7), what to build
+## Jump and dash (task 8), what to build
 - **JUMP** button on the phone (Space, gamepad A). A real, weighty jump: about 1 m standing, further with a run. No double jump for now. He can land on car bonnets and roofs, the bus and low walls, and drop off them; he still cannot leave the street.
 - **Dash** by tapping RUN; holding RUN still runs (PC: tap or hold Shift; gamepad B or LB, whichever is free). About 3 m, quick, in the stick's direction, backwards with no direction. It gets him out of the way of a blow, passes between vampires but never through walls or cars, and cannot be spammed.
 - **In a fight:** jump + ATTACK is a falling overhead cut, jump + KICK a flying kick, dash + ATTACK a fast lunge. Dash cuts the late part of any swing short.
 - Later, once he has Isolde's powers in Act 1, the dash gets faster and the jump higher. In the Prologue he is only human.
+
+## Animations, and sword + kick + gun (task 7), what to build
+**Animations first.** Every move has to feel weighty and smooth on Dominic, judged as moving video from the game camera, not single frames:
+- Starts, stops and turns with weight instead of sliding into and out of a run; shoulders and hips work against each other; head leads.
+- Each attack: clear wind-up, very fast strike, a short hold on impact, follow-through, then settle. Smooth blends, no popping between moves.
+- Replace the old heavy cut (squats too wide). Bring wrist bends under about 60 degrees. Make the stab behind readable from the game camera.
+- Vampires react by where and how they were hit: head, body, leg, sword, kick, bullet.
+
+**The gun:** pistol with silver rounds in the left hand, holstered on the right hip or thigh for a left-hand draw across, or on the left if that looks better.
+- **GUN** button (PC: G and middle mouse; gamepad LT aims, RB or the free button fires). **Tap:** a quick shot from the hip at the vampire he faces, even in the middle of a sword chain. **Hold:** over-the-shoulder aim like the shooting parts of RE9, third person only, sticky aim on the phone, release or ATTACK to fire.
+- 10 rounds, a reload he can walk through, a small ammo count shown only while the gun is out. Recoil, flash that lights the street and his face, smoke, a shell case, sparks on walls and cars, burning silver wounds, a heavy sound.
+- A body shot staggers; a head shot drops a fledgling to its knees. The Doorman only slows. The gun opens or ends a fight; the sword stays the main weapon.
+
+**The three together, any order, no memorised strings, never back to his stance between them.** At least these must look made for each other:
+| | |
+|---|---|
+| Cut, cut, shot | Two cuts, then the pistol against its chest |
+| Kick, shot | Kicked back, shot in the air before it lands |
+| Shot, cut | Shot staggers it to its knees, he steps in and takes the head |
+| Spin, shot | Full spin with the sword, then one shot at whoever is still standing |
+| Cut one, shoot another | Blade in the one in front, arm across to shoot the one beside or behind him |
+| Kick off the ground | A downed vampire is pinned with the boot and shot or stabbed |
+
