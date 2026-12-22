@@ -49,6 +49,42 @@ on_top={
 "type": "vec4",
 "value": Vector4(0, 0, 0, 0)
 }
+ride_air={
+"type": "vec4",
+"value": Vector4(0, 0, 0, -1)
+}
+ride_sky={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+ride_key={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+ride_key_col={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+ride_fill={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+ride_fill_col={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+ride_beam={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+ride_way={
+"type": "vec4",
+"value": Vector4(0, 0, 1, 0)
+}
+ride_room={
+"type": "vec4",
+"value": Vector4(1, 0, 0, 0)
+}
 people_light={
 "type": "sampler2D",
 "value": "res://assets/club/people_light.png"

@@ -44,11 +44,18 @@ const CLIPS := {
 	"switch_big": [["switch_big"], -6.0],
 	"lift_bell": [["lift_bell"], -12.0],
 	"lift_run": [["lift_run"], -10.0],
+	"bike_start": [["bike_start"], -5.0],
+	"bike_stop": [["bike_stop"], -6.0],
+	"bike_stand": [["bike_stand"], -11.0],
+	"bike_switch": [["bike_switch"], -12.0],
+	"lair_door": [["lair_door"], -6.0],
 }
 const BEDS := {"street": -13.0, "rain_patter": -20.0}
 const ROLL := -13.0 # a car going by: its engine and its tyres on the wet street
 ## Music (tools/club/music.py), a loop at a time. The first two are the same music, heard in the room and through walls.
-const MUSIC := {"club_party": -12.0, "club_wall": -9.0, "club_fight": -12.0, "club_dread": -13.0}
+const MUSIC := {"club_party": -12.0, "club_wall": -9.0, "club_fight": -12.0, "club_dread": -13.0, "ride_music": -14.0}
+## The motorcycle (tools/ride/sounds.py), and the clocks over his cellar: loops that go on together, each as loud as it is told.
+const LOOPS := {"bike_idle": -9.0, "bike_run": -11.0, "bike_wind": -17.0, "lair_clocks": -20.0}
 const SAME := ["club_party", "club_wall"]
 const FAR := [["siren_far", -25.0], ["wind_gust_1", -22.0], ["wind_gust_2", -23.0]]
 const FAR_EVERY := [22.0, 48.0] # seconds between far-off sounds
@@ -67,6 +74,8 @@ var _bed_gain := 0.0
 var _last := {}
 var music_now := "" # what plays, or ""
 var _music: Array = [] # {player, name, gain, to, speed}
+var _loops := {} # name -> its player
+var _voice: AudioStreamPlayer
 var _in := false # indoors: no rain, no street
 
 
@@ -221,6 +230,47 @@ func music(n: String, secs := 1.5, louder := 0.0) -> void:
 	add_child(p)
 	p.play(from)
 	_music.append({"player": p, "name": n, "gain": 0.0, "to": db_to_linear(louder), "speed": 1.0 / maxf(secs, 0.02)})
+
+
+## One of LOOPS, `gain` 0 to 1 (0: it stops), at a pitch of its own. Asked for every frame while it is heard.
+func loop(n: String, gain: float, pitch := 1.0) -> void:
+	if DisplayServer.get_name() == "headless" or not on:
+		return
+	var p: AudioStreamPlayer = _loops.get(n)
+	if gain <= 0.001:
+		if p != null:
+			p.stop()
+			p.queue_free()
+			_loops.erase(n)
+		return
+	if p == null:
+		p = AudioStreamPlayer.new()
+		var s: AudioStreamOggVorbis = load(DIR + n + ".ogg")
+		s.loop = true
+		p.stream = s
+		p.bus = "Sounds"
+		p.volume_db = -60.0
+		p.process_mode = Node.PROCESS_MODE_PAUSABLE
+		add_child(p)
+		p.play()
+		_loops[n] = p
+	p.volume_db = LOOPS[n] + linear_to_db(gain)
+	p.pitch_scale = pitch
+
+
+## Somebody's recorded words (lines.gd); null: he is cut off.
+func voice(s: AudioStream) -> void:
+	if DisplayServer.get_name() == "headless" or (s == null and _voice == null):
+		return
+	if _voice == null:
+		_voice = AudioStreamPlayer.new()
+		_voice.bus = "Sounds"
+		_voice.process_mode = Node.PROCESS_MODE_PAUSABLE
+		add_child(_voice)
+	_voice.stop()
+	if s != null:
+		_voice.stream = s
+		_voice.play()
 
 
 ## The rain and the street are shut out.

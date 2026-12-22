@@ -8,7 +8,9 @@ extends "res://scripts/mission.gd"
 ## Checkpoints: 1 past Canal, before the bus; 2 the driver is ash; 3 so are the three at the door.
 
 const Kit = preload("res://scripts/mesh_kit.gd")
-const Vehicles = preload("res://scripts/vehicles.gd")
+const Ride = preload("res://scripts/ride.gd")
+const RideFilm = preload("res://scripts/ride_film.gd")
+const Bike = preload("res://scripts/bike.gd")
 
 const FIRST := Vector3(-0.6, 0, -92.0)
 const BY_BUS := Vector3(-3.2, 0, -5.0)
@@ -45,7 +47,9 @@ var heard_her := false # he answered the phone
 var _flees: RefCounted # the car that is going by (traffic.gd)
 var feeder: Node3D # in the opening: who is at somebody's throat
 var victim: Node3D # who is lying there in the opening
-var car := Node3D.new()
+var bike := Bike.new() # his: it stands by the kerb from the moment he has come
+var ride: Ride # the way there, while its film is on
+var _bike_shape: CollisionShape3D
 
 
 func setup(m: Node) -> void:
@@ -119,31 +123,30 @@ func _lay_out() -> void:
 		stuff.set_shader_parameter(q[0], q[1])
 	pipe.material_override = stuff
 	things.add_child(pipe)
-	_make_car()
+	_make_bike()
 	things.visible = false
 
 
-func _make_car() -> void:
-	var at_ := Vector3(1.2, 0, -105.6)
+## The motorcycle where he leaves it: to be walked round, and stood on like anything else in the street.
+func _make_bike() -> void:
+	things.add_child(bike)
+	bike.setup(main.street.spill_tex)
+	RideFilm.park(null, bike)
 	var st: Node3D = main.street
-	var mesh: Mesh = load("res://assets/vehicles/sedan70.res")
-	var bb := mesh.get_aabb()
-	var want: Vector3 = st.WS.SEDAN
-	var mm := MultiMesh.new() # (the cars' material reads its paint from there)
-	mm.transform_format = MultiMesh.TRANSFORM_3D
-	mm.use_colors = true
-	mm.mesh = mesh
-	mm.instance_count = 1
-	mm.set_instance_transform(0, Transform3D(Basis.from_scale(Vector3(want.y / bb.size.x, want.z / bb.size.y, want.x / bb.size.z)), at_))
-	mm.set_instance_color(0, Color(0.02, 0.022, 0.03))
-	var mi := MultiMeshInstance3D.new()
-	mi.multimesh = mm
-	mi.material_override = st.mats.sedan70
-	car.add_child(mi)
-	var k := Kit.new()
-	Vehicles.car_lights(k, st.fac, at_, Vector3(0, 0, 1), want, false, "head")
-	k.commit(car, "Lights", st.mats.city, st.mats.glow, st.mats.cards)
-	things.add_child(car)
+	_bike_shape = CollisionShape3D.new()
+	var b := BoxShape3D.new()
+	b.size = Vector3(0.62, 1.05, 2.1)
+	_bike_shape.shape = b
+	_bike_shape.position = Ride.PARK + Vector3(0.05, 0.525, 0)
+	_bike_shape.rotation.y = Ride.PARK_YAW
+	st.props.add_child(_bike_shape)
+	_solid(false)
+
+
+func _solid(yes: bool) -> void:
+	_bike_shape.disabled = not yes
+	if pack.way != null and not main.inside:
+		pack.way.shut(_bike_shape, yes)
 
 
 ## Something to wear, thrown down: a rag of soft folds.
@@ -197,7 +200,9 @@ func _door() -> Dictionary:
 
 
 func _set_out(n: int) -> void:
+	_ride_over()
 	things.visible = true
+	_solid(true)
 	_pipe_back()
 	_open = 0.0
 	main.street.open_laundry(0.0)
@@ -241,7 +246,9 @@ func _set_out(n: int) -> void:
 
 func end() -> void:
 	super()
+	_ride_over()
 	things.visible = false
+	_solid(false)
 	_pipe_back()
 	main.hero.model.visible = true
 	main.street.open_laundry(0.0)
@@ -285,7 +292,8 @@ func _lamp_goes(z: float, secs: float) -> void:
 
 
 # ---------------------------------------------------------------- the opening
-## Who he is, what has happened to the city, who else is there, and what he is to do: for somebody who knows nothing.
+## His cellar, the ride, his arrival (ride_film.gd), and then Tess on the radio: who he is, what has happened to the
+## city, who else is there, and what he is to do, for somebody who knows nothing.
 func _opening() -> void:
 	beat = "walk"
 	if again:
@@ -295,29 +303,46 @@ func _opening() -> void:
 	var me := func() -> Vector3: return h.global_position + Vector3.UP * 1.62
 	pack.on = false
 	lines.radio = true
-	_car(true)
-	h.place(GATE, 0.0)
-	h.pistol.rounds = 7
-	film([
-		{"eye": [Vector3(0, 104, -126), Vector3(3, 36, -113)], "at": [Vector3(0, 0, 30), Vector3(0, 5, 14)], "lens": 50.0, "soft": true, "fade_in": 1.6, "secs": 8.5, "caption": ["Harrow Point", "Twelve years ago. The second night without power"],
-			"lines": [["TESS", "Two nights without power, Dom. And something has come up from under the city.", 1.2]]},
-		{"eye": [Vector3(-4.6, 0.75, -101.6), Vector3(-4.0, 0.95, -101.9)], "at": func(): return Vector3(h.global_position.x * 0.5, 1.22, lerpf(h.global_position.z, -104.6, 0.35)), "lens": 40.0, "tick": _by_car,
-			"lines": [["DOMINIC", "Vampires. You can say it.", 0.3], ["TESS", "Vampires. They're feeding in the streets. The Lamplighters sent six of us to stop it."]]},
-		{"begin": func(): h.place(GATE, 0.0), "eye": [Vector3(0.9, 1.05, -91.6), Vector3(0.75, 1.15, -90.7)], "at": me, "lens": [30.0, 27.0], "tick": _comes_on,
-			"lines": [["TESS", "First real job, little brother. Nervous?"], ["DOMINIC", "I'm twenty-two. I'm never nervous."]]},
-		{"begin": func(): _feeding(), "eye": [FEED + Vector3(1.9, 0.55, 2.4), FEED + Vector3(1.55, 0.62, 2.0)], "at": [FEED + Vector3(0, 0.55, 0), FEED + Vector3(-0.05, 0.75, 0)], "lens": 34.0, "secs": 3.6, "tick": _feeds},
+	main.street.gate(0, true) # (he comes in by it)
+	ride = Ride.new()
+	main.add_child(ride)
+	ride.setup(main, bike)
+	var list: Array = RideFilm.new(self, ride, watcher).shots()
+	list.append_array([
+		{"begin": _gets_off, "eye": [Vector3(0.9, 1.05, -91.6), Vector3(0.75, 1.15, -90.7)], "at": me, "lens": [30.0, 27.0], "tick": _comes_on,
+			"lines": [["TESS", "You made it. Nervous, little brother?", 0.3], ["DOMINIC", "I'm never nervous."]]},
+		{"begin": func(): _feeding(), "eye": [FEED + Vector3(1.9, 0.55, 2.4), FEED + Vector3(1.55, 0.62, 2.0)], "at": [FEED + Vector3(0, 0.55, 0), FEED + Vector3(-0.05, 0.75, 0)], "lens": 34.0, "secs": 3.2, "tick": _feeds},
 		{"begin": func(): _checks_gun(), "eye": [Vector3(-0.15, 1.50, -90.4), Vector3(-0.25, 1.52, -90.55)], "at": Vector3(-0.66, 1.30, -92.0), "lens": 43.0, "tick": _behind_you, "look": {"DOMINIC": func(): return h.global_position + Vector3(-0.1, 1.0, 1.0)},
-			"lines": [["TESS", "They all come out of one place. A nightclub. The Lantern."], ["DOMINIC", "The vampires have a nightclub."], ["TESS", "Far end of Merrow Street. Find the way down. Don't dance."]]},
+			"lines": [["TESS", "The Lantern. Far end of the street. Find the way down. Don't dance.", 0.4]], "secs": 5.4},
 		{"begin": func(): h.pistol.stow(), "eye": [Vector3(-2.5, 0.75, -95.7), Vector3(-2.1, 0.85, -95.0)], "at": [Vector3(0.1, 1.9, -86.0), Vector3(0.0, 1.8, -86.0)], "lens": 42.0,
 			"lines": [["DOMINIC", "And where are you?"], ["TESS", "Other side of the city. I'm on the radio. You're not alone."]]},
-	], _opened, {"DOMINIC": h})
+	])
+	film(list, _opened, {"DOMINIC": h})
 
 
 const GATE := Vector3(-0.6, 0, -96.4)
 const FEED := Vector3(3.0, 0, -66.0)
 
 
+func _gets_off() -> void:
+	_ride_over()
+	main.hero.place(GATE, 0.0)
+	main.hero.pistol.rounds = 7
+
+
+## The way there is gone and the street is back, however the film ended.
+func _ride_over() -> void:
+	if ride == null:
+		return
+	RideFilm.park(ride, bike)
+	ride = null
+	main.sound.music("", 1.0)
+	main.street.gate(0, false)
+	watcher.leave()
+
+
 func _opened() -> void:
+	_ride_over()
 	runner.leave()
 	feeder.leave()
 	victim.leave()
@@ -325,20 +350,6 @@ func _opened() -> void:
 	main.hero.pistol.reset()
 	main.hero.place(FIRST, 0.0)
 	_walk()
-
-
-## The car he came in, stopped at the barrier with its lights on: it stays there.
-func _car(yes: bool) -> void:
-	car.visible = yes
-
-
-func _by_car(t: float, _delta: float) -> void:
-	var h: Node3D = main.hero
-	if t < 0.1 and once("car door"):
-		main.sound.play("pound", car.position, 2.0, 0.8)
-	h.cam_yaw = PI
-	h.global_position = Vector3(-1.35 , 0, -105.2) + Vector3(0, 0, minf(t * 0.42, 2.1))
-	h.stick = Vector2(0, 0.28) if t < 5.0 else Vector2.ZERO
 
 
 func _comes_on(t: float, _delta: float) -> void:
@@ -454,8 +465,6 @@ func _cars() -> void:
 		var to_go: float = (h.z - _flees.z) * _flees.way
 		if not _flees.on:
 			_flees = null
-		elif _flees.way < 0.0 and _flees.z < -72.0 and _flees.z > -90.0:
-			_flees.lane = 0 # (his own car stands behind the barrier in the other one)
 		elif beat == "walk" and to_go < 75.0 and to_go > 0.0 and not lines.busy() and once("fled"):
 			talk([["DOMINIC", "Headlights. Coming fast."], ["TESS", "Then let them by."]], 3.0)
 		elif beat == "lantern" and to_go < 0.0 and to_go > -30.0 and not lines.busy() and once("fled"):

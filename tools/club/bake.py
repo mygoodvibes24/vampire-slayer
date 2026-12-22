@@ -5,7 +5,9 @@ import sys, os, math
 import numpy as np
 import bpy
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import rooms
+sys.path.insert(0, os.environ.get("ROOMS_DIR", sys.path[0]))
+import importlib
+rooms = importlib.import_module(os.environ.get("ROOMS", "rooms")) # (tools/ride bakes its own with this)
 from kit import *
 
 name, out = sys.argv[1], sys.argv[2]
@@ -101,9 +103,17 @@ for (x, y, w, h, turn) in rects:
 uv = np.array(uv, float) / SIZE
 uv[:, 1] = 1 - uv[:, 1]
 room = mesh("room", [q[0] for q in k.solid], uv)
-attr(room, "c", [np.clip(np.array(q[1]) * MEAN.get(q[2], .9), 0, .85) for q in k.solid])
+attr(room, "c", [(.40, .35, .27) if q[2] == 17 else np.clip(np.array(q[1]) * MEAN.get(q[2], .9), 0, .85) for q in k.solid])
 skin = material("skin", False)
 room.data.materials.append(skin)
+leaf = None
+if getattr(k, "leaf", None): # what opens: lit as if it stood there, and it keeps no light from what is behind it
+    n0, n1 = k.leaf
+    leaf = room
+    room = mesh("open", [q[0] for i, q in enumerate(k.solid) if not n0 <= i < n1])
+    attr(room, "c", [(.40, .35, .27) if q[2] == 17 else np.clip(np.array(q[1]) * MEAN.get(q[2], .9), 0, .85) for i, q in enumerate(k.solid) if not n0 <= i < n1])
+    room.data.materials.append(skin)
+    room, leaf = leaf, room
 
 
 def glows(which):
@@ -208,6 +218,10 @@ if second:
 data = {"rects": np.array(rects, int), "spots": np.array([(s[0], s[1]) for s in spots], int), "size": SIZE}
 for si, (ls, which) in enumerate(states):
     L, G = lamps(ls), glows(which)
+    if leaf is not None: # shut in the first state, open in the second
+        for x in ("visible_diffuse", "visible_glossy", "visible_shadow", "visible_camera", "visible_transmission"):
+            setattr(room, x, si == 0)
+            setattr(leaf, x, si == 1)
     data["lm%d" % si] = smooth(bake(room, SIZE)).astype("f4")
     keep, sc.cycles.samples = sc.cycles.samples, max(SPP * 3, 384)
     p = bake(probe, H, W).reshape(-1, 3)[:len(cards)].reshape(-1, 6, 3)

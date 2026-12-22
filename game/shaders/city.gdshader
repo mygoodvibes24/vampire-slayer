@@ -13,8 +13,8 @@ varying vec3 wn;
 varying flat vec2 kind;
 
 void vertex() {
-	wp = VERTEX;
-	wn = NORMAL;
+	wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	wn = mat3(MODEL_MATRIX) * NORMAL;
 	kind = UV;
 }
 

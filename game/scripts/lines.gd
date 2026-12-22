@@ -4,6 +4,9 @@ extends Node
 ##   say()     a talk: waits for the one before it; `late`: not worth saying any more after so many seconds of waiting
 ##   cut()     now, and nothing that was still to come
 ##   murmur()  somebody going on to himself: only while nobody else speaks
+## A row may have two things more: [who, text, seconds before it, id]. If there is a file assets/voice/<id>.ogg it is
+## played, and the line lasts as long as it does; without one the line lasts as long as it takes to read.
+## NARRATOR is Dominic twelve years later, telling it: nobody in the picture speaks then.
 
 signal began(who: String, text: String)
 
@@ -12,6 +15,8 @@ const LEAST := 1.9
 const GAP := 0.28 # between two lines
 const RADIO := ["TESS"] # heard through the static
 const KEYED := ["DOMINIC"] # his own thumb on the button
+const VOICES := "res://assets/voice/"
+const AFTER_VOICE := 0.25 # seconds the words stay when the voice is done
 const GROWLS := {"DOORMAN": 0.75, "VESPER": 1.35, "ISOLDE": 0.5} # there are no voices yet: a breath of one as they begin
 
 var sound: Node
@@ -34,10 +39,20 @@ static func time_for(s: String) -> float:
 	return maxf(LEAST, READ[0] + READ[1] * s.length())
 
 
+static func voice_of(id: String) -> AudioStream:
+	return load(VOICES + id + ".ogg") if id != "" and ResourceLoader.exists(VOICES + id + ".ogg") else null
+
+
+## How long a row is on: as long as its voice, or as it takes to read.
+static func lasts(words: String, id := "") -> float:
+	var v := voice_of(id)
+	return v.get_length() + AFTER_VOICE if v != null else time_for(words)
+
+
 ## `then` is called when the last of it has been said.
 func say(rows: Array, late := 99.0, then := Callable()) -> void:
 	for i in rows.size():
-		_next.append({"who": rows[i][0], "text": rows[i][1], "wait": rows[i][2] if rows[i].size() > 2 else 0.0, "late": late if i == 0 else 99.0, "with": rows.size() - 1 - i, "waited": 0.0, "then": then if i == rows.size() - 1 else Callable()})
+		_next.append({"who": rows[i][0], "text": rows[i][1], "wait": rows[i][2] if rows[i].size() > 2 else 0.0, "voice": rows[i][3] if rows[i].size() > 3 else "", "late": late if i == 0 else 99.0, "with": rows.size() - 1 - i, "waited": 0.0, "then": then if i == rows.size() - 1 else Callable()})
 
 
 ## How far the mouth of whoever speaks is open now, 0 to 1: it goes by the letters.
@@ -69,6 +84,8 @@ func murmur(speaker: String, words: String) -> bool:
 
 
 func hush() -> void:
+	if sound != null:
+		sound.voice(null)
 	_next.clear()
 	who = ""
 	text = ""
@@ -118,10 +135,11 @@ func _begin(l: Dictionary) -> void:
 	text = l.text
 	_now_then = l.then
 	_low = false
-	left = time_for(text)
+	left = lasts(text, l.get("voice", ""))
 	age = 0.0
 	said.append([who, text])
 	if sound != null:
+		sound.voice(voice_of(l.get("voice", "")))
 		if who in RADIO:
 			sound.play("radio")
 		elif who in GROWLS:

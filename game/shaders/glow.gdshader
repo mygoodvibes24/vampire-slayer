@@ -7,7 +7,7 @@ varying vec3 wp;
 varying float on;
 
 void vertex() {
-	wp = VERTEX;
+	wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	on = 1.0;
 	if (abs(abs(wp.x) - LAMP_X) < 0.5 && abs(wp.y - LAMP_Y) < 0.6) { // a street lamp's globe
 		on = 0.02 + 0.98 * lamp_on(round(wp.z / LAMP_GAP) * LAMP_GAP);

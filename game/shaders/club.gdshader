@@ -10,6 +10,7 @@ uniform sampler2D light0 : filter_linear, repeat_disable, hint_default_black;
 uniform sampler2D light1 : filter_linear, repeat_disable, hint_default_black;
 uniform sampler2D env0 : filter_linear_mipmap, repeat_enable, hint_default_black;
 uniform sampler2D env1 : filter_linear_mipmap, repeat_enable, hint_default_black;
+uniform sampler2D papers : source_color, filter_linear_mipmap, repeat_disable; // (surface 17: a paper, and COLOR.rg its place in there; ride.gd)
 uniform float two = 0.0;
 uniform vec4 room = vec4(-1.0, 1.0, -1.0, 1.0); // x0, x1, z0, z1
 uniform float high = 4.0;
@@ -20,8 +21,8 @@ varying vec3 wn;
 varying flat vec2 kind;
 
 void vertex() {
-	wp = VERTEX;
-	wn = NORMAL;
+	wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	wn = mat3(MODEL_MATRIX) * NORMAL;
 	kind = UV2;
 }
 
@@ -93,6 +94,8 @@ void fragment() {
 		alb *= 0.62 + 1.0 * min(fig, 1.0);
 		gloss += 0.25 * min(fig, 1.0);
 		alb *= 0.45 + 1.1 * texture(albedo_arr, vec3(uv * 0.07, 3.0)).g;
+	} else if (lay == 17) {
+		alb = lin(texture(papers, COLOR.rg).rgb) * 0.85;
 	} else if (lay == 16) { // black and white
 		vec2 id = floor(uv / 0.32);
 		alb *= mod(id.x + id.y, 2.0) < 0.5 ? 0.16 : 1.0;

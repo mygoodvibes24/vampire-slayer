@@ -129,7 +129,7 @@ func frame(delta: float) -> void:
 func _long(s: Dictionary) -> float:
 	var secs := 0.0
 	for r in s.get("lines", []):
-		secs += lines.time_for(r[1]) + lines.GAP + (r[2] if r.size() > 2 else 0.0)
+		secs += lines.lasts(r[1], r[3] if r.size() > 3 else "") + lines.GAP + (r[2] if r.size() > 2 else 0.0)
 	return maxf(maxf(secs + s.get("tail", 0.35), s.get("secs", 0.0)), 0.5)
 
 

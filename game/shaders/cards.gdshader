@@ -9,8 +9,8 @@ varying vec3 wn;
 void vertex() {
 	float sway = sin(TIME * 0.9 + VERTEX.x * 0.7 + VERTEX.z * 0.5) * 0.035 * UV2.x;
 	VERTEX += vec3(sway, sway * 0.4, -sway);
-	wp = VERTEX;
-	wn = NORMAL;
+	wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	wn = mat3(MODEL_MATRIX) * NORMAL;
 }
 
 void fragment() {

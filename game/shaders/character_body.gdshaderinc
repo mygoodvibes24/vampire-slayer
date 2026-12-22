@@ -56,9 +56,14 @@ float grain(vec2 p) {
 	return mix(mix(h.x, h.y, f.x), mix(h.z, h.w, f.x), f.y);
 }
 #endif
+uniform float wind = 0.0; // how hard the wind of the ride pulls at his clothes (metres), and it runs from his chest backwards
 varying vec3 wp;
 
 void vertex() {
+	if (wind > 0.0) {
+		float run = sin(VERTEX.z * 38.0 + VERTEX.y * 21.0 + TIME * 34.0) + 0.7 * sin(VERTEX.x * 47.0 - VERTEX.y * 33.0 + VERTEX.z * 19.0 + TIME * 47.0);
+		VERTEX += NORMAL * wind * run * (0.35 + 0.65 * smoothstep(0.2, -0.7, NORMAL.z));
+	}
 	wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 }
 

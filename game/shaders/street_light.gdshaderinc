@@ -36,11 +36,33 @@ global uniform vec4 beam1;
 global uniform vec4 beam2;
 global uniform vec4 beam3;
 
+// ---- the ride (ride.gd): Dominic's cellar and the road to the city, a film's own light. `ride_air`: rgb the haze low over
+// the ground, a: how thick (below 0: we are not there, the street's own light holds); `ride_sky`: rgb what comes from
+// all round, a: how much the city's fires show at the end of the road (+z). Two lamps the film places, the sword's
+// distance off or a moon's: where and how strong, and their colour (a: 0 a lamp, 1 far away: no falling off). And the
+// headlamp of the motorcycle, which burns in the street too.
+global uniform vec4 ride_air;
+global uniform vec4 ride_sky;
+global uniform vec4 ride_key;
+global uniform vec4 ride_key_col;
+global uniform vec4 ride_fill;
+global uniform vec4 ride_fill_col;
+global uniform vec4 ride_beam; // the headlamp: where, how strong (0: out)
+global uniform vec4 ride_way; // and which way it looks
+global uniform vec4 ride_room; // the cellar's two states of light (as club_state())
+
+bool riding() {
+	return ride_air.a >= 0.0;
+}
+
 bool in_club(vec3 p) {
 	return p.z > 200.0;
 }
 
 vec2 club_state(vec3 p) {
+	if (p.z < -300.0) {
+		return ride_room.xy;
+	}
 	if (p.x < -11.2) {
 		return club_back.xy;
 	}
@@ -108,6 +130,13 @@ vec3 show(vec3 c) {
 }
 
 vec3 haze_color(vec3 dir) {
+	if (riding()) {
+		float high = clamp(dir.y, 0.0, 1.0);
+		float to_city = max(dir.z, 0.0);
+		to_city *= to_city;
+		vec3 night = ride_air.rgb * mix(1.0, 0.16, smoothstep(0.0, 0.55, high));
+		return night + vec3(0.115, 0.044, 0.014) * ride_sky.a * to_city * to_city * (1.0 - smoothstep(0.0, 0.30, high));
+	}
 	float up = clamp(dir.y, 0.0, 1.0);
 	vec3 c = mix(vec3(0.074, 0.069, 0.062), vec3(0.017, 0.0185, 0.022), smoothstep(0.0, 0.62, up));
 	// the glow of the city at the ends of the street
@@ -117,6 +146,9 @@ vec3 haze_color(vec3 dir) {
 }
 
 float haze_amount(float dist, float y) {
+	if (riding()) {
+		return 1.0 - exp(-max(dist - 2.0, 0.0) * ride_air.a * mix(1.0, 0.35, clamp(y / 90.0, 0.0, 1.0)));
+	}
 	float dens = 0.0105 * mix(1.0, 0.45, clamp(y / 70.0, 0.0, 1.0));
 	return 1.0 - exp(-max(dist - 3.0, 0.0) * dens);
 }
@@ -134,6 +166,27 @@ vec4 spill_at(vec3 p) {
 	return texture(spill_map, (p.xz - SPILL_RECT.xy) / SPILL_RECT.zw);
 }
 
+void one_lamp(vec3 p, vec3 n, vec3 v, float shin, vec4 at, vec4 col, inout vec3 diff, inout vec3 spec) {
+	vec3 l = at.xyz - p;
+	float d2 = dot(l, l);
+	l /= sqrt(max(d2, 0.0001));
+	float att = at.w * (col.a > 0.5 ? 1.0 : 1.0 / (d2 + 0.12));
+	diff += col.rgb * att * max(dot(n, l) * 0.94 + 0.06, 0.0);
+	spec += col.rgb * att * pow(max(dot(n, normalize(l + v)), 0.0001), shin) * (shin + 8.0) * 0.04;
+}
+
+// the headlamp: a hot middle, a flat cut at the top as headlamps have, and spill close by
+void headlamp(vec3 p, vec3 n, vec3 v, float shin, inout vec3 diff, inout vec3 spec) {
+	vec3 l = ride_beam.xyz - p;
+	float d2 = dot(l, l);
+	l /= sqrt(max(d2, 0.0001));
+	float c = dot(-l, ride_way.xyz);
+	float cone = smoothstep(0.86, 0.975, c) * 0.35 + smoothstep(0.965, 0.997, c) + smoothstep(0.2, 1.0, c) * 0.012;
+	float att = ride_beam.w * cone / (d2 + 1.0) * (1.0 + sqrt(d2) * 0.10);
+	diff += vec3(1.0, 0.84, 0.60) * att * max(dot(n, l) * 0.9 + 0.1, 0.0);
+	spec += vec3(1.0, 0.86, 0.64) * att * pow(max(dot(n, normalize(l + v)), 0.0001), shin) * (shin + 8.0) * 0.04;
+}
+
 // Light on a matt surface (diff) and the glint of a wet one (spec) from the four nearest lamps.
 // `who` (xyz = a person's feet, w = his height, 0 = none) throws his soft shadow away from each lamp.
 void lamp_light(vec3 p, vec3 n, vec3 v, float gloss, vec4 who, out vec3 diff, out vec3 spec) {
@@ -141,6 +194,16 @@ void lamp_light(vec3 p, vec3 n, vec3 v, float gloss, vec4 who, out vec3 diff, ou
 	float s = 0.0;
 	float shin = exp2(3.0 + gloss * 6.5);
 	float norm = (shin + 8.0) * 0.04;
+	if (riding()) {
+		diff = vec3(0.0);
+		spec = vec3(0.0);
+		one_lamp(p, n, v, shin, ride_key, ride_key_col, diff, spec);
+		one_lamp(p, n, v, shin, ride_fill, ride_fill_col, diff, spec);
+		if (ride_beam.w > 0.0) {
+			headlamp(p, n, v, shin, diff, spec);
+		}
+		return;
+	}
 	float k0 = floor(p.z / LAMP_GAP) * LAMP_GAP;
 	for (int i = 0; i < 4; i++) {
 		vec3 lp = vec3((i & 1) == 0 ? LAMP_X : -LAMP_X, LAMP_Y, k0 + ((i & 2) == 0 ? 0.0 : LAMP_GAP));
@@ -173,6 +236,9 @@ void lamp_light(vec3 p, vec3 n, vec3 v, float gloss, vec4 who, out vec3 diff, ou
 	}
 	diff = LAMP_COL * d * lamp_power;
 	spec = LAMP_COL * s * lamp_power;
+	if (ride_beam.w > 0.0) {
+		headlamp(p, n, v, shin, diff, spec);
+	}
 	if (flash.w > 0.0) {
 		vec3 l = flash.xyz - p;
 		float d2 = dot(l, l) + 0.10;
@@ -186,6 +252,9 @@ void lamp_light(vec3 p, vec3 n, vec3 v, float gloss, vec4 who, out vec3 diff, ou
 
 // The dim light from everywhere: sky above, wet street below, glowing haze from the street's ends.
 vec3 ambient(vec3 n) {
+	if (riding()) {
+		return ride_sky.rgb * (0.55 + 0.45 * n.y);
+	}
 	vec3 c = mix(vec3(0.045, 0.041, 0.037), vec3(0.070, 0.076, 0.088), n.y * 0.5 + 0.5);
 	return c + vec3(0.060, 0.050, 0.038) * n.z * n.z;
 }
