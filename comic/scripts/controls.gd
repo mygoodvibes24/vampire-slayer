@@ -39,6 +39,7 @@ var looks := {} # an odd controller -> its look stick, as ODD_LOOK
 var swap := false # the sticks change places
 var invert := false # the look stick, up and down
 var last := "keys" # what he played with last: "touch", "keys" or "pad"
+var _phone := false
 var pad := -1 # the controller in use
 var fake := {} # (tests: number -> [name, known])
 var _names := {} # number -> what the browser calls it
@@ -51,7 +52,8 @@ var _still := {} # "number axis" -> seconds it has not moved
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
-	last = "touch" if Settings.phone_mode else "keys"
+	_phone = Settings.phone_mode
+	last = "touch" if _phone else "keys"
 	keys = _usual_keys()
 	_load()
 	if OS.has_feature("web"): # (Godot 4.3 hands on the triggers as axes 6 and 7, and its own table looks for buttons: they never arrived)
@@ -547,6 +549,9 @@ func word(b: String, dev := -1) -> String:
 
 ## A thumb on the screen, and no controller in his hands.
 func by_touch() -> bool:
+	if _phone != Settings.phone_mode: # (Phone Mode was turned on or off: it begins from there)
+		_phone = Settings.phone_mode
+		last = "touch" if _phone else "keys"
 	return Settings.phone_mode and last == "touch"
 
 

@@ -16,6 +16,7 @@ var main: Node
 var tab := "keys" # or "pad"
 var waiting := {} # what a press is awaited for: {"move", "place"} or {"stick": 0 right, 1 down}
 var _left := 0.0 # seconds
+var _at := 0 # when that was last counted
 var _base := {} # "number axis" -> where it was when the waiting began
 var _swallow := [] # [button, controller]: what was just chosen does nothing till it is let go
 var _found := [] # of the stick: the axis and the way it went to the right
@@ -164,7 +165,7 @@ func open() -> void:
 	visible = true
 	get_parent().move_child(self, -1)
 	_fit()
-	_show("pad" if Controls.last == "pad" or (Controls.last == "touch" and Controls.pad_now() >= 0) else "keys")
+	_show("keys" if Controls.last == "keys" else "pad") # (to a phone one ties a controller sooner than a keyboard)
 	if not Controls.by_touch():
 		_tabs[tab].grab_focus()
 
@@ -222,7 +223,9 @@ func _process(delta: float) -> void:
 			_words()
 	if waiting.is_empty():
 		return
-	_left -= delta
+	var now := Time.get_ticks_msec()
+	_left -= maxf(delta, (now - _at) * 0.001) # (by the clock: his rage, or a slow phone, slows the game's own time)
+	_at = now
 	_count.text = "%s%d" % ["Esc or Cancel goes back    " if not Controls.by_touch() else "", ceili(_left)]
 	if _left <= 0.0:
 		_stop("Nothing was pressed: nothing was changed")
@@ -304,6 +307,7 @@ func _pick(row: String, place: int) -> void:
 func _wait(for_: Dictionary) -> void:
 	waiting = for_
 	_left = WAIT
+	_at = Time.get_ticks_msec()
 	_base = {}
 	for dev in Controls.connected():
 		for a in 10:

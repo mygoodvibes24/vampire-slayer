@@ -18,10 +18,10 @@ Its own Godot 4.3 project. The live game in `game/` does not know about it.
 - `scripts/`: his moves, cameras and buttons as in the live game; new are `characters`, `street`, `story`, `traffic`, `dummy`, `effects`, `main`. The vampire: `vampire` (his body), `hunter` (his mind), `pack` (whose turn it is), `tails` (his coat)
 - `make/`: the scripts he, they and the street are made with
 - `source/`: the slimmed, cleaned models all three are built from (Godot does not look in there)
-- `tests/checks.gd`: what must hold for Dominic. `tests/vamp_checks.gd`: for the vampires, with whole fights played. `tests/woman_checks.gd`: for the woman in red, her two deaths and the mixed group. `tests/street_checks.gd`: for the street, its story and cars, the camera, the hints, Pause, and that one button alone loses the last fight. `tests/bot.gd` plays him there. `tests/look.gd`: pictures and films of any row of button presses
+- `tests/checks.gd`: what must hold for Dominic. `tests/vamp_checks.gd`: for the vampires, with whole fights played. `tests/woman_checks.gd`: for the woman in red, her two deaths and the mixed group. `tests/street_checks.gd`: for the street, its story and cars, the camera, the hints, Pause, and that one button alone loses the last fight. `tests/controls_checks.gd`: for the buttons and the page that changes them. `tests/bot.gd` plays him there. `tests/look.gd`: pictures and films of any row of button presses
 
 Play it: `godot --path comic`. For the browser: `comic/tools/build_web.sh`, then serve `build/comic/`.
-Check it: `godot --headless --path comic --fixed-fps 60 -s res://tests/checks.gd`, and the same with `vamp_checks.gd`, `woman_checks.gd` and `street_checks.gd`
+Check it: `godot --headless --path comic --fixed-fps 60 -s res://tests/checks.gd`, and the same with `vamp_checks.gd`, `woman_checks.gd`, `street_checks.gd` and `controls_checks.gd`
 
 ## The vampire in the long coat
 - 1.78 m, 13,500 triangles (11,300 with the short jacket). Four at once with Dominic and the street: at most about 55 draw calls and 165,000 triangles.
@@ -58,6 +58,17 @@ Check it: `godot --headless --path comic --fixed-fps 60 -s res://tests/checks.gd
 
 ## The camera
 `scripts/follow_camera.gd`. Distances and shoulder as in the live game. Only house walls push it in, never nearer than 1.5 m (`STAY`); what is then between it and Dominic, and any car there, is cut away in the shader (`between()` in `town.gdshaderinc`). It swings a little aside so that he does not cover the one he strikes, and comes round in a third of a second to somebody who strikes, or is struck, outside the picture, unless the thumb is steering. On a phone the picture counts as ending where the buttons begin. In a deep cut it goes down with his head and back a little (`SINK`, `AWAY`), so that he stays in the upper half of a phone's picture: down quickly, up slowly, and through a row of blows it stays a little lower all the while (`UNDER`), so that it does not bob with each one.
+
+## Keys and controllers
+Pause, Controls: every move with the keys and mouse buttons, or the controller's buttons, that do it. Choose one, press what it shall be. `scripts/controls.gd` knows what does what, `scripts/controls_page.gd` is the page.
+- **No move is ever without.** Each move has as many places as it had at first (Kick: F and right click). What is already taken changes places with the new one, and the page says so. Escape is always Pause and stands in no list, and the pause button on the screen stays.
+- **What cannot be chosen**: Ctrl, Alt, Cmd, the F keys and the locks (the browser needs them, Ctrl and W closes the page), and the wheel.
+- **The press that chooses does nothing else**, not even while it is held when the game goes on. It waits ten seconds, then stops.
+- **Controllers the browser knows** share one list, by where the button is. The names are those of the make (`make()`, `OWN`); for any other it says where it is ("Bottom button").
+- **Controllers it does not know** number their buttons as they like. Each kind has its own list, begins with the usual order (`ODD_PAD`), and shows numbers. Triggers that rest at -1 and a D-pad that is one axis work; Look, Set it finds the look stick.
+- **Triggers**: Godot 4.3 loses the triggers of every controller in a browser; `STANDARD` puts that right. One press is one, however it trembles, and a worn trigger's rest is learnt.
+- Kept in the browser by itself (`vsControls` in `web/shell.html`), because the old game writes the shared settings anew. Broken data: only what makes sense is taken.
+- **A text that names a button** never says it outright: `Controls.fill("{kick}: kick")`, or `Controls.say(with a thumb, with buttons)`. It shows what he played with last.
 
 ## The fight
 - In the last two fights (`pack.gd` `wise`) whoever repeats one thing is seen through: from the fourth of the same on end the one it is meant for slips out from under it and strikes back harder, and what lands does less. A man who only shoots they run at. Anything else in between and it is forgotten. In his rage he may cut loose: cuts at the air do not count, and of those meant for somebody it takes the fourth on end (`WILD`; what they knew before RAGE is forgotten). After that he is no better off than without it: they come one more at a time, strike back harder still (`ANSWER`), and his cuts give him no health. A line on the screen says so.
