@@ -21,7 +21,11 @@ vec3 mirrored(vec3 r, vec3 hand, float blur) {
 	c = mix(c, vec3(0.86, 0.330, 0.310), road * edge(0.30, hand.g));
 	// or a house before it (its black front, its lit panes)
 	float roof = 16.5 + 5.0 * step(0.5, fract(sin(floor(z / 11.0) * 12.7 + s) * 43.7));
-	float house = step(y, roof) * step(abs(z), 400.0) * (1.0 - step(abs(z + 56.0), 9.0)) * smoothstep(240.0, 120.0, t);
+	float house = step(y, roof) * step(abs(z), 400.0) * smoothstep(240.0, 120.0, t);
+	// Canal Street, open to the sky: its edge torn and drawn out by the wet, the more the farther the wall
+	float torn = 1.4 + 0.16 * min(t, 60.0);
+	float open = abs(z + 56.0) - 9.0 + torn * (1.5 * (hand.g - 0.5) + 1.1 * (hand.r - 0.5));
+	house *= 0.45 * smoothstep(-0.9 * torn, 0.2 * torn, open) + 0.55 * smoothstep(-0.25 * torn, 0.9 * torn, open);
 	vec3 l = light_at(s > 0.0 ? 0.0 : 1.0, y * (1.0 - 0.0 * blur), z);
 	vec3 w = vec3(0.070, 0.050, 0.058) + HOT * 0.66 * edge(0.28, l.b) + HOT * 0.10 * l.g;
 	w = mix(w, vec3(0.270, 0.080, 0.085), smoothstep(30.0, 120.0, t) * 0.85);
