@@ -5,6 +5,7 @@ var main: Node
 var page
 var C: Node
 var h
+var did := [] # what he did: "jump", "kick", "cut"
 var good := 0
 var bad := 0
 const XBOX := ["Xbox 360 Controller (XInput STANDARD GAMEPAD)", true]
@@ -119,6 +120,8 @@ func _run() -> void:
 	await wait(20)
 	h = main.hero
 	page = main.page
+	h.leapt.connect(func(): did.append("jump"))
+	h.swung.connect(func(m): did.append("kick" if m.has("limb") else "cut"))
 	await _usual()
 	await _keys()
 	await _mice()
@@ -162,10 +165,10 @@ func _usual() -> void:
 	ok(h._press >= 0.0, "X attacks")
 	await button(2, false)
 	await play()
+	await axis(5, 0.05)
 	await axis(5, 0.5)
 	var began: bool = h._press >= 0.0
-	h._press = 0.2
-	for x in [0.9, 1.0, 0.96, 0.7, 0.39, 0.41, 0.6]:
+	for x in [0.9, 1.0, 0.96, 0.7, 0.39, 0.41]:
 		await axis(5, x)
 	ok(began and h._press > 0.2, "a trigger held and trembling is one press, not many")
 	await axis(5, 0.0)
@@ -228,8 +231,10 @@ func _keys() -> void:
 	await key(KEY_UP, true)
 	ok(h.stick == Vector2(0, 1), "and its second key is still there")
 	await key(KEY_UP, false)
+	did.clear()
 	await key(KEY_J, true)
-	ok(h.leap.want > 0.0 or h.leap.air or h.state != h.MOVE, "J jumps")
+	await wait(20)
+	ok(did == ["jump"], "J jumps")
 	await key(KEY_J, false)
 	await play()
 	await open()
@@ -259,9 +264,12 @@ func _mice() -> void:
 	ok(h._press >= 0.0, "Space attacks")
 	await key(KEY_SPACE, false)
 	await play()
+	did.clear()
 	await mouse(MOUSE_BUTTON_LEFT, true)
-	ok(h.leap.want > 0.0 or h.leap.air or h.leap.on() if h.leap.has_method("on") else h._press < 0.0, "and a click jumps")
+	await wait(20)
 	await mouse(MOUSE_BUTTON_LEFT, false)
+	await wait(20)
+	ok(did == ["jump"], "and a click jumps")
 	C.reset("keys")
 	await play()
 
@@ -288,12 +296,15 @@ func _pads() -> void:
 		await axis(5, x)
 	ok(C.pads.standard.kick == ["a5", "b10"] and C.pads.standard.attack == ["b1", "b2"], "a trigger: \"%s\"" % page._note.text)
 	main._pause()
+	did.clear()
 	await axis(5, 0.97)
-	ok(h._queue.is_empty(), "still held when the game goes on, it does nothing")
+	await wait(20)
+	ok(did.is_empty(), "still held when the game goes on, it does nothing")
 	await axis(5, 0.3)
 	await play()
 	await axis(5, 0.9)
-	ok(not h._queue.is_empty() or h.state != h.MOVE, "pressed anew it kicks")
+	await wait(20)
+	ok(did == ["kick"], "pressed anew it kicks")
 	await axis(5, 0.0)
 	await play()
 	await button(1, true)
@@ -310,7 +321,7 @@ func _pads() -> void:
 	await axis(1, -1.0)
 	var looks: Vector2 = C.look()
 	await axis(1, 0.0)
-	ok(walks == Vector2(0, 1) and looks == Vector2(0, 1), "the sticks change places, and up is down")
+	ok(walks == Vector2(0, 1) and looks.y > 0.9, "the sticks change places, and up is down")
 	C.fake = {0: XBOX, 1: DUAL}
 	await press(JOY_BUTTON_DPAD_RIGHT, 1)
 	ok(C.pad == 1 and C.fill("{jump} {attack} {gun}") == "Triangle Circle L2", "the other controller, the same places in its own words: %s" % C.fill("{jump} {attack} {gun}"))

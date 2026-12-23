@@ -5,7 +5,7 @@ extends ColorRect
 signal closed
 
 const WAIT := 10.0 # seconds till it stops waiting for a press
-const ROW := 72.0
+const ROW := 76.0
 const BONE := Color(0.93, 0.91, 0.86)
 const DIM := Color(0.66, 0.62, 0.60)
 const RED := Color(0.95, 0.40, 0.32)
@@ -116,11 +116,17 @@ func _list(to: Control, rows: Array) -> Control:
 			if r[2] != "":
 				words.add_child(_label(r[2], 19, DIM))
 			var kind := "pad" if _lists.has("keys") else "keys"
-			for i in (Controls.KEYS if kind == "keys" else Controls.PAD).get(r[0], [0]).size():
+			var many: int = (Controls.KEYS if kind == "keys" else Controls.PAD).get(r[0], [0]).size()
+			for i in many:
 				var b := _button("", 180, _pick.bind(r[0], i))
+				b.custom_minimum_size.y = ROW - 6.0
 				b.clip_text = true
 				row.add_child(b)
 				_chips["%s %s %d" % [kind, r[0], i]] = b
+			if many < 2: # (its first place under the first of the others)
+				var free := Control.new()
+				free.custom_minimum_size.x = 180
+				row.add_child(free)
 	return two
 
 
@@ -252,7 +258,11 @@ func _words() -> void:
 				w = "Turned round" if Controls.invert else "Usual"
 			_:
 				w = Controls.word(list[p[1]][int(p[2])], dev)
+		_chips[k].focus_mode = Control.FOCUS_NONE if _chips[k].disabled else Control.FOCUS_ALL
 		_write(_chips[k], w)
+	var first: Button = _chips["keys forward 0"] if tab == "keys" else _chips["pad look 0"] if kind != "standard" else _chips["pad sprint 0"]
+	for t in _tabs:
+		_tabs[t].focus_neighbor_bottom = _tabs[t].get_path_to(first)
 
 
 func _write(b: Button, w: String) -> void:
@@ -419,7 +429,7 @@ func _down(what: Array) -> bool:
 			return Input.is_physical_key_pressed(int(b.substr(1)) as Key)
 		"m":
 			return Input.is_mouse_button_pressed(int(b.substr(1)) as MouseButton)
-	return Controls.depth(what[1], b) > 0.15
+	return Controls.depth(what[1], b) >= Controls.LET_GO
 
 
 ## Escape, the controller's right button or Pause: back to the menu.
