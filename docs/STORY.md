@@ -8,7 +8,7 @@ A slayer who survived a vampire's bite hunts whoever is killing the bite's other
 ## The hero
 **Dominic Rourke**, 34. One of the Lamplighters, a small, secret order that kills vampires. Dry, tired, careful with other people and careless with himself. He walks in daylight, which no vampire can, and works alone because he is not sure what he is. He carries a silver sword in a scabbard on his back.
 
-**His temper.** He was born with it: when there is enough vampire blood on the ground something in him gives way, and for a few seconds he is only anger. Tess has known it since they were children, fears it, and taught him to breathe through it ("Dom. That was you. Breathe, like we practised."). On the Long Night it is plain human fury. Twelve years later it is stronger than it should be, comes when he smells their blood, and his eyes burn while it lasts. He tells himself it is the same old temper. It is Isolde's heart, and she likes it.
+**His temper.** He was born with it: every vampire that bleeds near him adds to it. He can hold it down for as long as he likes; when he lets go, for a few seconds he is only anger. Tess has known it since they were children, fears it, and taught him to breathe through it ("Dom. That was you. Breathe, like we practised."). On the Long Night it is plain human fury. Twelve years later it is stronger than it should be, and his eyes burn while it lasts. He tells himself it is the same old temper. It is Isolde's heart, and she likes it.
 
 ## The rules (they never bend)
 1. **How you turn.** The bite pours the vampire's own life into you. When your heart stops, that life takes over.

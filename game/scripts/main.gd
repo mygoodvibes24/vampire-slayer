@@ -164,6 +164,8 @@ func _ready() -> void:
 		touch.refused = 0.3)
 	hero.rage.broke.connect(func():
 		sound.play("breath", null, 2.0)
+		if toast.text in HINT:
+			_toast_t = 0.0
 		Settings.rage_seen = true
 		Settings.save()
 		_roar_t = Rage.ROAR - 0.07)

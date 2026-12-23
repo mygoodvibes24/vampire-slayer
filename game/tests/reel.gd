@@ -1,11 +1,12 @@
 extends SceneTree
 ## Pictures of the story as it is played (story_player.gd plays), one every so many seconds, for judging scenes by eye.
 ##   xvfb-run ... godot --path game --rendering-driver opengl3 --fixed-fps 30 -s res://tests/reel.gd -- --out=DIR --mode=lantern --at=0 --from=0 --to=60 --every=1.5 [--skip=1 --straight=1 --w=640 --h=360 --hud=1 --beat=NAME]
+## --rage=1: he presses RAGE when it is full and one is near.  --had=0.5: so much of it is in him when the beat begins.
 ## --skip: the first scene is left out. --beat: the clock starts when the mission's beat is NAME. Prints the draws and triangles.
 
 const Player = preload("res://tests/story_player.gd")
 
-var a := {"out": "", "mode": "lantern", "at": "0", "from": "0", "to": "30", "every": "1.5", "w": "640", "h": "360", "skip": "0", "straight": "0", "seed": "1", "beat": "", "phone": "1", "god": "0", "all": "0", "curious": "0", "fps": "20"}
+var a := {"out": "", "mode": "lantern", "at": "0", "from": "0", "to": "30", "every": "1.5", "w": "640", "h": "360", "skip": "0", "straight": "0", "seed": "1", "beat": "", "phone": "1", "god": "0", "all": "0", "curious": "0", "rage": "0", "had": "0", "fps": "20"}
 
 
 func _initialize() -> void:
@@ -42,6 +43,8 @@ func _run() -> void:
 	var guard := 0.0
 	while t <= float(a.to) and guard < 400.0:
 		p.act(dt)
+		if a.rage == "1" and begun and m.hero.rage.ready() and m.hero.rage.foes(5.0).size() > (0 if m.mode.fighting() else 9):
+			m.hero.rage_down()
 		if a.god == "1":
 			m.hero.health = 100.0
 		RenderingServer.render_loop_enabled = a.all == "1" and begun and t >= float(a.from) or (begun and t + 0.11 >= next) # (only what is kept is drawn)
@@ -49,6 +52,8 @@ func _run() -> void:
 		guard += dt
 		if not begun:
 			begun = m.mode.beat == a.beat
+			if begun:
+				m.hero.rage.anger = maxf(m.hero.rage.anger, float(a.had))
 			continue
 		t += dt
 		var d := RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME)

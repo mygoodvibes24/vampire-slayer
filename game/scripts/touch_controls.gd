@@ -57,7 +57,11 @@ var rage := 0.0: # how full he is of it (main.gd, rage.gd); while he rages, how 
 		if absf(v - rage) > 0.004 or (v == 1.0) != (rage == 1.0):
 			rage = v
 			queue_redraw()
-var raging := false
+var raging := false:
+	set(v):
+		if v != raging:
+			raging = v
+			queue_redraw()
 var refused := 0.0 # seconds: it was pressed too soon
 var show_me := "": # the button (or "stick", "look") a prompt is about: a ring beats round it
 	set(v):

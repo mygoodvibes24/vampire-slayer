@@ -16,7 +16,7 @@ Merrow Street, second night of the blackout. Dominic is 22, on his first real jo
 | 6 | **The queen.** The street lights die one by one toward him. Isolde. She is fast, courteous, and he cannot win | A fight he is meant to lose; the bite; Tess and the stake; ash; the cathedral coming down | - |
 | 7 | **Sunrise.** He wakes in the street. The sun is on his hands, and a heartbeat that is not his is in his ears | Title | - |
 
-**His rage** (task 11C) can break out from the laundry on; one foe alone, as on the bus, does not bring it on. The first time it happens within reach of the radio, Tess hears it. In the Prologue it is human: no burning eyes. In Act 1 the full one comes, as the first sign of what he carries.
+**His rage** (task 11C) is the player's to save: vampire blood fills it, RAGE lets it out. One foe, as on the bus, fills about half; at the laundry it is full for the first time, and it may be kept for the Doorman, the floor or Vesper. The first time he uses it within reach of the radio, Tess hears it. In the Prologue it is human: no burning eyes. In Act 1 the full one comes, as the first sign of what he carries.
 
 **Why this opening:** it makes the bite happen to the player, shows Tess before we lose her, and gives Dominic a lie he must answer for. He *knew* June was bitten.
 

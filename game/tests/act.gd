@@ -111,7 +111,8 @@ func _run() -> void:
 				"fire": h.gun_up()
 				"reload": h.reload_down()
 				"heal": h.heal_down()
-				"press": h.rage_down()
+				"press": m.touch._down(7, m.touch.buttons().rage[0]) if m.touch.visible else h.rage_down()
+				"touch": m.touch.visible = true
 				"anger": h.rage.anger = float(c[1])
 				"gore": h.rage.gore = float(c[1])
 				"rage": # at once, whatever they have left
