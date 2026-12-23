@@ -30,6 +30,13 @@ The owner's reference (Dec 21) is the fighting in the Blade films. We match the 
 | The street is part of it | Up on cars, the bus and the shelter, and down from them on to someone |
 | Weight | 1 m, not a leap; long drops cost him a moment. Isolde's powers come later |
 
+## In his rage
+| Want | Now |
+|---|---|
+| The calm gone, and seen to go | Head down, then the roar with open arms; after it he stands low, arms away from his body, breathing through his mouth |
+| More brutal, not more beautiful | Hack, rip, hew: shorter wind-ups, his whole weight in them, one running into the next; from one to the next in a leap |
+| Still a fight | Some back off, the brave ones come; a pipe, the Doorman and a bite still stop him |
+
 ## Hand-posed moves
 The cuts, the heavy, the stab behind, the spin, the kicks, the shots, the finishers, the dashes, jumps and landings, and the vampires' reeling, kneeling and dying are posed by hand (`tools/ref_moves.gd`). Still to come: throws, parry.
 

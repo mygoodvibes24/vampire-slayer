@@ -49,6 +49,7 @@ var from_yaw := START_YAW
 var _posts := {}
 var _calm := 0.0
 var _bandages := BANDAGES
+var _anger := 0.0 # what was in him when he met this group (rage.gd)
 
 
 ## Once, when the street is built: puts them at their posts.
@@ -89,8 +90,10 @@ func begin(fresh := true) -> void:
 	pack.on = hunting
 	pack.reset()
 	main.hero.revive()
+	main.hero.rage.anger = 0.0
 	main.hero.bandages = BANDAGES
 	_bandages = BANDAGES
+	_anger = 0.0
 	from = START
 	from_yaw = START_YAW
 	quiet = 0.0
@@ -130,6 +133,7 @@ func retry() -> void:
 	_cars(from)
 	pack.reset()
 	main.hero.revive()
+	main.hero.rage.anger = _anger
 	main.hero.bandages = maxi(_bandages, 1)
 	main.hero.place(from, from_yaw)
 	quiet = 0.0
@@ -235,6 +239,7 @@ func tick(delta: float) -> void:
 			from = pack.way.room_near(main.hero.global_position)
 			from_yaw = main.hero.heading
 			_bandages = main.hero.bandages
+			_anger = main.hero.rage.anger
 			_send(group + 1)
 			main.said(["Someone is out there", "The Doorman wants a word", "They have your scent"][clampi(group - 1, 0, 2)], 3.0)
 		return
@@ -261,4 +266,5 @@ func tick(delta: float) -> void:
 func end() -> void:
 	hunting = false
 	main.hero.revive()
+	main.hero.rage.anger = 0.0
 	_all_back()

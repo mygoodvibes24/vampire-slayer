@@ -22,6 +22,7 @@ signal run_down
 signal run_up
 signal heal_down
 signal use_down
+signal rage_down
 signal tapped # a finger went down anywhere but on a button
 
 const STICK_R := 92.0
@@ -32,10 +33,11 @@ const THUMB := {
 	"kick": [362.0, 104.0, 68.0, "KICK"],
 	"run": [84.0, 76.0, 66.0, "RUN"],
 	"jump": [74.0, 322.0, 62.0, "JUMP"],
+	"rage": [204.0, 412.0, 56.0, "RAGE"], # (over ATTACK, a thumb's breadth from everything)
 	"cam": [334.0, 304.0, 50.0, "CAM"],
 }
 const USE := [468.0, 330.0, 56.0] # only there while something is in reach; clear of all the others
-const SHOWN := ["attack", "kick", "cam", "run", "jump"]
+const SHOWN := ["attack", "kick", "cam", "run", "jump", "rage"]
 const RUN_ON := 0.7 # seconds he runs on after RUN is let go, so that the same thumb can get to JUMP or ATTACK
 const SLIDE := {"attack": 34.0, "kick": 34.0, "gun": 9.0} # a finger that went down on one looks once it has moved this far
 
@@ -50,6 +52,13 @@ var use := "": # what he could do with his hands here ("Read"), or nothing
 		if v != use:
 			use = v
 			queue_redraw()
+var rage := 0.0: # how full he is of it (main.gd, rage.gd); while he rages, how much is left
+	set(v):
+		if absf(v - rage) > 0.004 or (v == 1.0) != (rage == 1.0):
+			rage = v
+			queue_redraw()
+var raging := false
+var refused := 0.0 # seconds: it was pressed too soon
 var show_me := "": # the button (or "stick", "look") a prompt is about: a ring beats round it
 	set(v):
 		if v != show_me:
@@ -112,7 +121,8 @@ func reset() -> void:
 
 
 func _process(delta: float) -> void:
-	if show_me != "":
+	if show_me != "" or rage >= 1.0 or refused > 0.0:
+		refused = maxf(refused - delta, 0.0)
 		queue_redraw()
 	if _run_id >= 0:
 		_run_held += delta
@@ -195,6 +205,9 @@ func _down(id: int, p: Vector2) -> void:
 			"jump":
 				_on[id] = p
 				jump_down.emit()
+			"rage":
+				_on[id] = p
+				rage_down.emit()
 			"use":
 				use_down.emit()
 			"heal":
@@ -282,6 +295,22 @@ func _ring(at: Vector2, r: float, col: Color) -> void:
 	draw_texture_rect_region(_shapes, Rect2(at - Vector2(k, k), Vector2(k, k) * 2.0), Rect2(SHAPES * (i + 1), 0, SHAPES, SHAPES), col)
 
 
+## RAGE: dim, with the blood rising in it; full it is alive, and beats slowly.
+func _blood(b: Array) -> void:
+	var full := rage >= 1.0 or raging
+	var beat := pow(0.5 + 0.5 * sin(Time.get_ticks_msec() * 0.0042), 3.0) if full else 0.0
+	var r: float = b[1]
+	var at: Vector2 = b[0]
+	if refused > 0.0:
+		at.x += sin(refused * 60.0) * 9.0 * refused
+	_disc(at, r, Color(0, 0, 0, 0.36))
+	if rage > 0.01: # (the lower part of the same disc)
+		var k := r * SHAPES / (SHAPES - 4.0)
+		var up := clampf(rage, 0.0, 1.0)
+		draw_texture_rect_region(_shapes, Rect2(at.x - k, at.y + k - 2.0 * k * up, 2.0 * k, 2.0 * k * up), Rect2(0, SHAPES * (1.0 - up), SHAPES, SHAPES * up), Color(0.62 + 0.28 * beat, 0.03, 0.02, 0.62 + 0.25 * beat) if full else Color(0.42, 0.02, 0.02, 0.50))
+	_ring(at, r + 5.0 * beat, Color(1.0, 0.34, 0.24, 0.70 + 0.30 * beat) if full else Color(0.93, 0.91, 0.86, 0.24))
+
+
 func _draw() -> void:
 	var white := Color(0.93, 0.91, 0.86)
 	var at := _stick_at
@@ -297,6 +326,9 @@ func _draw() -> void:
 	var all := buttons()
 	for n in all: # (the round shapes first, all from one picture, then the words: a few draw calls for the lot)
 		var b: Array = all[n]
+		if n == "rage":
+			_blood(b)
+			continue
 		var on: bool = n in _held.values() or (n == "run" and run_on)
 		_disc(b[0], b[1], Color(0.45, 0.04, 0.04, 0.75) if on else (Color(0.16, 0.02, 0.02, 0.45) if n == "attack" else Color(0.30, 0.20, 0.06, 0.62) if n == "use" else Color(0, 0, 0, 0.36)))
 		_ring(b[0], b[1], Color(white, 0.75 if on else 0.45))
@@ -327,4 +359,4 @@ func _draw() -> void:
 		else:
 			var fs := 23 if n == "cam" else 26
 			var w := _font.get_string_size(b[2], HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
-			draw_string(_font, b[0] + Vector2(-w * 0.5, fs * 0.36), b[2], HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(white, 0.95))
+			draw_string(_font, b[0] + Vector2(-w * 0.5, fs * 0.36), b[2], HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(white, 0.95 if n != "rage" or rage >= 1.0 or raging else 0.42))

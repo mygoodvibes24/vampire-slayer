@@ -1,6 +1,6 @@
 extends "res://tests/hunt_checks.gd"
-## His rage (rage.gd), without a screen, at 60 and at 30 frames a second: it builds from blood and ebbs, breaks out when it
-## may and only then, is as strong as it should be and no stronger, ends, and nothing of it is left after a death, a new try,
+## His rage (rage.gd), without a screen, at 60 and at 30 frames a second: it builds from blood and keeps, breaks out when
+## RAGE is pressed and only then, is as strong as it should be and no stronger, ends, and nothing of it is left after a death, a new try,
 ## the menu or a scene; time always goes at its own speed again.
 ##   godot --headless --fixed-fps 2000 --path game -s res://tests/rage_checks.gd [-- --only=NAME[,NAME] --rate=60]
 ##   ... -- --compare=24     the scripted players of hunt_checks.gd with and without it, so many fights each
@@ -11,6 +11,7 @@ const Swings = preload("res://scripts/swings.gd")
 var r: Rage
 var broke: Array = [] # when
 var ended: Array = []
+var _brings := -1.0
 
 
 func _run() -> void:
@@ -44,7 +45,7 @@ func _run() -> void:
 	for rate in rates:
 		dt = 1.0 / rate
 		print("\n-- at %d frames a second" % rate)
-		for n in ["_builds", "_waits", "_course", "_weapons", "_bounds", "_scratches", "_held_fast", "_fears", "_resets", "_slows", "_human", "_stains"]:
+		for n in ["_builds", "_keeps", "_presses", "_course", "_button", "_saved", "_weapons", "_bounds", "_scratches", "_bitten_", "_fears", "_resets", "_slows", "_human", "_stains"]:
 			if only.is_empty() or n.trim_prefix("_") in only:
 				print(" ", n.trim_prefix("_"))
 				await call(n)
@@ -85,64 +86,181 @@ func _builds() -> void:
 	_cut(got[1], 30.0)
 	check("  one far down the street nothing", r.anger - was, 0.0, 0.0)
 	check("  their blood is on him", r.gore, 0.05, 1.0)
-	for v in got:
-		v.leave()
-	await step(12.0)
-	check("left alone it ebbs", was - r.anger, 0.05, 0.25)
 	got = await _there([["driver", OPEN + Vector3(0, 0, -1.6), 0.0, true]])
 	got[0].health = 12.0
 	_cut(got[0], 40.0)
 	check("the last of him counts for more, and only what he had left", r.anger, Rage.PER_KILL + 0.05, Rage.PER_KILL + 0.13)
 
 
-func _waits() -> void:
+func _keeps() -> void:
 	# the first single fight: the bus driver's health
 	var got: Array = await _there([["driver", OPEN + Vector3(0, 0, -1.6), 0.0, true]], 44.0)
 	r.human = true
 	for i in 5:
 		_cut(got[0], 10.0)
 		await step(0.6)
-	check("one alone does not bring it out", broke.size(), 0, 0)
-	check("  nor fill it", r.anger, 0.2, 0.9)
-	# full, but the last of them has one breath left
-	got = await _there([["driver", OPEN + Vector3(0, 0, -2.0), 0.0, true]], 9.0)
-	_calm(got)
+	check("one alone does not fill it", r.anger, 0.2, 0.9)
+	var was: float = r.anger
+	got[0].leave()
+	for i in int(200.0 / dt):
+		h._process(dt)
+	check("half full it stays as it is for minutes", r.anger, was, was)
 	r.anger = 1.0
-	await step(4.0)
-	check("not for one who is all but dead", broke.size(), 0, 0)
-	# nobody there
+	for i in int(200.0 / dt):
+		h._process(dt)
+	check("full it stays full", r.anger, 1, 1)
+	check("  and does nothing by itself, with nobody there", broke.size() + r.state, 0, 0)
+	got = await _there([["driver", OPEN + Vector3(0, 0, -2.0), 0.0, true], ["waitress", OPEN + Vector3(1.8, 0, -2.4), 0.0, true], ["driver", OPEN + Vector3(-1.8, 0, -2.4), 0.0, true]], 5000.0)
+	r.anger = 1.0
+	await step(30.0, func():
+		h.health = 100.0
+		_simple())
+	check("nor in the middle of a fight", broke.size() + r.state, 0, 0)
+	check("  while it is still full", r.anger, 1, 1)
+
+
+func _presses() -> void:
+	var no := [0]
+	var said := func(): no[0] += 1
+	h.not_yet.connect(said)
+	var got: Array = await _there([["driver", OPEN + Vector3(0, 0, -2.0), 0.0, true]])
+	_calm(got)
+	r.anger = 0.97
+	h.rage_down()
+	await step(1.0)
+	check("not full: he does nothing", broke.size() + h.state, 0, 0)
+	check("  but it is answered", no[0], 1, 1)
+	check("  and nothing is lost", r.anger, 0.97, 0.97)
+	r.anger = 1.0
+	h.attack_down()
+	h.attack_up()
+	await step(0.12)
+	h.rage_down()
+	check("full: at once, in the middle of a swing", 1.0 if r.breaking() else 0.0, 1, 1)
+	h.rage_down()
+	await step(3.0)
+	h.rage_down()
+	await step(1.0)
+	check("  and once, however often it is pressed", broke.size(), 1, 1)
+	got = await _there([["driver", OPEN + Vector3(0, 0, -2.0), 0.0, true]])
 	got[0].leave()
 	r.anger = 1.0
-	await step(4.0)
-	check("not without anybody", broke.size(), 0, 0)
-	# a scene
+	h.rage_down()
+	await step(0.2)
+	check("with nobody there: his own affair", broke.size(), 1, 1)
+	# in a scene
 	got = await _there([["driver", OPEN + Vector3(0, 0, -2.0), 0.0, true]])
 	_calm(got)
 	var real: Callable = r.hush
 	r.hush = func(): return true
 	r.anger = 1.0
-	await step(4.0)
+	h.rage_down()
+	await step(1.0)
 	check("not in a scene", broke.size(), 0, 0)
+	r.anger = 0.5
 	_cut(got[0], 30.0)
-	check("  where blood does nothing either", r.anger, 1.0, 1.0)
+	check("  where blood does nothing either", r.anger, 0.5, 0.5)
 	r.hush = real
-	await step(2.2)
-	check("  but once it is over", broke.size(), 1, 1)
+	r.anger = 1.0
+	h.rage_down()
+	await step(2.0)
 	r.hush = func(): return true
 	await step(0.1)
-	check("and a scene ends it", r.state, Rage.CALM, Rage.CALM)
+	check("a scene ends it", r.state, Rage.CALM, Rage.CALM)
 	r.hush = real
 	# in the air
 	got = await _there([["driver", OPEN + Vector3(0, 0, -2.0), 0.0, true]])
 	_calm(got)
 	r.anger = 1.0
-	await step(1.1)
 	h.jump_down()
+	await step(0.3)
+	var up: bool = h.leap.air
+	h.rage_down()
 	var high := 0
-	for i in int(0.5 / dt):
+	for i in int(1.2 / dt):
 		await step(dt)
 		high += 1 if r.breaking() and h.leap.air else 0
-	check("not while his feet are off the ground", high, 0, 0)
+	check("pressed in the air it comes when he lands", broke.size() if up and high == 0 else 0, 1, 1)
+	h.not_yet.disconnect(said)
+
+
+## The button on the phone, by a finger; the key and the pad.
+func _button() -> void:
+	var s: Node = root.get_node("Settings")
+	var was: bool = s.phone_mode
+	s.phone_mode = true
+	for wide in [Vector2(1280, 720), Vector2(1560, 720), Vector2(1280, 2770)]:
+		m.touch.size = wide
+		m.touch.use = "Read"
+		var all: Dictionary = m.touch.buttons()
+		var b: Array = all.rage
+		var gap := 999.0
+		for k in all:
+			if k != "rage":
+				gap = minf(gap, b[0].distance_to(all[k][0]) - b[1] - all[k][1])
+		check("at %d x %d the nearest button is this far from it" % [wide.x, wide.y], gap, 32.0, 200.0)
+		check("  and it is under the right thumb", (wide - b[0]).length(), 200.0, 500.0)
+	m.touch.use = ""
+	for how in ["finger", "key", "pad"]:
+		var got: Array = await _there([["driver", OPEN + Vector3(0, 0, -2.0), 0.0, true]])
+		_calm(got)
+		m._layout()
+		r.anger = 1.0
+		m.touch.visible = true
+		if how == "finger":
+			m.touch._down(5, m.touch.buttons().rage[0])
+			m.touch._up(5)
+		else:
+			var e: InputEvent
+			if how == "key":
+				e = InputEventKey.new()
+				e.physical_keycode = KEY_Q
+			else:
+				e = InputEventJoypadButton.new()
+				e.button_index = JOY_BUTTON_RIGHT_STICK
+			e.pressed = true
+			m._unhandled_input(e)
+		check("%s: it breaks out" % how, 1.0 if r.breaking() else 0.0, 1, 1)
+	s.phone_mode = was
+	m._layout()
+
+
+## It is kept with a checkpoint: a new try gives back what he had there, a later visit too, and the next part.
+func _saved() -> void:
+	var s: Node = root.get_node("Settings")
+	var kept: Dictionary = s.saves
+	s.saves = {}
+	m._start("long_night", true)
+	check("a new story begins without", r.anger, 0, 0)
+	r.anger = 1.0
+	h.place(Vector3(0, 0, 10), 0.0)
+	check("being put somewhere takes nothing", r.anger, 1, 1)
+	m.mode.reach(2)
+	r.anger = 0.1
+	h.health = 1.0
+	h._die()
+	await step(0.5)
+	m._retry()
+	check("a new try gives back what he had there", r.anger, 1, 1)
+	m._title()
+	check("the menu takes it", r.anger, 0, 0)
+	m._start("long_night")
+	check("the story continued has it", r.anger, 1, 1)
+	m.next_chapter("lantern")
+	check("and the next part", r.anger, 1, 1)
+	m._title()
+	m._start("lantern")
+	check("  also on a later visit", r.anger, 1, 1)
+	m._title()
+	s.saves = kept
+	m._start("practice")
+	check("Practice begins without", r.anger, 0, 0)
+	r.anger = 0.7
+	m.mode.quiet = 0.01
+	m.mode.tick(0.02)
+	r.anger = 0.0
+	m._retry()
+	check("  and gives back what he met this group with", r.anger, 0.7, 0.7)
 
 
 func _course() -> void:
@@ -150,11 +268,8 @@ func _course() -> void:
 	_calm(got)
 	var from: Vector3 = got[0].global_position
 	r.anger = 1.0
-	await step(0.2)
-	check("full, it gives a warning", r.state, Rage.COMING, Rage.COMING)
-	await step(3.0, Callable(), func(): return r.breaking())
-	check("  of about a second", clock, 1.2, 1.7, "s")
-	check("then it breaks out, and nothing touches him", 1.0 if h.safe() else 0.0, 1, 1)
+	h.rage_down()
+	check("pressed it breaks out, and nothing touches him", 1.0 if h.safe() else 0.0, 1, 1)
 	await step(3.0, Callable(), func(): return r.on())
 	var at := clock
 	check("the nearest is driven back a step", got[0].global_position.distance_to(from), 0.35, 1.8, "m")
@@ -173,6 +288,7 @@ func _course() -> void:
 	got = await _there([["driver", OPEN + Vector3(0, 0, -1.8), 0.0, true], ["waitress", OPEN + Vector3(1.6, 0, -2.6), 0.0, true], ["driver", OPEN + Vector3(-1.6, 0, -2.6), 0.0, true], ["waitress", OPEN + Vector3(-2.6, 0, -1.6), 0.0, true], ["waitress", OPEN + Vector3(2.6, 0, -1.6), 0.0, true]])
 	_calm(got)
 	r.anger = 1.0
+	h.rage_down()
 	await step(4.0, Callable(), func(): return r.on())
 	var left: float = r.left
 	for i in 4:
@@ -234,6 +350,7 @@ func _bounds() -> void:
 	_calm(got)
 	h.health = 40.0
 	r.anger = 1.0
+	h.rage_down()
 	await step(4.0, Callable(), func(): return r.on())
 	var most := 0.0
 	var was: float = got[0].health
@@ -293,17 +410,19 @@ func _scratches() -> void:
 	check("  which ends it", r.state, Rage.CALM, Rage.CALM)
 
 
-func _held_fast() -> void:
+func _bitten_() -> void:
 	var got: Array = await _there([["waitress", OPEN + Vector3(0, 0, -0.9), 0.0, true]])
 	_calm(got)
-	r.anger = 1.0
+	r.anger = 0.5
 	h.seized(got[0])
-	await step(1.5)
-	check("while one has him it does not break out", broke.size(), 0, 0)
-	for i in 5:
-		h._tapped()
+	await step(0.5)
+	h.rage_down()
+	check("one has him: not full, it is a pull like any other", h.taps if h.state == Hero.HELD else -1, 1, 1)
+	r.anger = 1.0
+	h.rage_down()
+	check("full, it throws her off", 1.0 if r.breaking() and h.held_by == null else 0.0, 1, 1)
 	await step(1.0)
-	check("tearing loose, it does", broke.size(), 1, 1)
+	check("  and she is out of reach", got[0].global_position.distance_to(h.global_position), 1.5, 6.0, "m")
 
 
 func _fears() -> void:
@@ -314,6 +433,7 @@ func _fears() -> void:
 		var got: Array = await _there([["driver", OPEN + Vector3(0, 0, -2.4), 0.0, true], ["waitress", OPEN + Vector3(1.8, 0, -2.4), 0.0, true], ["driver", OPEN + Vector3(-1.8, 0, -2.4), 0.0, true]])
 		pack.most = 2
 		r.anger = 1.0
+		h.rage_down()
 		await step(4.0, Callable(), func(): return r.on())
 		var n: int = got.filter(func(v): return v.mind.fear > 0.0).size()
 		kept += n
@@ -330,7 +450,8 @@ func _resets() -> void:
 		var got: Array = await _there([["driver", OPEN + Vector3(0, 0, -1.8), 0.0, true]])
 		_calm(got)
 		r.anger = 1.0
-		await step(4.0, Callable(), func(): return r.breaking())
+		h.rage_down()
+		await step(0.3)
 		m._process(dt)
 		match how:
 			"dies":
@@ -355,6 +476,7 @@ func _slows() -> void:
 	var got: Array = await _there([["driver", OPEN + Vector3(0, 0, -1.8), 0.0, true]])
 	_calm(got)
 	r.anger = 1.0
+	h.rage_down()
 	var least := 1.0
 	var slow := 0.0
 	for i in int(4.0 / dt):
@@ -392,21 +514,22 @@ func _human() -> void:
 	m._title()
 	m._start("practice")
 	check("in Practice he is what he is now", 1.0 if r.human else 0.0, 0, 0)
-	# the three at the laundry, with what they have there
-	var out := 0
-	var most := 0
-	skill = 0.8
+	# the bus, and the three at the laundry, with what they have there: full by the end of it
+	var enough := 0
 	for i in 8:
 		seed(100 + i)
-		var got: Array = await _there([["driver", OPEN + Vector3(0, 0, -5), 0.0, true], ["waitress", OPEN + Vector3(1.6, 0, -5.4), 0.0, true], ["driver", OPEN + Vector3(-1.6, 0, -6), 0.0, true]], 38.0)
-		got[2].health = 44.0
+		r.anger = 0.0
+		var got: Array = await _there([["driver", OPEN + Vector3(0, 0, -5), 0.0, true]], 44.0)
 		r.human = true
-		await step(60.0, _simple, func(): return h.dead() or got.all(func(v): return not v.alive()))
-		out += 1 if broke.size() > 0 else 0
-		most = maxi(most, broke.size())
-	check("three foes bring it out nearly every time", out, 6, 8, "of 8")
-	check("  and never twice", most, 1, 1)
-	skill = 1.0
+		await step(60.0, _simple, func(): return h.dead() or not got[0].alive())
+		check("after the bus", r.anger, 0.2, 0.95)
+		var one: float = r.anger
+		got = await _there([["driver", OPEN + Vector3(0, 0, -5), 0.0, true], ["waitress", OPEN + Vector3(1.6, 0, -5.4), 0.0, true], ["driver", OPEN + Vector3(-1.6, 0, -6), 0.0, true]], 38.0)
+		got[2].health = 44.0
+		r.anger = one
+		await step(60.0, _simple, func(): return h.dead() or r.anger >= 1.0 or got.all(func(v): return not v.alive()))
+		enough += 1 if r.anger >= 1.0 and not got.all(func(v): return not v.alive()) else 0
+	check("at the laundry it is full while there is still somebody", enough, 7, 8, "of 8")
 	m._title()
 
 
@@ -420,12 +543,21 @@ func _stains() -> void:
 	check("  and can be wiped away", e.stains.multimesh.visible_instance_count, 0, 0)
 
 
-## The same players, the same fights, with and without it.
+## The scripted player who presses RAGE when it is full and two are near, or one who is strong.
+func _with() -> void:
+	if _brings >= 0.0:
+		r.anger = _brings
+		_brings = -1.0
+	if r.ready() and h.folk.any(func(v): return v.alive() and v.global_position.distance_to(h.global_position) < 4.0) and (r.foes(7.0).size() > 1 or r.foes(7.0).any(func(v): return v.tough or v.proud) or h.held_by != null):
+		h.rage_down()
+	_simple()
+
+
+## The same players, the same fights, with and without it. It is kept from fight to fight, so each begins with what the
+## one before left in him.
 func _compare(many: int) -> void:
-	var real: Callable = r.hush
-	for who in [["simple", 0, 1.0, true], ["simple", 1, 1.0, true], ["simple", 2, 0.6, true], ["simple", 3, 0.6, true], ["simple", 4, 0.6, true], ["simple", 5, 0.6, true], ["masher", 1, 0.0, true], ["careless", 0, 0.0, false], ["careless", 1, 0.0, false]]:
+	for who in [["simple", 0, 1.0, true], ["simple", 1, 1.0, true], ["simple", 2, 0.6, true], ["simple", 3, 0.6, true], ["simple", 4, 0.6, true], ["masher", 1, 0.0, true], ["careless", 0, 0.0, false], ["careless", 1, 0.0, false]]:
 		for has in [false, true]:
-			r.hush = real if has else func(): return true
 			skill = who[2]
 			careful = who[3]
 			var won := 0
@@ -433,13 +565,31 @@ func _compare(many: int) -> void:
 			var secs := 0.0
 			var hits := 0
 			var raged := 0
+			var had := 0.5
 			for s in many:
 				broke.clear()
-				var got: Array = await _play_group(who[1], _simple, 240.0, 500 + s)
+				_brings = had
+				var got: Array = await _play_group(who[1], _with if has else _simple, 240.0, 500 + s)
+				had = r.anger
 				won += 1 if got[0] else 0
 				left += got[2] / many
 				secs += got[1] / many
 				hits += got[3]
 				raged += broke.size()
 			print("%-9s group %d  %s   won %2d of %d, health left %3.0f, %3.0f s, struck %.1f times, raged %.2f times" % [who[0], who[1] + 1, "WITH   " if has else "without", won, many, left, secs, float(hits) / many, float(raged) / many])
-	r.hush = real
+	# a boss, met with it full: how long he lasts
+	for has in [false, true]:
+		var secs := 0.0
+		var won := 0
+		skill = 0.7
+		careful = true
+		for s in many:
+			seed(900 + s)
+			var got: Array = await _there([["doorman", OPEN + Vector3(0, 0, -4), 0.0, true]], 160.0)
+			r.anger = 1.0
+			r.human = true
+			_brings = -1.0
+			await step(240.0, _with if has else _simple, func(): return h.dead() or not got[0].alive())
+			secs += clock / many
+			won += 0 if h.dead() else 1
+		print("the Doorman of the Story, 160 health, %s   won %d of %d, %.0f s" % ["WITH   " if has else "without", won, many, secs])

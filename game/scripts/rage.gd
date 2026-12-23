@@ -1,29 +1,27 @@
 extends RefCounted
-## His temper. Vampire blood shed near him fills it (`spill()`, from vampire.gd hurt()): the bigger the wound the more,
-## and it ebbs when nothing happens. When it is full and there is still somebody worth it, it breaks out by itself: a
-## warning (heartbeat, breath), one short slow moment in which he roars and the nearest reel a step back, then some nine
-## seconds in which he is faster, hits harder, reaches farther, does not stop for a scratch and gets a little health
-## back with every cut; then it drops off him and has to build up again.
+## His temper. Vampire blood shed near him fills it (`spill()`, from vampire.gd hurt()): the bigger the wound the more.
+## What is in it stays there: it never ebbs, and never breaks out by itself (the owner: "I want to be able to preserve
+## it"). When it is full, RAGE lets it out (hero.gd rage_down()): one short slow moment in which he roars and the nearest
+## reel a step back, then some nine seconds in which he is faster, hits harder, reaches farther, does not stop for a
+## scratch and gets a little health back with every cut; then it drops off him and has to build up again. mission.gd
+## keeps what is in it with every checkpoint.
 ##
 ## Nothing here knows of the picture: hero.gd asks how fast and how hard, main.gd shows `look`, `pulse()` and `eyes()`,
 ## and slows the world by `slow()`. In the story he is `human`: the same fury, a little weaker, and nothing burns.
 
-signal coming # it is about to break out
+signal full # it has just filled
 signal broke
 signal over
 
-enum { CALM, COMING, BREAK, RAGE, AFTER }
+enum { CALM, BREAK, RAGE, AFTER }
 
-const PER_DAMAGE := 0.0108
-const PER_KILL := 0.20
+const PER_DAMAGE := 0.0075
+const PER_KILL := 0.15
 const PER_HEAD := 0.12 # more, for a head
 const OWN_BLOOD := 0.004 # and for his own, for each point of health
 const NEAR := 4.0 # metres: blood this near counts in full
 const FAR := 13.0 # and beyond this not at all
-const EBB := 0.018 # a second, once nothing has bled for EBB_AFTER
-const EBB_AFTER := 5.0
 const TIRED := 26.0 # seconds after a rage in which blood does only half as much
-const WARN := 1.25 # seconds of warning
 const CLIP := 1.15 # ref_rage: how long the outbreak is
 const FREE := 0.86 # and when he may move again
 const ROAR := 0.42 # seconds into it
@@ -36,8 +34,7 @@ const SHOVE := [0.35, 0.20]
 const HEADS := [0.60, 0.35] # how often a killing cut takes the head
 const BACK := [0.10, 0.07] # health back, of the damage he does
 const BACK_MOST := [26.0, 16.0] # in one rage
-const CLOSE := 9.0 # metres: somebody this near is worth it
-const WORTH := 24.0 # health they must have left between them: not for the last one's last breath
+const CLOSE := 9.0 # metres: who hears him roar
 
 var h: CharacterBody3D # hero.gd
 var anger := 0.0
@@ -53,12 +50,15 @@ var count := 0 # times it has broken out since he was last made whole
 var gave := 0.0 # health it has given back this time
 var _more := 0.0
 var _quiet := 0.0 # seconds since anything bled
+var _wants := 0.0 # RAGE was pressed in the air: when he lands
+var _told := false # that it is full
 var _tired := 0.0
 var _alone := 0.0
 
 
+## Calm and clean again (he is put somewhere, or whole for a new try). What has built up in him stays: that is only
+## for a mode to give and take (mission.gd, practice.gd).
 func reset() -> void:
-	anger = 0.0
 	state = CALM
 	t = 0.0
 	left = 0.0
@@ -69,6 +69,8 @@ func reset() -> void:
 	_more = 0.0
 	_quiet = 0.0
 	_tired = 0.0
+	_wants = 0.0
+	_told = anger >= 1.0
 
 
 func on() -> bool:
@@ -115,21 +117,17 @@ func slow() -> float:
 
 ## The beat of it at the edge of the picture, 0..1.
 func pulse() -> float:
-	var beat := 0.5 + 0.5 * sin(t * (9.0 if state == COMING else 7.0))
-	if state == COMING:
-		return 0.35 + 0.65 * beat
-	if state == RAGE:
-		return 0.75 + 0.25 * beat
-	return look
+	return 0.75 + 0.25 * (0.5 + 0.5 * sin(t * 7.0)) if state == RAGE else look
 
 
 ## How his eyes burn. A man's do not.
 func eyes() -> float:
-	if human:
-		return 0.0
-	if state == COMING:
-		return 0.5 * pulse()
-	return look * 1.5
+	return 0.0 if human else look * 1.5
+
+
+## May he let it out? (There need not be anybody: that is his own affair.)
+func ready() -> bool:
+	return state == CALM and anger >= 1.0
 
 
 ## Blood: `who` lost `damage` there. `kill`: it was the end of him.
@@ -153,7 +151,7 @@ func spill(at: Vector3, damage: float, kill := false, head := false) -> void:
 			for v in foes(6.0):
 				if v.pack != null and v.pack.on:
 					v.mind.daunted(v.global_position.distance_to(h.global_position))
-	elif state == CALM or state == COMING:
+	elif state == CALM:
 		anger = minf(anger + much * (0.5 if _tired > 0.0 else 1.0), 1.0)
 
 
@@ -180,27 +178,19 @@ func foes(near := CLOSE) -> Array:
 	return h.folk.filter(func(v): return v.alive() and v.visible and not v.told.is_valid() and (v.pack == null or not v.pack.on or v.mind.awake) and v.global_position.distance_to(h.global_position) < near)
 
 
-func worth() -> bool:
-	var all := foes()
-	return all.reduce(func(n, v): return n + v.health, 0.0) >= WORTH
-
-
-## May it break out this very moment: his boots on the ground, nobody holding him, no blow half done.
-func _may() -> bool:
-	if h.leap.air or h.leap.wind >= 0.0 or h.freeze > 0.0 or h.aiming:
+## RAGE was pressed. False: it is not full. Out of any swing and off anybody's teeth; in the air as soon as he lands.
+func let_out() -> bool:
+	if h.dead() or (hush.is_valid() and hush.call()):
+		return true
+	if state != CALM:
+		return true
+	if anger < 1.0:
 		return false
-	if h.state == h.SWING:
-		var m: Dictionary = h.Swings.ALL[h.swing]
-		return not m.has("dash") and h.swing_r >= m.chain
-	return h.state == h.MOVE
-
-
-## He has torn one of them off him with his blood up: that is enough.
-func torn_loose() -> void:
-	if (state == CALM or state == COMING) and anger > 0.70 and worth():
-		anger = 1.0
-		_to(COMING)
-		t = WARN
+	if h.leap.air:
+		_wants = 1.5
+	else:
+		_break()
+	return true
 
 
 func _to(s: int) -> void:
@@ -212,16 +202,14 @@ func tick(delta: float) -> void:
 	t += delta
 	_quiet += delta
 	_tired = maxf(_tired - delta, 0.0)
-	gore = maxf(gore - delta * (0.0 if anger > 0.5 or state == RAGE else 0.012), 0.0)
+	gore = maxf(gore - delta * (0.0 if _quiet < 8.0 or state == RAGE else 0.012), 0.0)
 	var quiet: bool = h.dead() or (hush.is_valid() and hush.call())
 	if quiet:
 		if state != CALM:
-			var was := state
 			_to(CALM)
-			if was != COMING:
-				anger = 0.0
-				_tired = TIRED
-				over.emit()
+			_tired = TIRED
+			over.emit()
+		_wants = 0.0
 		look = move_toward(look, 0.0, delta * 2.5)
 		return
 	match state:
@@ -229,18 +217,13 @@ func tick(delta: float) -> void:
 			look = move_toward(look, 0.0, delta * 0.9)
 			if always and anger < 1.0 and _tired <= 0.0 and not foes(7.0).is_empty():
 				anger = 1.0
-			if _quiet > EBB_AFTER:
-				anger = maxf(anger - EBB * delta, 0.0)
-			if anger >= 1.0 and h.state != h.HELD and worth():
-				_to(COMING)
-				coming.emit()
-		COMING:
-			look = move_toward(look, 0.22, delta * 0.5)
-			if t >= WARN and _may() and worth():
-				_break()
-			elif t > WARN + 3.0 and not worth(): # (they are gone: it stays in him a while)
-				_to(CALM)
-				anger = 0.92
+			if anger >= 1.0 and not _told:
+				full.emit()
+			_told = anger >= 1.0
+			if _wants > 0.0:
+				_wants -= delta
+				if not h.leap.air:
+					_break()
 		BREAK:
 			look = move_toward(look, 1.0, delta * 2.2)
 			if t >= FREE:
@@ -252,7 +235,6 @@ func tick(delta: float) -> void:
 			look = move_toward(look, 1.0 if left > 1.4 else 0.55, delta * 1.5)
 			if left <= 0.0:
 				_to(AFTER)
-				anger = 0.0
 				_tired = 0.0 if always else TIRED
 				over.emit()
 		AFTER:
@@ -263,6 +245,9 @@ func tick(delta: float) -> void:
 
 func _break() -> void:
 	_to(BREAK)
+	anger = 0.0
+	_wants = 0.0
+	_told = false
 	count += 1
 	gave = 0.0
 	_more = 0.0

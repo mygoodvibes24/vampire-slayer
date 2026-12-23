@@ -19,12 +19,26 @@ One at a time, in order. **Play link:** https://mygoodvibes24.github.io/vampire-
 - [x] 10C. **The cars drive** (owner, Dec 22). As built, below. Not yet played on a real phone
 - [x] 11. **Prologue part 2, "The Lantern"** (owner, Dec 22: go inside a nightclub, with a story and cutscenes): the opening scene, June's door, the Doorman, the hall, the dance floor, the staff rooms with the switch board, Vesper's office, the cellar, Vesper, Isolde in the tunnel. As built, below. Not yet played on a real phone
 - [x] 11B. **The Story begins in his cellar and on a motorcycle**, told by Dominic (owner, Dec 22). As built, below. Not yet played on a real phone. Told aloud since Dec 22
+- [x] 11C. **His rage** (owner, Dec 22: "a special ability when he see a lot of vampire blood ... like he going to like a angry mode"). As built, below. Not yet played on a real phone
 - [ ] 12. **After it:** Parry, dodge, stake finisher
 - [ ] 13. **Prologue part 3** (beats 6-7): Isolde, the bite, the title
 - [ ] 14. Tess, June and Isolde in Blender, then voices. Ask the owner before spending credits
 - [ ] 15. Act 1
 
 The order follows "Building order" in [`CAMPAIGN.md`](CAMPAIGN.md). Searching, the three powers and day and night come in with the missions that need them.
+
+## Task 11C, his rage, as built
+- **It builds from vampire blood** (`rage.gd`): every wound near him fills it by its size, a death or a head by more; his own blood adds a little. After 5 s with nothing it ebbs. A thin red line on top of his health shows it. The bus driver alone never fills it; three foes nearly always do.
+- **It breaks out by itself**, no button: a second of warning (heart, breath, the edges of the picture, one line the first time), then 1.15 s in which he drops his head, roars and drives the nearest back, with time slowed round the roar. It waits for its moment: not in a scene, not in the air or a finisher, not while one has him by the neck (tearing loose brings it on), not with nobody near or only one left who is nearly dead.
+- **The rage, 9 s** (8 in the Prologue), up to 3.6 s more for kills: a quarter faster, a third harder, three cuts of its own (`FURY` in `swings.gd`), a leap to one up to 5.2 m away, kicks throw further, three heads in five come off, a claw does not stop him but a pipe does, up to 26 health back in all. The Doorman and Vesper feel half of the extra and keep their heads. Some vampires back off; one at least always stays brave.
+- **Then it drops away:** he looks at his hands and breathes, colour comes back, and for 26 s blood counts half.
+- **Prologue: human.** No burning eyes, no veins, a little weaker. Practice, the Dominic of twelve years later: his eyes burn.
+- **The picture** (`main.gd` `_rage()`): all colour but red goes (one number in `street_light.gdshaderinc`, no picture of the screen is read), dark red edges in the one picture the HUD already draws, the camera 16 cm nearer. In The Lantern, which is red all over, its light goes as well and only blood stays red. City and music fall back behind his heart.
+- **Blood** (`effects.gd` `bleed()`, `stain.gdshader`): stains on the ground for about 75 s, 96 at most in one draw call; spatter on him and the blade in his own shader.
+- **Options:** "Rage picture" Full, Soft or Off; "Screen shake" off also stills the camera's shiver; "Practice: rage ready" brings it out in every fight at once.
+- **Sounds:** `tools/make_rage_sounds.py`. **Moves:** `ref_rage`, `ref_rage_end`, `ref_hack`, `ref_rip`, `ref_hew`.
+- **Checks:** `rage_checks.gd`, also in the GitHub build; with `--compare=16` it plays the same fights with and without the rage.
+- **Weak:** the roar is made, not recorded, and is the first thing to replace once Dominic has a voice for fights; a browser cannot dull the music's treble, only turn it down.
 
 ## Task 11B, the ride in, as built
 - **The film** (`ride_film.gd`: the lines and 16 shots; `ride.gd`: the places and their light): the shop, the cellar, the yard, the road, the bridge, the outskirts, Merrow Street, then four shots of the old opening. It plays when The Long Night begins, not after a death or from a checkpoint. SKIP, or leaving for the menu, ends in the same function (`_ride_over`) as watching it.

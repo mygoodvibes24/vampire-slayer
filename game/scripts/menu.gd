@@ -211,7 +211,7 @@ func show_page(p: String) -> void:
 				["Reload", "By itself when it is empty or quiet", "R  /  D-pad down"],
 				["Finish", "ATTACK one on his knees or on the ground", "The same"],
 				["By the throat", "Hold ATTACK on one on his knees, or ATTACK one reeling at a wall", "The same"],
-				["Rage", "By itself: vampire blood fills the red line over his health", "The same"],
+				["Rage", "RAGE button, once vampire blood has filled it; it keeps", "Q  /  right stick in, or D-pad left"],
 				["Use, read, open", "USE, when something is in reach", "E  /  D-pad right"],
 				["Bandage", "Round button, top left; it takes a moment", "H  /  D-pad up"],
 				["One has you", "Tap anything, fast", "Space or any of these  /  A"],

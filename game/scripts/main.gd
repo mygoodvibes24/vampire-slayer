@@ -26,7 +26,7 @@ enum { TITLE, PLAY, PAUSE, OVER }
 
 const MODES := {"practice": preload("res://scripts/practice.gd"), "long_night": preload("res://scripts/long_night.gd"), "lantern": preload("res://scripts/lantern.gd")}
 const STORY := ["long_night", "lantern"] # its chapters, in order
-const HINT := "So much blood. Stay on them!"
+const HINT := ["RAGE is full. It keeps till you press it", "Q: his rage is full. It keeps till you press it", "Right stick in: his rage is full. It keeps till you press it"]
 const MOUSE_LOOK := 0.0023
 const TOUCH_LOOK := 0.0042
 const PAD_LOOK := 2.4
@@ -150,15 +150,20 @@ func _ready() -> void:
 		sound.play("growl" if v.tough else "hiss", v.global_position + Vector3.UP * 1.6, 7.0, 1.25)
 		hero_hud.warn(v))
 	hero.rage.hush = func(): return state != PLAY and state != PAUSE or _scene()
-	hero.rage.coming.connect(func():
-		_heart = 0.0
-		sound.play("breath")
-		if not Settings.rage_seen: # (once and for all)
+	hero.rage.full.connect(func(): # (one beat of his heart, and the button is alive)
+		if state != PLAY or _scene():
+			return
+		sound.play("heart", null, 5.0)
+		if not Settings.rage_seen: # (till he has used it once)
 			if mode == modes.practice:
-				_say(HINT, 2.6)
+				_say(HINT[["touch", "keys", "pad"].find(_device())], 5.0)
 			else:
-				mode.teach("rage", 3.0, true))
+				mode.teach("rage", 9.0, true))
+	hero.not_yet.connect(func():
+		sound.play("heart", null, -3.0, 0.62)
+		touch.refused = 0.3)
 	hero.rage.broke.connect(func():
+		sound.play("breath", null, 2.0)
 		Settings.rage_seen = true
 		Settings.save()
 		_roar_t = Rage.ROAR - 0.07)
@@ -198,11 +203,11 @@ func _ready() -> void:
 
 
 func _actions() -> void:
-	var keys := {"heal": [KEY_H], "left": [KEY_A, KEY_LEFT], "right": [KEY_D, KEY_RIGHT], "forward": [KEY_W, KEY_UP], "back": [KEY_S, KEY_DOWN], "use": [KEY_E], "sprint": [KEY_SHIFT], "cam": [KEY_C], "pause": [KEY_ESCAPE, KEY_P], "attack": [], "kick": [KEY_F], "gun": [KEY_G], "reload": [KEY_R], "jump": [KEY_SPACE]}
+	var keys := {"heal": [KEY_H], "rage": [KEY_Q], "left": [KEY_A, KEY_LEFT], "right": [KEY_D, KEY_RIGHT], "forward": [KEY_W, KEY_UP], "back": [KEY_S, KEY_DOWN], "use": [KEY_E], "sprint": [KEY_SHIFT], "cam": [KEY_C], "pause": [KEY_ESCAPE, KEY_P], "attack": [], "kick": [KEY_F], "gun": [KEY_G], "reload": [KEY_R], "jump": [KEY_SPACE]}
 	var axes := {"left": [JOY_AXIS_LEFT_X, -1.0], "right": [JOY_AXIS_LEFT_X, 1.0], "forward": [JOY_AXIS_LEFT_Y, -1.0], "back": [JOY_AXIS_LEFT_Y, 1.0],
 		"attack": [JOY_AXIS_TRIGGER_RIGHT, 1.0], "gun": [JOY_AXIS_TRIGGER_LEFT, 1.0], "look_left": [JOY_AXIS_RIGHT_X, -1.0], "look_right": [JOY_AXIS_RIGHT_X, 1.0], "look_up": [JOY_AXIS_RIGHT_Y, -1.0], "look_down": [JOY_AXIS_RIGHT_Y, 1.0]}
-	var pads := {"sprint": [JOY_BUTTON_LEFT_SHOULDER, JOY_BUTTON_LEFT_STICK], "jump": [JOY_BUTTON_A], "kick": [JOY_BUTTON_B, JOY_BUTTON_RIGHT_SHOULDER], "cam": [JOY_BUTTON_Y], "pause": [JOY_BUTTON_START], "attack": [JOY_BUTTON_X], "reload": [JOY_BUTTON_DPAD_DOWN], "heal": [JOY_BUTTON_DPAD_UP], "use": [JOY_BUTTON_DPAD_RIGHT]}
-	for n in ["left", "right", "forward", "back", "sprint", "cam", "pause", "attack", "kick", "gun", "reload", "heal", "use", "jump", "look_left", "look_right", "look_up", "look_down"]:
+	var pads := {"sprint": [JOY_BUTTON_LEFT_SHOULDER, JOY_BUTTON_LEFT_STICK], "jump": [JOY_BUTTON_A], "kick": [JOY_BUTTON_B, JOY_BUTTON_RIGHT_SHOULDER], "cam": [JOY_BUTTON_Y], "pause": [JOY_BUTTON_START], "attack": [JOY_BUTTON_X], "reload": [JOY_BUTTON_DPAD_DOWN], "heal": [JOY_BUTTON_DPAD_UP], "use": [JOY_BUTTON_DPAD_RIGHT], "rage": [JOY_BUTTON_RIGHT_STICK, JOY_BUTTON_DPAD_LEFT]}
+	for n in ["left", "right", "forward", "back", "sprint", "cam", "pause", "attack", "kick", "gun", "reload", "heal", "rage", "use", "jump", "look_left", "look_right", "look_up", "look_down"]:
 		InputMap.add_action(n, 0.18 if not n in ["attack", "gun"] else 0.4)
 		for k in keys.get(n, []):
 			var e := InputEventKey.new()
@@ -415,6 +420,7 @@ func _ui() -> void:
 	hud.add_child(hero_hud)
 	hud.move_child(hero_hud, 0)
 	touch.heal_down.connect(hero.heal_down)
+	touch.rage_down.connect(hero.rage_down)
 	touch.use_down.connect(_use)
 	touch.tapped.connect(func(): hero._tapped())
 	toast = Label.new()
@@ -509,8 +515,10 @@ func _story(anew: bool) -> void:
 
 ## One chapter is over: straight on into the next.
 func next_chapter(n: String) -> void:
+	var brings: float = hero.rage.anger # (what is in him goes with him)
 	mode.end()
 	mode = modes[n]
+	mode.brings = brings
 	mode.straight = true
 	_play(true)
 
@@ -683,6 +691,8 @@ func _unhandled_input(e: InputEvent) -> void:
 		hero.run_up()
 	elif e.is_action_pressed("heal") and not e.is_echo():
 		hero.heal_down()
+	elif e.is_action_pressed("rage") and not e.is_echo():
+		hero.rage_down()
 	elif e.is_action_pressed("use") and not e.is_echo():
 		_use()
 	elif e.is_action_pressed("reload") and not e.is_echo():
@@ -807,7 +817,7 @@ func _process(delta: float) -> void:
 		touch.bandages = hero.bandages
 		touch.hurt = hero.health < hero.HEALTH
 		touch.queue_redraw()
-	if state == PLAY and mode.hunting and hero.health < 30.0 and not hero.dead() and not hero.rage.state in [Rage.COMING, Rage.RAGE]:
+	if state == PLAY and mode.hunting and hero.health < 30.0 and not hero.dead() and not hero.rage.on():
 		_heart -= delta
 		if _heart <= 0.0:
 			_heart = 0.95
@@ -922,6 +932,8 @@ func _rage(delta: float) -> void:
 	if fury != _fury:
 		_fury = fury
 		RenderingServer.global_shader_parameter_set("fury", fury)
+	touch.rage = clampf(r.left / r.LASTS[i], 0.0, 1.0) if r.on() else (1.0 if r.breaking() else r.anger)
+	touch.raging = r.on() or r.breaking()
 	hero_hud.rage = look * r.pulse() * DARK_EDGE[i] * shows
 	var gore := snappedf(r.gore, 0.01)
 	var burns := 0.0 if r.human else snappedf(smoothstep(0.25, 1.0, look), 0.02)
@@ -929,18 +941,18 @@ func _rage(delta: float) -> void:
 		_gore = gore
 		_burns = burns
 		hero.stained(gore, burns)
-	cam.fury = look * (1.0 if r.state in [Rage.BREAK, Rage.RAGE] else 0.4) if r.state != Rage.COMING else 0.0
+	cam.fury = look * (1.0 if r.state in [Rage.BREAK, Rage.RAGE] else 0.4)
 	sound.muffle(smoothstep(0.1, 1.0, look))
 	if _roar_t >= 0.0:
 		_roar_t -= delta
 		if _roar_t < 0.0 and r.breaking():
 			sound.play("roar", null, -2.0 if r.human else 0.0, 1.08 if r.human else 0.94)
 			cam.knock(Vector3.UP, 0.9)
-	if state == PLAY and not _scene() and not hero.dead() and (r.state == Rage.COMING or r.on() or (r.state == Rage.CALM and r.anger > 0.72)):
+	if state == PLAY and not _scene() and not hero.dead() and r.on():
 		_heart -= delta
 		if _heart <= 0.0:
-			_heart = {Rage.COMING: 0.48, Rage.RAGE: 0.62}.get(r.state, 1.1)
-			sound.play("heart", null, {Rage.COMING: 5.0, Rage.RAGE: 1.0}.get(r.state, -4.0), 1.1 if r.state != Rage.CALM else 1.0)
+			_heart = 0.62
+			sound.play("heart", null, 1.0, 1.1)
 
 
 func _exit_tree() -> void:

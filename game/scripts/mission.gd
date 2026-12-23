@@ -27,7 +27,7 @@ const HOW := {
 	"kick": ["KICK: puts one on his back", "Right click or F: kick one on to his back", "B: kick one on to his back", "kick"],
 	"gun": ["GUN: shoot the one hanging back", "G: shoot the one hanging back", "LT: shoot the one hanging back", "gun"],
 	"use": ["USE: the hand button on the right", "E: use, read, open", "D-pad right: use, read, open", "use"],
-	"rage": ["So much blood. Stay on them!", "So much blood. Stay on them!", "So much blood. Stay on them!", ""],
+	"rage": ["RAGE is full. It keeps till you press it", "Q: his rage is full. It keeps till you press it", "Right stick in: his rage is full. It keeps till you press it", "rage"],
 	"heal": ["Round button, top left: bandage", "H: bandage", "D-pad up: bandage", "heal"],
 }
 const REMIND := 24.0 # seconds without getting any nearer
@@ -49,6 +49,8 @@ var at := 0 # the last checkpoint reached
 var again := false # this is another try at it: what was said is not said again
 var out: Array = [] # those he has to do with now
 var bandages := 2
+var anger := 0.0 # what was in him at the checkpoint (rage.gd)
+var brings := 0.0 # and what he comes with from the chapter before
 var _did := {}
 static var _heard_him := false # Tess has: she speaks of his temper once
 const FLOW := [3, 2] # cars at a time on the street (the second: in Phone Mode)
@@ -95,6 +97,7 @@ func setup(m: Node) -> void:
 			_heard())
 	h.dashed.connect(func(): _knows("dash"))
 	h.bound.connect(func(): _knows("heal"))
+	h.rage.broke.connect(func(): _knows("rage"))
 	h.rage.over.connect(func():
 		if _on() and not scene and not main.inside and not _heard_him: # (she knows that sound)
 			_heard_him = true
@@ -147,6 +150,9 @@ func begin(anew := false) -> void:
 	at = clampi(Settings.kept(NAME), 0, POINTS)
 	again = false
 	bandages = 2
+	var had = Settings.saves.get(NAME)
+	anger = clampf(float(had.get("anger", 0.0)), 0.0, 1.0) if had is Dictionary else brings
+	brings = 0.0
 	_view = main.cam.view
 	hud.visible = true
 	hunting = true
@@ -166,6 +172,7 @@ func _ready_at(n: int) -> void:
 	hud.clear()
 	scene = false
 	main.hero.revive()
+	main.hero.rage.anger = anger
 	main.hero.bandages = maxi(bandages, 2)
 	main.traffic.clear() # (none, till a beat calls for them: flow())
 	_flows = false
@@ -199,6 +206,7 @@ func changed() -> void:
 
 ## Back to the menu.
 func end() -> void:
+	main.hero.rage.anger = 0.0
 	hunting = false
 	scene = false
 	cinema.drop()
@@ -380,12 +388,13 @@ func reach(n: int) -> void:
 	_did.clear()
 	_t = 0.0
 	bandages = main.hero.bandages
+	anger = main.hero.rage.anger
 	Settings.saves[NAME] = _kept()
 	Settings.save()
 
 
 func _kept() -> Dictionary:
-	return {"at": at}
+	return {"at": at, "anger": anger}
 
 
 ## Something to hold: boxes of [size, middle, colour], in the people's light.

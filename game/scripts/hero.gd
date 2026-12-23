@@ -20,6 +20,7 @@ signal landed(hard: float) # and back on it: 0 a hop, 1 off a roof
 signal dashed
 signal hurt(damage: float, from: Vector3, how: String) # struck: "claw", "fist", "shove" or "bite"
 signal grabbed(who: Node) # one has him by the shoulders
+signal not_yet # RAGE was pressed, and it is not full
 signal freed(who: Node) # and he has torn it off
 signal died
 signal bound # a bandage is on
@@ -206,6 +207,12 @@ func attack_up() -> void:
 	if _press >= 0.0:
 		_ask("quick")
 	_press = -1.0
+
+
+## RAGE: out with it, if there is enough of it in him.
+func rage_down() -> void:
+	if not rage.let_out() and not _tapped(): # (held fast, any button helps)
+		not_yet.emit()
 
 
 func kick_down() -> void:
@@ -467,7 +474,6 @@ func _held(delta: float) -> void:
 		safe_t = SAFE_AFTER + 0.4
 		who.off_him(5.2)
 		freed.emit(who)
-		rage.torn_loose()
 	elif _bite_t >= BITES[0]:
 		_bite_t -= BITES[0]
 		_bitten(BITES[1])
@@ -532,6 +538,11 @@ func rages() -> void:
 	for v in near:
 		if best == null or _flat(v.global_position - global_position) < _flat(best.global_position - global_position):
 			best = v
+	if state == HELD and is_instance_valid(held_by): # (off him)
+		var who := held_by
+		held_by = null
+		who.off_him(5.2)
+		freed.emit(who)
 	_taken("ref_rage")
 	if best != null: # (to his face)
 		heading = atan2(best.global_position.x - global_position.x, best.global_position.z - global_position.z)
@@ -663,7 +674,7 @@ func _process(delta: float) -> void:
 	elif _open: # (his mouth stays open for the breath)
 		anim.gape = 0.45 if rage.on() else 0.0
 		_open = rage.on()
-	anim.hunch = move_toward(anim.hunch, 1.0 if rage.on() else (0.35 if rage.state == Rage.COMING else 0.0), delta * 1.8)
+	anim.hunch = move_toward(anim.hunch, 1.0 if rage.on() else 0.0, delta * 1.8)
 	anim.binding = binding >= 0.0
 	_leave_ground(delta)
 	if state == MOVE and not _queue.is_empty() and (_hip.is_empty() or _hip.done) and _air_ready():

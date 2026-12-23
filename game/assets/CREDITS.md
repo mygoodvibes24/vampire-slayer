@@ -48,3 +48,6 @@ Nothing from outside but surfaces and letters already listed above. The motorcyc
 
 ## Dominic's voice, 2026-12
 `voice/intro_01` to `intro_11`: generated with Seed Audio 1.0 (Higgsfield) from a written description of an invented man, no real person's voice; paid from the owner's credits.
+
+## His rage
+Nothing from outside. The two roars and the breaths before and after (`rage_*`) are made from noise and sine waves by `tools/make_rage_sounds.py`; nobody was recorded. The poses are in `tools/ref_moves.gd`; the blood on the ground and on him is drawn by the shaders.

@@ -156,7 +156,7 @@ func _gown() -> Node3D:
 
 
 func _kept() -> Dictionary:
-	return {"at": at, "going": true, "kills": kills, "secs": secs}
+	return {"at": at, "anger": anger, "going": true, "kills": kills, "secs": secs}
 
 
 func begin(anew := false) -> void:

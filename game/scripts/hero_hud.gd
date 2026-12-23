@@ -109,7 +109,7 @@ func _line() -> void:
 	elif r.breaking():
 		full = 1.0
 	if full > 0.02:
-		var hot: float = 1.0 if r.on() or r.breaking() else (0.55 + 0.45 * r.pulse() if r.state == r.COMING else 0.30 + 0.35 * full)
+		var hot: float = 1.0 if r.on() or r.breaking() else (0.85 if full >= 1.0 else 0.10 + 0.35 * full)
 		var thick := 6.0 if hot > 0.9 else 4.0
 		draw_rect(Rect2(at + Vector2(-3, -9 - thick), Vector2(wide + 6, thick + 6)), Color(0, 0, 0, 0.40))
 		draw_rect(Rect2(at + Vector2(0, -6 - thick), Vector2(wide * full, thick)), Color(BLOOD.lerp(Color(1.0, 0.16, 0.07), hot), 0.65 + 0.35 * hot))
