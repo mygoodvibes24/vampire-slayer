@@ -29,6 +29,13 @@ const HINTS := {
 	"dash": ["Tap RUN as they strike: you dash clear", "Tap Shift as they strike: you dash clear"],
 	"heavy": ["Hold ATTACK for a heavy cut", "Hold the button for a heavy cut"],
 }
+## And whenever they have seen through him (pack.gd `learnt`).
+const LEARNT := {
+	"cut": ["They know that cut. KICK, or the GUN", "They know that cut. Kick (F), or the gun (G)"],
+	"heavy": ["They see it coming. Quicker: KICK, or the GUN", "They see it coming. Quicker: kick (F), or the gun (G)"],
+	"kick": ["They know that kick. Use the sword", "They know that kick. Use the sword"],
+	"gun": ["They see the shots coming. Go in with the sword", "They see the shots coming. Go in with the sword"],
+}
 const HINT := 4.0 # seconds one stands there
 const CARS := [7, 5] # how many drive (the second: Phone Mode)
 
@@ -84,6 +91,13 @@ func _cuts(_who, _at: Vector3, _along: Vector3, m: Dictionary) -> void:
 		known["heavy"] = true
 	else:
 		_quick += 1
+
+
+func _learnt(what: String) -> void:
+	if on and running and not known.has("not " + what):
+		known["not " + what] = true
+		_hint_t = HINT + 1.0
+		main._say(LEARNT[what][0 if Settings.phone_mode else 1], HINT)
 
 
 ## One line at a time, and none over another.
@@ -164,12 +178,16 @@ func _place() -> void:
 func _stand_ready() -> void:
 	var f: Dictionary = FIGHTS[fight]
 	main._line_up(f.who, f.at.map(func(q): return Vector3(q[0], 0, q[1])))
+	main.pack.wise = 1.0 if fight >= 2 else 0.0
+	main.pack.mild = 0.42 if fight == 0 else 1.0 # (she takes her time over him; and it is his first)
 	main.pack.on = fight > 0 or smiled # (she waits till he is near and she has smiled at him)
 
 
 ## Lost: this fight again.
 func again() -> void:
 	tries += 1
+	for k in LEARNT: # (told again if it was that)
+		known.erase("not " + k)
 	_place()
 	main._say("", 0.0)
 

@@ -180,6 +180,7 @@ func _vampires() -> void:
 	for v in _men:
 		v.pack = pack
 		v.mind.pack = pack
+	pack.learnt.connect(story._learnt)
 	pack.woke.connect(func(v): sound.play("growl", v.global_position + Vector3.UP * 1.6, 1.0, 1.15 if v.kin == "man" else 1.45))
 	pack.warned.connect(func(v):
 		sound.play("hiss", v.global_position + Vector3.UP * 1.6, 5.0, 0.9)
@@ -201,6 +202,9 @@ func _one(n: String, who: String, look: int) -> Vampire:
 	v.setup(n, who, Vector3(0, 0, 8), PI, look, wear.get("health", Characters.ALL[who].get("health", HP)))
 	v.hero = hero
 	v.returns = false
+	v.twice = wear.get("twice", 0.0)
+	v.second = v.twice
+	v.wary = wear.get("wary", 0.0)
 	var high := 1.0 if who == "man" else 1.22 # (her voice)
 	v.fell.connect(func(w): sound.play("hiss", w.global_position + Vector3.UP, 4.0, 0.8 * high))
 	v.landed.connect(func(w):
@@ -211,6 +215,14 @@ func _one(n: String, who: String, look: int) -> Vampire:
 		sound.play("burn", w.global_position))
 	v.winding.connect(func(w, how): sound.play("hiss", w.global_position + Vector3.UP * 1.6, 6.0 if how == "bite" else 1.0, (0.95 if how == "bite" else 1.3) * high))
 	v.lashed.connect(func(w, how): sound.play("swing_heavy" if how != "claw" else "swing", w.global_position + Vector3.UP * 1.3, 4.0, 0.9 * high))
+	v.guarded.connect(func(w, at):
+		sound.play("ricochet", at, -5.0, 1.35)
+		effects.spark(at, (hero.global_position - w.global_position).normalized(), Vector3.UP))
+	v.tore.connect(func(w):
+		sound.play("hiss", w.global_position + Vector3.UP * 1.5, 8.0, 0.8 * high)
+		sound.play("cloth", w.global_position + Vector3.UP, 4.0, 0.7)
+		effects.puff(w.global_position + Vector3.UP * 0.1)
+		_say("She is not done", 2.2))
 	v.slipped.connect(func(w): sound.play("cloth", w.global_position + Vector3.UP, 5.0, 1.2))
 	return v
 
@@ -223,6 +235,9 @@ func begin(what: String, first := 0, who := "men") -> void:
 	_lost = -1.0
 	_won = -1.0
 	story.stop()
+	if pack != null:
+		pack.wise = 0.0
+		pack.mild = 1.0
 	if what == "street":
 		who = "street"
 	if hunt:

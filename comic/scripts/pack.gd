@@ -4,6 +4,7 @@ extends Node
 
 signal warned(who: Node) # one out of his sight is about to strike
 signal woke(who: Node)
+signal learnt(what: String) # they have seen through him: "cut", "heavy", "kick" or "gun" once too often
 
 const Way = preload("res://scripts/way.gd")
 
@@ -15,6 +16,22 @@ const LENS := 0.75 # radians to either side of the camera that they keep clear w
 const SLIP := 0.30 # how often the one a blow is meant for dodges it
 const SLIP_EVERY := [5.0, 2.6] # seconds, the same one and any of them
 
+## The later fights (`wise`): whoever does only one thing is seen through. After SAME of them on end the one it is meant
+## for slips out from under it and strikes back, and that blow a quick cut no longer stops; a man who only shoots they
+## come at faster, one more at a time, and step out of the shot as he pulls the trigger. Anything else he does in
+## between, and it is forgotten.
+const SAME := 3
+const FORGET := 6.0 # seconds
+const SEEN := {"cut": 0.85, "kick": 0.85, "heavy": 1.0, "gun": 1.0} # how often they then slip it
+const SEEN_EVERY := 1.0 # seconds, the same one
+const CAUGHT := {"cut": 0.28, "kick": 0.4, "heavy": 0.15, "gun": 0.2} # what is left of a blow or a shot that finds him all the same
+const ANSWER := 1.75 # and how much harder he strikes back
+
+var wise := 0.0 # 0..1
+var mild := 1.0 # how hard they strike, a share of it
+var habit := "" # what he did last
+var habits := 0 # and how often on end
+var _habit_t := 0.0
 var hero: Node3D
 var cam: Camera3D
 var folk: Array = []
@@ -46,10 +63,14 @@ func setup(s: Node3D, h: Node3D, f: Array) -> void:
 	folk = f
 	way.build_in(Vector2(-s.WS.STREET_HALF, s.FIRST_Z), Vector2(s.WS.STREET_HALF, s.LAST_Z), [s.walls, s.props])
 	hero.began.connect(_blow)
+	hero.steps_out = sees_shot
+	hero.shot.connect(func(_a, _b, _c, _d, _e): _did("gun"))
 
 
 func reset() -> void:
 	turns.clear()
+	habits = 0
+	habit = ""
 	_wait = 0.6
 	_bite_wait = 2.0
 
@@ -65,6 +86,9 @@ func tick(delta: float) -> void:
 	since += delta
 	_bite_wait -= delta
 	_slip_wait -= delta
+	_habit_t += delta
+	if _habit_t > FORGET:
+		habits = 0
 	turns = turns.filter(func(v): return v.alive() and v.mind.turn > 0.0)
 	crowd = folk.reduce(func(n, v): return n + (1 if v.model.visible else 0), 0)
 	var all := hunting()
@@ -72,7 +96,7 @@ func tick(delta: float) -> void:
 	if hero.dead() or hero.held_by != null or hero.reeling():
 		_wait = maxf(_wait, 0.45)
 		return
-	if _wait > 0.0 or turns.size() >= most:
+	if _wait > 0.0 or turns.size() >= most + (1 if rushing() and crowd > most else 0):
 		return
 	var best: Node3D = null
 	var least := 99.0
@@ -102,14 +126,41 @@ func done(v: Node3D, stopped := false) -> void:
 	_wait = maxf(_wait, gap * (0.35 if stopped else 1.0))
 
 
-## The hero strikes with blade or boot. The one it is meant for may slip out from under it, if his hands are free: never
-## out of a row of blows that has him already, never twice running.
-func _blow(move: Dictionary) -> void:
-	var v: Node3D = hero.target
-	if not on or _slip_wait > 0.0 or move.has("fire") or move.has("dash") or move.has("grab") or move.has("down") or hero.rage.on() or v == null or not v in folk:
-		return
-	if v.state != v.STAND or v.tough or v.up or v.since_hit < 0.9 or not v.mind.awake or v.mind.slips > 0.0 or v.mind.stun > 0.0 or randf() > SLIP:
-		return
+func _did(what: String) -> void:
+	habits = habits + 1 if what == habit else 1
+	habit = what
+	_habit_t = 0.0
+
+
+## He has done it so often on end that they know what comes.
+func seen_through() -> bool:
+	return wise > 0.0 and habits > SAME and not hero.rage.on()
+
+
+## Does he take the worst out of this one? Never once he reels, lies or kneels; and never a shot in the head.
+func caught(v: Node3D, how: String, heavy: bool) -> bool:
+	if not seen_through() or v.tough or not v.state in [v.STAND, v.ATTACK, v.DODGE] or not how in ["blade", "kick", "shot"]:
+		return false
+	return habit == {"blade": "heavy" if heavy else "cut", "kick": "kick", "shot": "gun"}[how]
+
+
+## He only shoots: no use in keeping away from him.
+func rushing() -> bool:
+	return wise > 0.0 and habit == "gun" and habits >= SAME
+
+
+## The one it is meant for knows it, and is out from under it.
+func _slips_it(v: Node3D) -> bool:
+	if v == null or not v in folk or v.tough or v.up or not v.mind.awake or v.mind.slips > SLIP_EVERY[0] - SEEN_EVERY or not v.state in [v.STAND, v.STAGGER] or randf() > SEEN[habit] * wise:
+		return false
+	if not _step_out(v):
+		return false
+	v.mind.answer()
+	learnt.emit(habit)
+	return true
+
+
+func _step_out(v: Node3D) -> bool:
 	var left := randf() < 0.5
 	for side in [left, not left]:
 		var to: Vector3 = v.global_position + Vector3(0.86 if side else -0.86, 0, -1.22).rotated(Vector3.UP, v.model.rotation.y)
@@ -117,7 +168,38 @@ func _blow(move: Dictionary) -> void:
 			_slip_wait = SLIP_EVERY[1]
 			v.mind.slips = SLIP_EVERY[0]
 			v.slip(side)
+			return true
+	return false
+
+
+## GUN is pressed at `v`: does he step out of the shot?
+func sees_shot(v: Node3D) -> bool:
+	if v == null:
+		return false
+	if on and v.wary > 0.0 and v.state == v.STAND and v.mind.awake and v.mind.slips <= 0.0 and randf() < v.wary and _step_out(v):
+		v.mind.slips = 1.4
+		v.mind.sly = true
+		return true
+	return on and habit == "gun" and seen_through() and _slips_it(v)
+
+
+## The hero strikes with blade or boot. The one it is meant for may slip out from under it, if his hands are free: never
+## out of a row of blows that has him already, never twice running.
+func _blow(move: Dictionary) -> void:
+	var v: Node3D = hero.target
+	if on and not (move.has("dash") or move.has("grab") or move.has("down") or move.has("fire") or hero.swing == "ref_behead"):
+		_did("kick" if move.has("limb") else "heavy" if move.heavy else "cut")
+		if seen_through() and _slips_it(v):
 			return
+	if on and move.has("fire") and sees_shot(v):
+		return
+	if not on or _slip_wait > 0.0 or move.has("fire") or move.has("dash") or move.has("grab") or move.has("down") or hero.rage.on() or v == null or not v in folk:
+		return
+	if v.state != v.STAND or v.tough or v.up or (v.since_hit < 0.9 and v.wary <= 0.0) or not v.mind.awake or v.mind.slips > 0.0 or v.mind.stun > 0.0 or randf() > SLIP + v.wary:
+		return
+	if _step_out(v) and v.wary > 0.0:
+		_slip_wait = 1.4
+		v.mind.slips = 1.4
 
 
 ## Another one's blow is on its way, and `v` must let him finish.

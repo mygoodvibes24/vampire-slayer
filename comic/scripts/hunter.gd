@@ -10,14 +10,14 @@ const HEARS := 7.0 # and one who runs up to him
 ## clip -> when it can hurt (seconds of the clip), until when he still turns after him, how far and how wide it
 ## reaches (metres, radians to either side), what it costs, how high over his own feet it still finds something
 const BLOWS := {
-	"ref_claw": {"hit": [0.67, 0.80], "track": 0.54, "reach": 1.42, "wide": 0.85, "damage": 16.0, "from": 1.95, "ideal": 1.0, "extra": 0.35, "high": 1.65, "how": "claw"},
-	"ref_claw_left": {"hit": [0.67, 0.80], "track": 0.54, "reach": 1.42, "wide": 0.85, "damage": 16.0, "from": 1.95, "ideal": 1.0, "extra": 0.35, "high": 1.65, "how": "claw"},
+	"ref_claw": {"hit": [0.67, 0.80], "track": 0.54, "reach": 1.24, "wide": 0.85, "damage": 16.0, "from": 1.95, "ideal": 0.88, "extra": 0.52, "high": 1.65, "how": "claw"},
+	"ref_claw_left": {"hit": [0.67, 0.80], "track": 0.54, "reach": 1.24, "wide": 0.85, "damage": 16.0, "from": 1.95, "ideal": 0.88, "extra": 0.52, "high": 1.65, "how": "claw"},
 	"ref_pounce": {"hit": [0.72, 1.02], "track": 0.62, "reach": 0.92, "wide": 1.0, "damage": 8.0, "from": 3.5, "near": 2.0, "high": 0.7, "how": "bite"},
 	# hers: one hand and at once the other (`again`: when the second can hurt); out of a turn, which she winds up for; from
 	# high above, and that throws him; and her arms round him
-	"ref_rake": {"hit": [0.40, 0.50], "again": [0.66, 0.76], "track": 0.58, "reach": 1.38, "wide": 0.9, "damage": 9.0, "from": 1.85, "ideal": 0.84, "extra": 0.45, "high": 1.6, "how": "claw"},
-	"ref_rake_left": {"hit": [0.40, 0.50], "again": [0.66, 0.76], "track": 0.58, "reach": 1.38, "wide": 0.9, "damage": 9.0, "from": 1.85, "ideal": 0.84, "extra": 0.45, "high": 1.6, "how": "claw"},
-	"ref_whirl": {"hit": [0.79, 0.89], "track": 0.50, "reach": 1.46, "wide": 1.1, "damage": 16.0, "from": 2.3, "ideal": 0.88, "extra": 0.5, "high": 1.6, "how": "claw"},
+	"ref_rake": {"hit": [0.40, 0.50], "again": [0.66, 0.76], "track": 0.58, "reach": 1.18, "wide": 0.9, "damage": 9.0, "from": 1.85, "ideal": 0.76, "extra": 0.65, "high": 1.6, "how": "claw"},
+	"ref_rake_left": {"hit": [0.40, 0.50], "again": [0.66, 0.76], "track": 0.58, "reach": 1.18, "wide": 0.9, "damage": 9.0, "from": 1.85, "ideal": 0.76, "extra": 0.65, "high": 1.6, "how": "claw"},
+	"ref_whirl": {"hit": [0.79, 0.89], "track": 0.50, "reach": 1.22, "wide": 1.1, "damage": 16.0, "from": 2.3, "ideal": 0.80, "extra": 0.7, "high": 1.6, "how": "claw"},
 	"ref_dive": {"hit": [0.86, 1.00], "track": 0.60, "reach": 1.05, "wide": 1.0, "damage": 16.0, "from": 4.2, "near": 2.3, "stop": 0.80, "high": 0.9, "how": "leap"},
 	"ref_embrace": {"hit": [0.70, 0.96], "track": 0.62, "reach": 0.90, "wide": 1.0, "damage": 8.0, "from": 2.6, "near": 1.2, "stop": 0.5, "high": 0.7, "how": "bite"},
 }
@@ -51,6 +51,7 @@ var _running := false
 var _next := ""
 var cuts := 0 # quick cuts he has had to take in a row
 var slips := 0.0 # seconds before he can dodge again
+var sly := false # this blow answers one he saw coming
 var fear := 0.0 # seconds he keeps away from one who rages
 var _again := false # this is already his second blow of the same turn
 
@@ -77,6 +78,7 @@ func reset() -> void:
 	_next = ""
 	cuts = 0
 	fear = 0.0
+	sly = false
 	slips = 0.0
 
 
@@ -96,6 +98,7 @@ func rouse(after: float) -> void:
 
 ## Struck: whatever he was at is over. (vampire.gd hurt() says when it is.)
 func broken(secs: float) -> void:
+	sly = false
 	_again = false
 	stun = maxf(stun, secs)
 	cool = maxf(cool, secs + 0.1)
@@ -125,9 +128,25 @@ func cut_again() -> void:
 		return
 	cuts = 0
 	fear = 0.0
+	if v.wary > 0.0 and randf() < 0.6: # (she would rather be out of it)
+		v.spring_off()
+		return
 	stun = 0.10
 	cool = 0.0
 	turn = 1.6
+	_next = w.quick[0 if randf() < 0.5 else 1]
+	if not v in pack.turns:
+		pack.turns.append(v)
+
+
+## He knew what was coming and is out from under it: now he strikes, whoever's turn it is, and no quick cut stops that.
+func answer() -> void:
+	cuts = 0
+	fear = 0.0
+	stun = 0.0
+	cool = 0.0
+	turn = 2.6
+	sly = true
 	_next = w.quick[0 if randf() < 0.5 else 1]
 	if not v in pack.turns:
 		pack.turns.append(v)
@@ -261,7 +280,7 @@ func _come_in(to: Vector3, d: float, delta: float) -> bool:
 			_warn = 0.55
 			pack.warned.emit(v)
 	_warn -= delta
-	if _warn > 0.0 or pack.since < 0.55 or pack.busy(v): # (nor two at the same instant)
+	if _warn > 0.0 or (not sly and (pack.since < 0.55 or pack.busy(v))): # (nor two at the same instant)
 		_speed = move_toward(_speed, 0.0, delta * 10.0)
 		v.walk(to.normalized(), _speed, delta)
 		return true
@@ -280,6 +299,7 @@ func _come_in(to: Vector3, d: float, delta: float) -> bool:
 
 ## The blow is over.
 func struck(landed: bool) -> void:
+	sly = false
 	if not v.tough and not landed and not _again and randf() < 0.5 and away() < 2.6 and not v.hero.dead(): # (and the other hand)
 		_again = true
 		turn = 1.2
@@ -287,10 +307,12 @@ func struck(landed: bool) -> void:
 		return
 	_again = false
 	cuts = 0
-	cool = (randf_range(0.8, 1.6) if not v.tough else randf_range(0.7, 1.2)) + (0.5 if landed else 0.0)
+	cool = (randf_range(0.8, 1.6) if not v.tough else randf_range(0.7, 1.2)) * (0.6 if v.angry else 1.0) + (0.5 if landed else 0.0)
 	if randf() < 0.5:
 		drift = -drift
 	pack.done(v)
+	if v.wary > 0.0 and not v.hero.dead() and away() < 2.6 and randf() < 0.7:
+		v.spring_off()
 
 
 ## He stands on a car, higher than an arm can reach: up after him. True while he is about it.
@@ -355,7 +377,7 @@ func _go(goal: Vector3, near: float, slow: bool, delta: float) -> void:
 			push += off.normalized() * (room - off.length()) / room
 			if off.length() < room - 0.18:
 				close.append(-off.normalized())
-	var most: float = w.prowl if slow else w.run
+	var most: float = w.prowl if slow else w.run * (1.4 if pack.rushing() else 1.0)
 	if v.tough:
 		_running = false
 	else:

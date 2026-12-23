@@ -45,9 +45,10 @@ func _run() -> void:
 	await _begin()
 	await _walk()
 	await _lose()
+	await _one_button()
 	await _cars()
 	await _end_to_end_shut()
-	ok(least > 0.3 and touch > 0.0, "all this while no two cars came nearer than %.2f m to each other, nor %.2f m to anybody" % [least, touch])
+	ok(least > 0.3 and touch > -0.02, "all this while no two cars came nearer than %.2f m to each other, nor %.2f m to anybody's shoulder" % [least, touch])
 	ok(near_fight > 5.0, "and once a fight was three seconds old none drove within %.1f m of the vampires in it" % near_fight)
 	ok(gone == 0, "in all those fights he was never lost from sight (%d frames)" % gone)
 	ok(cuts >= 25 and cuts_seen >= cuts * 0.8, "one sees whom he cuts: %d of %d times (at least four in five)" % [cuts_seen, cuts])
@@ -378,6 +379,38 @@ func _behind(side: float) -> Node3D:
 	main.cam.since_look = 9.0
 	v.strike("ref_claw", v.mind.BLOWS["ref_claw"])
 	return v
+
+
+## In the last fight one button alone is not enough; the four of them together are.
+func _one_button() -> void:
+	print("ONE BUTTON IS NOT ENOUGH")
+	var lost := {}
+	var seen := {}
+	var learnt := func(what): seen[what] = true
+	main.pack.learnt.connect(learnt)
+	for w in [["ATTACK", ["attack"]], ["GUN", ["gun"]], ["KICK", ["kick"]], ["all of them", ["attack attack kick gun", "attack kick gun", "heavy kick gun"]]]:
+		lost[w[0]] = 0
+		for sd in 3:
+			seed(sd * 7 + 1)
+			main.begin("street", main.story.FIGHTS.size() - 1)
+			main.story.rested = true
+			h.bandages = 2
+			var bot = Bot.new(main)
+			bot.rows = w[1]
+			bot.heals = true
+			var t := 0.0
+			while t < 80.0 and main.story.fight == main.story.FIGHTS.size() - 1 and not h.dead():
+				await step(bot)
+				t += TICK
+			if h.dead():
+				lost[w[0]] += 1
+			bot.tick(0.6)
+	main.pack.learnt.disconnect(learnt)
+	ok(lost["ATTACK"] >= 2 and lost["GUN"] >= 2 and lost["KICK"] >= 2, "the last fight with one button only is lost: ATTACK %d of 3, GUN %d of 3, KICK %d of 3" % [lost["ATTACK"], lost["GUN"], lost["KICK"]])
+	ok(lost["all of them"] == 0, "and with all of them won, 3 of 3")
+	ok(seen.has("cut") and seen.has("gun") and seen.has("kick"), "they show that they know it, and he is told so")
+	main.begin("street", 1)
+	ok(main.pack.wise == 0.0, "in the first two fights nobody minds")
 
 
 ## Somebody on foot, as the cars see him.

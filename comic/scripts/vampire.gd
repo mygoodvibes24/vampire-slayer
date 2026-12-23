@@ -12,6 +12,8 @@ signal landed(who: Node) # on his back, after a kick
 signal winding(who: Node, how: String) # a blow is on its way
 signal stomped(who: Node) # a heavy one's boot
 signal slipped(who: Node) # he dodges
+signal guarded(who: Node, point: Vector3) # he saw it coming and took the worst out of it
+signal tore(who: Node) # her first death was none: she is loose, and clear of him
 signal lashed(who: Node, how: String) # and here it is
 
 const Characters = preload("res://scripts/characters.gd")
@@ -51,6 +53,7 @@ const LENGTH := 1.15 # metres of him behind his hips, lying: no wall may be near
 const WATCH := 7.0 # metres: he turns to a hero this near
 const SLIPS := 0.42 # seconds of a dodge in which no blade or boot finds him
 const REACH := 0.05 # metres past his skin that still count
+const CLAW := 0.27 # metres from the middle of him to a hand whose claws are in his jacket
 const TRUNK := [["Spine02", 0.35], ["Spine01", 0.35], ["Spine", 0.4], ["neck", 0.35], ["Head", 0.3]]
 
 var kind := ""
@@ -119,6 +122,11 @@ var mind := Hunter.new()
 var pack: Node # pack.gd, or null: nobody hunts
 var told := Callable() # a mission moves him, (vampire, seconds) every frame he stands: he neither sees nor hunts till it is empty again
 var stance := "" # the clip he stands in, in place of his own stance
+var twice := 0.0 # what is left in her when she tears loose from her first death; 0: there is but one (characters.gd)
+var second := 0.0 # that, while it is still to come
+var angry := false # and she has
+var wary := 0.0 # how often she slips a blow, over the others (pack.gd)
+var _loose := false # on that leap nothing finds her
 var up := false # he is on a car, or on his way down from it
 ## A scene (cinema.gd) has him act: how far his mouth is open (below 0: his own business), what he looks at, a hand
 ## held somewhere {side, to (his own space), w, elbow}, how his eyes burn (0: those of a living person), and the
@@ -278,7 +286,7 @@ func chest_at() -> Vector3:
 
 ## Whether a blade from a to b touches his body: [the point on his skin, the zone (characters.gd "hit")], or empty.
 func touched_by(a: Vector3, b: Vector3, down := false) -> Array:
-	if (state == DODGE and _t < SLIPS) or not _in_reach(a, b, down):
+	if (state == DODGE and _t < SLIPS) or _loose or not _in_reach(a, b, down):
 		return []
 	var x := model.global_transform
 	var best: Array = []
@@ -297,7 +305,7 @@ func touched_by(a: Vector3, b: Vector3, down := false) -> Array:
 ## The first of him a straight shot from a to b goes into: [the point on his skin, the zone, metres from a], or
 ## empty. For bullets: a blade takes what it cuts deepest, a bullet what is in front.
 func shot_by(a: Vector3, b: Vector3) -> Array:
-	if not _in_reach(a, b, true):
+	if (state == DODGE and _t < SLIPS and mind.sly) or _loose or not _in_reach(a, b, true):
 		return []
 	var x := model.global_transform
 	var best: Array = []
@@ -331,6 +339,13 @@ func _in_reach(a: Vector3, b: Vector3, down: bool) -> bool:
 func hurt(damage: float, heavy: bool, point: Vector3, along: Vector3, from: Vector3, shove := 0.0, zone := "body", how := "blade") -> void:
 	if not alive():
 		return
+	if _loose:
+		return
+	if twice > 0.0 and how == "kick": # (she is light, and lasts long: a boot tells more on her)
+		damage *= 1.8
+	if second > 0.0 and (how == "held" or how == "head off" or damage >= health or (heavy and lying())):
+		_tear_loose(point, along, from)
+		return
 	if how == "head off" and (tough or not kneeling()):
 		how = "blade"
 	elif how == "blade" and not tough and not proud and health <= damage and hero != null and hero.rage.takes_heads(): # (he rages: rage.gd)
@@ -338,6 +353,11 @@ func hurt(damage: float, heavy: bool, point: Vector3, along: Vector3, from: Vect
 		zone = "head"
 	if how == "head off":
 		damage = health
+	# he has done just this once too often: it is caught on the claws, or runs off the one who comes at him
+	var caught: bool = pack != null and pack.on and pack.caught(self, how, heavy)
+	if caught:
+		damage *= pack.CAUGHT[pack.habit]
+		guarded.emit(self, point)
 	if hero != null:
 		var lost := minf(damage, health)
 		hero.rage.spill(point, lost * (0.25 if shove > 0.0 else 1.0), damage >= health and not proud, how == "head off")
@@ -363,8 +383,8 @@ func hurt(damage: float, heavy: bool, point: Vector3, along: Vector3, from: Vect
 		# a quick cut comes too late once his arm is on its way (kick, heavy, bullet or dash, then), and who is only
 		# cut and cut again strikes back
 		var light := how == "blade" and not heavy and shove <= 0.0 and health > 0.0 and not tough
-		var late: bool = light and state == ATTACK and _blow.how != "bite" and _clip_t() > _blow.hit[0] - COMMITTED * pack.firm
-		if not late and (not tough or (heavy and shove <= 0.0)):
+		var late: bool = light and state == ATTACK and _blow.how != "bite" and (mind.sly or _clip_t() > _blow.hit[0] - COMMITTED * pack.firm)
+		if not late and not caught and (not tough or (heavy and shove <= 0.0)):
 			mind.broken(0.9 if tough else 0.36)
 			if light:
 				mind.cut_again()
@@ -398,6 +418,11 @@ func hurt(damage: float, heavy: bool, point: Vector3, along: Vector3, from: Vect
 			_speed += away * 1.3
 			_lean_v += Vector3.UP.cross(away) * 5.0
 		return
+	if caught:
+		_flinch = _way_of(along)
+		_flinch_t = 0.0
+		_much = 0.35
+		return
 	if not tough or heavy or how == "shot":
 		var hard := (1.5 if heavy else 1.0) * (0.55 if tough else 1.0) * (0.7 if how == "shot" else 1.0)
 		var dir := (along * Vector3(1, 0, 1)).limit_length(1.0) * 0.8 + away * 0.55
@@ -409,12 +434,56 @@ func hurt(damage: float, heavy: bool, point: Vector3, along: Vector3, from: Vect
 		return
 	if how == "shot" and zone == "head":
 		_act("ref_kneel", KNEEL, atan2(-away.x, -away.z), 0.8)
-	elif heavy or how == "shot":
+	elif heavy or (how == "shot" and not angry):
 		_reel(away, along, zone)
 	else:
 		_flinch = _way_of(along)
 		_flinch_t = 0.0
 		_much = 0.85
+
+
+## Her first death: it only wounds her. She tears herself loose, leaps clear of him with her face to him, and lands with a
+## snarl; from there on she comes quicker.
+func _tear_loose(point: Vector3, along: Vector3, from: Vector3) -> void:
+	if hero != null:
+		hero.rage.spill(point, 24.0)
+		if hero.held_by == self:
+			hero.let_off()
+	health = second
+	second = 0.0
+	angry = true
+	since_hit = 0.0
+	_wound(point, along)
+	mind.awake = true
+	mind.broken(0.2)
+	var away := (global_position - from) * Vector3(1, 0, 1)
+	away = away.normalized() if away.length() > 0.05 else Vector3.BACK
+	_loose = true
+	_leap_clear(away, 5.4)
+	tore.emit(self)
+
+
+## One leap backwards out of his reach.
+func _leap_clear(away: Vector3, most_far: float) -> void:
+	var best := global_position + away * 0.6
+	var most := 0.0
+	for far in [most_far, most_far * 0.78, most_far * 0.55]:
+		for turn in [0.0, 0.5, -0.5, 1.0, -1.0, 1.5, -1.5]:
+			var to: Vector3 = global_position + away.rotated(Vector3.UP, turn) * far
+			if absf(to.x) < 11.8 and to.z > Street.FIRST_Z + 1.0 and to.z < Street.LAST_Z - 1.0 and pack != null and not pack.way.solid(to) and pack.way.clear(global_position, to) and far - absf(turn) * 0.8 > most:
+				most = far - absf(turn) * 0.8
+				best = to
+	best.y = Street.ground_y(best.x, best.z)
+	_act("ref_spring", CLIMB, atan2(-away.x, -away.z), 1.0)
+	_drawn = [global_position, best]
+	_speed = Vector3.ZERO
+	collision_mask = 0
+
+
+## She has struck, and is gone again.
+func spring_off() -> void:
+	var away := (global_position - hero.global_position) * Vector3(1, 0, 1)
+	_leap_clear(away.normalized() if away.length() > 0.05 else Vector3.BACK, 3.4)
 
 
 ## His roar: a step back, all but a heavy one. Then each is as brave as he is (hunter.gd).
@@ -1026,7 +1095,7 @@ func squeeze(delta: float) -> void:
 func strike(n: String, b: Dictionary) -> void:
 	var to := (hero.global_position - global_position) * Vector3(1, 0, 1)
 	_act(n, ATTACK, atan2(to.x, to.z), 1.0)
-	_rate = mind.w.pace * pack.quick
+	_rate = mind.w.pace * pack.quick * (1.12 if angry else 1.0)
 	_blow = b
 	_landed_it = false
 	_struck_twice = false
@@ -1055,7 +1124,7 @@ func _blow_goes(delta: float) -> void:
 	_was = now
 	var from: float = _blow.track - 0.06
 	step.z += _extra * (smoothstep(from, _blow.hit[0] + 0.04, t) - smoothstep(from, _blow.hit[0] + 0.04, was))
-	if not (to.length() < 0.70 + 0.2 * bulk and step.z > 0.0 and absf(hero.global_position.y - global_position.y) < 1.0): # (not through him)
+	if not (to.length() < 0.60 + 0.2 * bulk and step.z > 0.0 and absf(hero.global_position.y - global_position.y) < 1.0): # (not through him)
 		_go(step.rotated(Vector3.UP, model.rotation.y))
 	if t >= _blow.hit[0] - 0.04 and not _lashed:
 		_lashed = true
@@ -1076,7 +1145,7 @@ func _blow_goes(delta: float) -> void:
 				_act(OWN[kin].bite, BITE, atan2(-_bite_way.x, -_bite_way.z), 1.0)
 				return
 		else:
-			_landed_it = hero.struck_by(_blow.damage, global_position, _blow.how)
+			_landed_it = hero.struck_by(_blow.damage * (pack.mild if health < health_max else 1.0) * (pack.ANSWER if mind.sly and pack.wise > 0.0 else 1.0), global_position, _blow.how)
 	if t >= _to():
 		state = STAND
 		_t = 0.0
@@ -1153,6 +1222,9 @@ func _climbs(delta: float) -> void:
 		state = STAND
 		_t = 0.0
 		anim.ease_from_here(0.25)
+		if _loose:
+			_loose = false
+			_act(OWN[kin].wake[0], WAKE, model.rotation.y, 1.0)
 
 
 ## On top of something his body is measured from the knee up, so that a roof does not stop him (hero.gd KNEE).
@@ -1206,6 +1278,9 @@ func _burn_from(v: float) -> void:
 
 func _return() -> void:
 	health = health_max
+	second = twice
+	angry = false
+	_loose = false
 	since_hit = 99.0
 	_lean = Vector3.ZERO
 	_lean_v = Vector3.ZERO
@@ -1262,6 +1337,8 @@ func _pose(delta: float) -> void:
 	match state:
 		STAGGER, KNEEL, HELD, WAKE, ATTACK, CLIMB, BITE, DODGE:
 			anim.mix(anim.clips[_clip], _clip_t(), 1.0, PackedFloat32Array(), true)
+			if state == ATTACK and _blow.how == "claw":
+				_claws_on_him()
 		KNOCKED:
 			anim.mix(anim.clips.ref_knocked, _t, 1.0, PackedFloat32Array(), true)
 		STAND:
@@ -1326,6 +1403,29 @@ func _pose(delta: float) -> void:
 		_went = _went.lerp((global_position - _was_at) / delta, 0.4)
 	_was_at = global_position
 	tails.update(delta, _went.rotated(Vector3.UP, -model.rotation.y))
+
+
+## The clips are posed for one distance. Here the hand that strikes is led the rest of the way, on to his body.
+func _claws_on_him() -> void:
+	var out := (global_position - hero.global_position) * Vector3(1, 0, 1)
+	if out.length() > 1.6 or out.length() < 0.2:
+		return
+	out = out.normalized()
+	var t := _clip_t()
+	var first := "Left" if _clip.ends_with("_left") else "Right"
+	var goes := [[first, _blow.hit]]
+	if _blow.has("again"):
+		goes.append(["Right" if first == "Left" else "Left", _blow.again])
+	for g in goes:
+		var w := smoothstep(g[1][0] - 0.12, g[1][0] + 0.02, t) * (1.0 - smoothstep(g[1][1], g[1][1] + 0.14, t))
+		if w <= 0.0:
+			continue
+		var x := model.global_transform
+		var is_: Transform3D = anim.bone_at(g[0] + "Hand")
+		var p: Vector3 = x * is_.origin - hero.global_position
+		var side := out.cross(Vector3.UP)
+		var to: Vector3 = hero.global_position + out * minf(p.dot(out), CLAW) + side * clampf(p.dot(side), -0.17, 0.17) + Vector3.UP * clampf(p.y, 1.0, 1.5)
+		anim.arm_to(g[0], Transform3D(is_.basis, x.affine_inverse() * to), w, Vector3(0.8 if g[0] == "Left" else -0.8, -0.3, 0.0))
 
 
 ## Walking and running: the clip goes on by the ground he has really covered, so that his boots stand.

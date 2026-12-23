@@ -80,6 +80,7 @@ var ground_speed := 0.0
 var _turn_v := 0.0 # radians a second
 var _drag := 0.0 # after a hit the blade is still in him: seconds at a slower speed
 
+var steps_out := Callable() # (one of them) -> bool: he saw the shot coming (pack.gd)
 var folk: Array = [] # the vampires he can hit (vampire.gd)
 var state := MOVE
 var swing := "" # the swing now playing
@@ -1208,7 +1209,7 @@ func shoot(more: float) -> void:
 		if not v.alive():
 			continue
 		var s: Array = v.shot_by(start, end)
-		if not s.is_empty():
+		if not s.is_empty() and not (steps_out.is_valid() and steps_out.call(v)):
 			end = s[0]
 			zone = s[1]
 			who = v
@@ -1643,7 +1644,8 @@ func _swing(delta: float) -> void:
 func _shot_move(m: Dictionary, was: float) -> void:
 	pistol.style = "close" if swing in ["ref_shot_close", "ref_shot_pin"] else "hip"
 	if target != null and (target.alive() or was < m.fire):
-		pistol.point = target.chest_at()
+		if pistol.point == null or not pack_dodges(target):
+			pistol.point = target.chest_at()
 	elif was < 0.02 or pistol.point == null:
 		pistol.point = global_position + Vector3.UP * 1.35 + Vector3(sin(heading), 0, cos(heading)) * 14.0
 	pistol.want_up = swing_t < m.fire + 0.24
@@ -1654,6 +1656,11 @@ func _shot_move(m: Dictionary, was: float) -> void:
 			return
 		shoot(m.get("more", 1.0))
 		freeze = m.stop
+
+
+## (the shot goes to where that one was)
+func pack_dodges(v: Node3D) -> bool:
+	return v.get("mind") != null and v.state == v.DODGE and v.mind.sly
 
 
 ## His left hand is on its throat from the moment he reaches it until it is gone; the sword goes in once.

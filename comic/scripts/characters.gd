@@ -61,8 +61,9 @@ const ALL := {
 		"hit": [["body", "Hips", "Spine01", 0.18], ["body", "Spine01", "Spine", 0.16], ["head", "neck", "Head", 0.10, 0.10], ["left arm", "LeftArm", "LeftForeArm", 0.055], ["right arm", "RightArm", "RightForeArm", 0.055],
 			["left arm", "LeftForeArm", "LeftHand", 0.045], ["right arm", "RightForeArm", "RightHand", 0.045], ["left leg", "LeftUpLeg", "LeftLeg", 0.085], ["right leg", "RightUpLeg", "RightLeg", 0.085], ["left leg", "LeftLeg", "LeftFoot", 0.06], ["right leg", "RightLeg", "RightFoot", 0.06]],
 		# the first is she herself, the woman in red: nobody else has that coat with that hair. `up` is the hair in a knot;
-		# `lining` is the belt, `vest` all that is black on her. She has a name to make for herself: `health`
-		"wear": [{"health": 80.0},
+		# `lining` is the belt, `vest` all that is black on her. She has a name to make for herself:
+		# `health`, `twice` (what is left in her when she tears herself loose from her first death) and how `wary` she is (pack.gd)
+		"wear": [{"health": 145.0, "twice": 115.0, "wary": 0.5},
 			{"up": true, "tall": 1.02, "coat": Color(0.20, 0.21, 0.24, 1.0), "lining": Color(0.42, 0.10, 0.11, 1.0), "vest": Color(0.30, 0.12, 0.14, 0.8), "hair": Color(0.72, 0.64, 0.50, 1.0), "skin": Color(0.96, 0.94, 0.95)},
 			{"tall": 0.98, "coat": Color(0.15, 0.32, 0.33, 1.0), "lining": Color(0.13, 0.14, 0.16, 1.0), "hair": Color(0.50, 0.17, 0.09, 1.0), "skin": Color(1.0, 0.95, 0.91)},
 			{"up": true, "tall": 1.0, "coat": Color(0.60, 0.55, 0.47, 1.0), "lining": Color(0.24, 0.17, 0.14, 1.0), "skin": Color(0.90, 0.93, 0.95)},

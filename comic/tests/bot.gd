@@ -7,6 +7,7 @@ var main: Node
 var lazy := false
 var rows: Array = ROWS
 var heals := false
+var reach := 2.4 # metres: from here he begins a row of buttons (a man who only shoots does so from far off)
 var _row: Array = []
 var _n := 0
 var _t := 0.0
@@ -56,10 +57,10 @@ func tick(delta: float) -> void:
 	var to: Vector3 = best.global_position - h.global_position
 	var yaw := wrapf(atan2(to.x, to.z) - main.cam.yaw - PI, -PI, PI)
 	var way := Vector2(-sin(yaw), cos(yaw))
-	_stick(way * (1.0 if least > 4.0 else 0.6) if least > 1.9 and h.state == h.MOVE else (way * 0.4 if h.state == h.MOVE and _row.is_empty() else Vector2.ZERO))
+	_stick(way * (1.0 if least > 4.0 else 0.6) if least > maxf(1.9, reach - 1.0) and h.state == h.MOVE else (way * 0.4 if h.state == h.MOVE and _row.is_empty() and reach < 3.0 else Vector2.ZERO))
 	# (the camera comes round after him, as a thumb would bring it)
 	main.cam.look(Vector2(clampf(-yaw if absf(yaw) > 0.45 else 0.0, -1.0, 1.0) * delta * 2.4, 0.0))
-	if _row.is_empty() and _t <= 0.0 and least < 2.4:
+	if _row.is_empty() and _t <= 0.0 and least < reach:
 		_row = Array(String(rows[_n % rows.size()]).split(" "))
 		_n += 1
 	if not _row.is_empty() and _t <= 0.0:
