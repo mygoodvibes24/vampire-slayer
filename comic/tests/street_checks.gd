@@ -263,6 +263,9 @@ func _lose() -> void:
 	ok(won == n, "the bot wins every one of them: %s" % ", ".join(said))
 
 
+var turning := 0.0 # how fast the camera went round just before
+
+
 ## The camera: with a car or a wall at its back, and when somebody strikes from out of the picture.
 func _see() -> void:
 	print("THE CAMERA")
@@ -292,7 +295,7 @@ func _see() -> void:
 		v = await _behind(side)
 		var t := 0.0
 		var was: float = main.cam.yaw
-		var v0: float = main.cam._yaw_v # (it may be on its way already)
+		var v0 := turning # (it may be on its way already)
 		while t < 1.5 and not _shows(v.chest_at()):
 			await step()
 			t += TICK
@@ -371,14 +374,16 @@ func _behind(side: float) -> Node3D:
 	h.place(Vector3(0, 0, -20), 0.0)
 	h.health = 100.0
 	main.cam.snap_behind(0.0)
+	main.cam.since_look = 9.0 # (long before, not at the blow: the thumb's rest does not end in one picture)
 	for i in 30:
+		var was: float = main.cam.yaw
 		await step()
+		turning = wrapf(main.cam.yaw - was, -PI, PI) / TICK
 	h.safe_t = 5.0
 	var v = main.vampires[0]
 	v.global_position = h.global_position + Vector3(sin(side), 0, cos(side)) * 2.6
 	v.mind.awake = true
 	v.model.rotation.y = side + PI
-	main.cam.since_look = 9.0
 	v.strike("ref_claw", v.mind.BLOWS["ref_claw"])
 	return v
 
@@ -532,7 +537,7 @@ func _cars() -> void:
 			if i > 60 * 14:
 				for c in tr.out():
 					stuck = maxf(stuck, c.still)
-	ok(sent > 150 and back > 100, "24 minutes, eight seeds: a car came down the street %d times, %d times one that had been there before" % [sent, back])
+	ok(sent > 150 and back > 100, "18 minutes, six seeds: a car came down the street %d times, %d times one that had been there before" % [sent, back])
 	ok(kinds.size() == 3 and paints.size() >= 5, "%d kinds in %d colours" % [kinds.size(), paints.size()])
 	ok(cars_least > 0.3, "no two cars ever touched: never nearer than %.2f m" % cars_least)
 	ok(hit > 0.0, "none ever drove into anybody who ran about before them: never nearer than %.2f m" % hit)

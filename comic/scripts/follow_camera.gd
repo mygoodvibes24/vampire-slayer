@@ -44,6 +44,7 @@ var _heed_way := 1.0
 var _heed_t := 0.0
 var _heed_rest := 0.0
 var _yaw_v := 0.0
+var _follow_v := 0.0 # and how fast it goes round behind him as he walks
 var _drift := 0.0
 var inside := false # it stands in a house
 var past_to := 0.0 # 0..1: a Doorman is at arm's length, so it looks past Dominic from a little further out to the side
@@ -121,6 +122,7 @@ func snap_behind(heading: float) -> void:
 	_heed = null
 	_heed_rest = 0.0
 	_yaw_v = 0.0
+	_follow_v = 0.0
 	gun = false
 	gun_in = 0.0
 	round_to = 0.0
@@ -138,7 +140,6 @@ func snap_behind(heading: float) -> void:
 func update_view(delta: float) -> void:
 	since_look += delta
 	var speed: float = hero.ground_speed
-	_come_round(delta)
 	var follows := false
 	if not gun and delta > 0.0 and since_look > FOLLOW_WAIT and speed > 0.4 and _heed == null:
 		# drift round behind him; hold still when he walks at the camera
@@ -147,10 +148,16 @@ func update_view(delta: float) -> void:
 			follows = true
 			_drift = minf(_drift + delta * 3.0, 1.0) # (it sets off softly)
 			var ease_in := clampf((since_look - FOLLOW_WAIT) / 1.2, 0.0, 1.0) * _drift
-			yaw = wrapf(yaw + off * (1.0 - exp(-delta * 1.5 * ease_in * clampf(speed / 2.0, 0.5, 1.2))), -PI, PI)
+			var by := off * (1.0 - exp(-delta * 1.5 * ease_in * clampf(speed / 2.0, 0.5, 1.2)))
+			yaw = wrapf(yaw + by, -PI, PI)
+			_follow_v = by / delta
 			pitch = lerpf(pitch, REST_PITCH, 1.0 - exp(-delta * 0.8 * ease_in))
 	if not follows and delta > 0.0:
 		_drift = 0.0
+		if not gun: # (what it was turning with runs out softly, or into the turn to one who strikes)
+			_yaw_v = clampf(_yaw_v + _follow_v, -5.0, 5.0)
+		_follow_v = 0.0
+	_come_round(delta)
 	var most := FAR_FIGHT if VIEWS[view][1] > WS.CAM_NORMAL + 0.01 else 1.0
 	aim = lerpf(aim, most if fight else 0.0, 1.0 - exp(-delta * (3.6 if fight else 1.7)))
 	var want: float = lerpf(VIEWS[view][1], WS.CAM_CLOSE, aim)
