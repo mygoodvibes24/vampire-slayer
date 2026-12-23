@@ -92,11 +92,11 @@ const ALL := {
 	"ref_dash_left": {"dash": true, "play": [[0.0, 0.0], [0.72, 0.72]], "hit": [0.0, 0.0], "chain": 0.18, "cancel": 0.38, "ideal": 0.0, "extra": 0.0, "heavy": false, "damage": 0.0, "stop": 0.0, "kick": 0.0},
 	"ref_dash_right": {"dash": true, "play": [[0.0, 0.0], [0.72, 0.72]], "hit": [0.0, 0.0], "chain": 0.18, "cancel": 0.38, "ideal": 0.0, "extra": 0.0, "heavy": false, "damage": 0.0, "stop": 0.0, "kick": 0.0},
 	# the pistol out of the middle of a fight (hero.gd _choose() picks by what went before and where they are)
-	"ref_shot": {"play": [[0.0, 0.0], [0.66, 0.66]], "hit": [0.14, 0.14], "fire": 0.14, "chain": 0.27, "cancel": 0.32, "ideal": 0.0, "extra": 0.0, "stop": 0.0, "heavy": false, "damage": 0.0, "kick": 0.5},
-	"ref_shot_close": {"play": [[0.0, 0.0], [0.72, 0.72]], "hit": [0.135, 0.135], "fire": 0.135, "more": 1.4, "chain": 0.28, "cancel": 0.36, "ideal": 0.98, "extra": 1.0, "less": -0.5, "stop": 0.06, "heavy": false, "damage": 0.0, "kick": 0.9},
-	"ref_shot_air": {"play": [[0.0, 0.0], [0.78, 0.78]], "hit": [0.10, 0.10], "fire": 0.10, "chain": 0.30, "cancel": 0.38, "ideal": 0.0, "extra": 0.0, "stop": 0.0, "heavy": false, "damage": 0.0, "kick": 0.6, "round": 0.20},
-	"ref_shot_side": {"play": [[0.0, 0.0], [0.80, 0.80]], "hit": [0.14, 0.14], "fire": 0.14, "chain": 0.28, "cancel": 0.38, "ideal": 0.0, "extra": 0.0, "stop": 0.0, "heavy": false, "damage": 0.0, "kick": 0.5},
-	"ref_shot_spin": {"play": [[0.0, 0.0], [0.84, 0.84]], "hit": [0.17, 0.17], "fire": 0.17, "chain": 0.34, "cancel": 0.42, "ideal": 0.0, "extra": 0.0, "stop": 0.0, "heavy": false, "damage": 0.0, "kick": 0.6},
+	"ref_shot": {"play": [[0.0, 0.0], [0.66, 0.66]], "hit": [0.14, 0.14], "fire": 0.14, "chain": 0.27, "cancel": 0.32, "ideal": 0.0, "extra": 0.0, "stop": 0.0, "round": 0.64, "heavy": false, "damage": 0.0, "kick": 0.5},
+	"ref_shot_close": {"play": [[0.0, 0.0], [0.72, 0.72]], "hit": [0.135, 0.135], "fire": 0.135, "more": 1.4, "chain": 0.28, "cancel": 0.36, "ideal": 0.98, "extra": 1.0, "less": -0.5, "stop": 0.06, "round": 0.64, "heavy": false, "damage": 0.0, "kick": 0.9},
+	"ref_shot_air": {"play": [[0.0, 0.0], [0.78, 0.78]], "hit": [0.10, 0.10], "fire": 0.10, "chain": 0.30, "cancel": 0.38, "ideal": 0.0, "extra": 0.0, "stop": 0.0, "round": 0.64, "heavy": false, "damage": 0.0, "kick": 0.6},
+	"ref_shot_side": {"play": [[0.0, 0.0], [0.80, 0.80]], "hit": [0.14, 0.14], "fire": 0.14, "chain": 0.28, "cancel": 0.38, "ideal": 0.0, "extra": 0.0, "stop": 0.0, "round": 0.64, "heavy": false, "damage": 0.0, "kick": 0.5},
+	"ref_shot_spin": {"play": [[0.0, 0.0], [0.84, 0.84]], "hit": [0.17, 0.17], "fire": 0.17, "chain": 0.34, "cancel": 0.42, "ideal": 0.0, "extra": 0.0, "stop": 0.0, "round": 0.64, "heavy": false, "damage": 0.0, "kick": 0.6},
 	"ref_shot_pin": {"play": [[0.0, 0.0], [0.90, 0.90]], "hit": [0.215, 0.215], "fire": 0.215, "more": 3.4, "down": true, "dip": -0.26, "round": 0.3, "chain": 0.42, "cancel": 0.50, "ideal": 0.46, "boot": 0.07, "extra": 1.5, "less": -0.8, "stop": 0.05, "heavy": false, "damage": 0.0, "kick": 0.8},
 	# side kick to the chest, the leg left out there a moment; pressed again it goes out again from the knee
 	"ref_kick": {"shot": 0.27, "round": 0.34, "play": [[0.0, 0.0], [0.94, 0.94]], "hit": [0.165, 0.28], "chain": 0.40, "cancel": 0.62, "limb": ["RightLeg", "RightToeBase"],

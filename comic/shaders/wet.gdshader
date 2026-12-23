@@ -1,7 +1,7 @@
 shader_type spatial;
 // The stand-in street: black asphalt, puddles that hold the red sky, flagged pavements, and the dark under everybody's feet.
 render_mode unshaded;
-uniform vec4 folk[4]; // place of the feet, w: how dark
+uniform vec4 folk[5]; // place of the feet, w: how dark
 varying vec3 p;
 void vertex() { p = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; }
 float h(vec2 q) { vec3 a = fract(vec3(q.xyx) * 0.1031); a += dot(a, a.yzx + 33.33); return fract((a.x + a.y) * a.z); }
@@ -16,6 +16,6 @@ void fragment() {
 	c = mix(c, vec3(0.004), step(abs(abs(p.x) - 9.0), 0.06));
 	c = mix(c, vec3(0.30, 0.10, 0.09), step(abs(p.x), 0.06) * step(fract(q.y / 6.0), 0.5) * (1.0 - pud));
 	c = mix(c, vec3(0.42, 0.02, 0.02), smoothstep(14.0, 80.0, far) * 0.9);
-	for (int i = 0; i < 4; i++) c *= mix(1.0, 0.15, folk[i].w * smoothstep(0.52, 0.30, length(p.xz - folk[i].xz)) * step(abs(p.y - folk[i].y), 0.3));
+	for (int i = 0; i < 5; i++) c *= mix(1.0, 0.15, folk[i].w * smoothstep(0.52, 0.30, length(p.xz - folk[i].xz)) * step(abs(p.y - folk[i].y), 0.3));
 	ALBEDO = c;
 }

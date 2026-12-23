@@ -22,6 +22,25 @@ const ALL := {
 		"mount": Transform3D(Vector3(0.04677, -0.08787, -0.99503), Vector3(0.88273, 0.46988, -0.00000), Vector3(0.46754, -0.87835, 0.09954), Vector3(-0.16500, 1.64000, -0.21600)),
 		"holster": Transform3D(Vector3(1, 0, 0), Vector3(0, 0, 1), Vector3(0, -1, 0), Vector3(0.209, 0.862, -0.042)),
 	},
+	"man": {
+		"scene": "res://assets/vampire/man.glb",
+		"clips": "res://assets/vampire/clips.res",
+		"moves": "res://assets/vampire/moves.res",
+		"rig": "vampire",
+		"height": 1.78,
+		"bulk": 1.1,
+		"idle": "ref_idle_man",
+		"claws": 0.34,
+		"hit": [["body", "Hips", "Spine01", 0.20], ["body", "Spine01", "Spine", 0.18], ["head", "neck", "Head", 0.10, 0.10], ["left arm", "LeftArm", "LeftForeArm", 0.06], ["right arm", "RightArm", "RightForeArm", 0.06],
+			["left arm", "LeftForeArm", "LeftHand", 0.05], ["right arm", "RightForeArm", "RightHand", 0.05], ["left leg", "LeftUpLeg", "LeftLeg", 0.09], ["right leg", "RightUpLeg", "RightLeg", 0.09], ["left leg", "LeftLeg", "LeftFoot", 0.065], ["right leg", "RightLeg", "RightFoot", 0.065]],
+		# one body, many men: `short` is the jacket in place of the long coat, `tall` his size, the colours are the
+		# shader's (vamp.gdshaderinc), each with how much of it covers his own
+		"wear": [{},
+			{"short": true, "tall": 1.03, "coat": Color(0.36, 0.075, 0.09, 1.0), "lining": Color(0.13, 0.12, 0.13, 1.0), "hair": Color(0.70, 0.72, 0.78, 1.0), "skin": Color(0.93, 0.92, 0.96)},
+			{"tall": 0.97, "coat": Color(0.13, 0.19, 0.29, 1.0), "lining": Color(0.20, 0.24, 0.31, 1.0), "vest": Color(0.23, 0.21, 0.20, 1.0), "hair": Color(0.36, 0.17, 0.10, 1.0), "skin": Color(0.98, 0.93, 0.88)},
+			{"tall": 1.05, "coat": Color(0.46, 0.44, 0.45, 1.0), "lining": Color(0.27, 0.11, 0.12, 1.0), "skin": Color(0.88, 0.92, 0.93)},
+			{"short": true, "tall": 0.96, "coat": Color(0.22, 0.24, 0.17, 1.0), "lining": Color(0.19, 0.16, 0.13, 1.0), "vest": Color(0.34, 0.31, 0.29, 1.0), "hair": Color(0.52, 0.41, 0.24, 1.0)}],
+	},
 }
 
 
@@ -36,13 +55,8 @@ static func make(who: String) -> Node3D:
 	sk.name = "Skeleton3D"
 	sk.transform = Transform3D()
 	from.free()
-	var g := Node3D.new()
-	g.name = "Gear"
-	sk.add_child(g)
-	var all: Node3D = load(c.gear).instantiate()
-	for n in ["Sword", "Scabbard"]:
-		_take(all.find_child(n, true, false), g)
-	all.free()
+	if c.has("gear"):
+		_gear(c, sk)
 	var ap := AnimationPlayer.new()
 	ap.name = "AnimationPlayer"
 	body.add_child(ap)
@@ -52,6 +66,16 @@ static func make(who: String) -> Node3D:
 		ap.add_animation_library("ref", load(c.moves))
 	body.set_meta("bones", {})
 	return body
+
+
+static func _gear(c: Dictionary, sk: Skeleton3D) -> void:
+	var g := Node3D.new()
+	g.name = "Gear"
+	sk.add_child(g)
+	var all: Node3D = load(c.gear).instantiate()
+	for n in ["Sword", "Scabbard"]:
+		_take(all.find_child(n, true, false), g)
+	all.free()
 
 
 static func _take(n: Node, to: Node) -> void:
@@ -86,3 +110,22 @@ static func dress(model: Node3D) -> Array[ShaderMaterial]:
 		mi.extra_cull_margin = 1.0
 		mi.material_override = ink("body" if mi.name == "Mesh" else "gear")
 	return [ink("body"), ink("gear")]
+
+
+## A vampire's ink, one pair for each of them: as he is, and burning (or seen through).
+static func vamp(wear: Dictionary) -> Array[ShaderMaterial]:
+	var out: Array[ShaderMaterial] = []
+	for burns in [false, true]:
+		var m := ShaderMaterial.new()
+		m.shader = load("res://shaders/vamp_burn.gdshader" if burns else "res://shaders/vamp.gdshader")
+		m.set_shader_parameter("tex", load("res://assets/vampire/man.jpg"))
+		m.set_shader_parameter("face_tex", load("res://assets/vampire/man_face.jpg"))
+		m.set_shader_parameter("wear", load("res://assets/vampire/man_wear.png"))
+		for k in ["coat", "lining", "vest", "hair", "skin"]:
+			if wear.has(k):
+				m.set_shader_parameter(k, (wear[k] as Color).srgb_to_linear())
+		var l := ShaderMaterial.new()
+		l.shader = load("res://shaders/line_burn.gdshader" if burns else "res://shaders/line.gdshader")
+		m.next_pass = l
+		out.append(m)
+	return out

@@ -20,6 +20,8 @@ var _line_t := 9.0
 var _line_ends := [Vector3.ZERO, Vector3.ZERO]
 var _chips: Array[CPUParticles3D] = []
 var _next := 0
+var _ash: Array = [] # [flakes, sparks] for each of them that burns
+var _next_ash := 0
 var _things: Array = [] # thrown about: {node, v, w, t, life, rang}
 
 
@@ -41,6 +43,8 @@ func _ready() -> void:
 		s.visible = false
 		add_child(s)
 		_stars.append([s, 0.0, 0.1, 1.0])
+	for i in 4:
+		_ash.append([_slips(80, 2.2, Vector2(0.062, 0.040), Color(0.016, 0.010, 0.012), 0.75, 0.7), _slips(16, 1.9, Vector2(0.058, 0.040), Color(0.30, 0.26, 0.25), 0.6, 0.6), _slips(36, 1.2, Vector2(0.045, 0.028), Color(1.0, 0.36, 0.06), 1.3, 1.5)])
 	for i in 3:
 		var p := CPUParticles3D.new()
 		p.emitting = false
@@ -68,6 +72,66 @@ func _ready() -> void:
 		p.scale_amount_curve = k
 		add_child(p)
 		_chips.append(p)
+
+
+## Paper-thin slips of one flat colour that drift up and turn: the black ash of a vampire, and the sparks in it.
+func _slips(n: int, life: float, size: Vector2, c: Color, up: float, fast: float) -> CPUParticles3D:
+	var p := CPUParticles3D.new()
+	p.emitting = false
+	p.one_shot = true
+	p.explosiveness = 0.0
+	p.amount = n
+	p.lifetime = life
+	p.randomness = 0.4
+	p.local_coords = false
+	var st := SurfaceTool.new() # a torn scrap: three-cornered
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for v in [Vector3(-0.5, -0.35, 0), Vector3(0.1, 0.65, 0), Vector3(0.6, -0.5, 0)]:
+		st.add_vertex(v * Vector3(size.x, size.y, 0))
+	p.mesh = st.commit()
+	var q := _mat(false)
+	q.vertex_color_use_as_albedo = false
+	q.albedo_color = c
+	q.distance_fade_mode = BaseMaterial3D.DISTANCE_FADE_PIXEL_DITHER # (none so near the camera that it hides the fight)
+	q.distance_fade_min_distance = 1.6
+	q.distance_fade_max_distance = 2.6
+	p.material_override = q
+	p.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
+	p.emission_box_extents = Vector3(0.24, 0.62, 0.24)
+	p.gravity = Vector3(0.25, up, 0.10)
+	p.direction = Vector3.UP
+	p.spread = 75.0
+	p.initial_velocity_min = fast * 0.2
+	p.initial_velocity_max = fast
+	p.particle_flag_rotate_y = true
+	p.angle_min = -180.0
+	p.angle_max = 180.0
+	p.angular_velocity_min = -340.0
+	p.angular_velocity_max = 340.0
+	p.scale_amount_min = 0.35
+	p.scale_amount_max = 1.5
+	var k := Curve.new()
+	k.add_point(Vector2(0, 0.7))
+	k.add_point(Vector2(0.6, 1))
+	k.add_point(Vector2(1, 0))
+	p.scale_amount_curve = k
+	add_child(p)
+	return p
+
+
+## `who` goes up in ash, from now on.
+func burn(who: Node3D) -> void:
+	for p: CPUParticles3D in _ash[_next_ash % _ash.size()]:
+		p.global_position = who.middle()
+		p.scale_amount_max = 1.5
+		p.restart()
+		p.emitting = true
+	_next_ash += 1
+
+
+## A body meets the street.
+func puff(at: Vector3) -> void:
+	_spray(at, Vector3.UP)
 
 
 func _mat(card: bool) -> StandardMaterial3D:
@@ -180,6 +244,11 @@ func warm(at: Vector3) -> void:
 	for i in 4:
 		_show(at, 0.001, 0.1)
 	_spray(at, Vector3.UP)
+	for a in _ash:
+		for p: CPUParticles3D in a:
+			p.global_position = at
+			p.scale_amount_max = 0.0
+			p.emitting = true
 	throw(hero.pistol.case_mesh, hero.pistol.mat, Transform3D(Basis(), at), Vector3.ZERO, 0.2)
 
 

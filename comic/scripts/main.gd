@@ -1,6 +1,7 @@
 extends Node3D
-## The comic game so far: Dominic alone on a stand-in street under the red moon, with three practice dummies. It starts
-## by itself. Buttons, keys, pad and cameras are those of the present game (game/scripts/main.gd).
+## The comic game so far: Dominic on a stand-in street under the red moon, against vampires (scenes/fight.tscn: one,
+## then three, then four, over and over) or with three practice dummies (scenes/main.tscn). It starts by itself; Pause
+## offers the others. Buttons, keys, pad and cameras are those of the present game (game/scripts/main.gd).
 
 const Hero = preload("res://scripts/hero.gd")
 const Street = preload("res://scripts/street.gd")
@@ -11,13 +12,28 @@ const GunHud = preload("res://scripts/gun_hud.gd")
 const Effects = preload("res://scripts/effects.gd")
 const Sound = preload("res://scripts/sound.gd")
 const Rage = preload("res://scripts/rage.gd")
+const Vampire = preload("res://scripts/vampire.gd")
+const Pack = preload("res://scripts/pack.gd")
+const HealthBars = preload("res://scripts/health_bars.gd")
+const HeroHud = preload("res://scripts/hero_hud.gd")
 const MOUSE_LOOK := 0.0023
 const TOUCH_LOOK := 0.0042
 const PAD_LOOK := 2.4
 const START := Vector3(0, 0, -6)
 const DUMMIES := [Vector3(0.5, 0, 0.8), Vector3(-1.9, 0, 2.6), Vector3(2.6, 0, 3.2)]
+const WAVES := [1, 3, 4] # how many come at a time
+const HP := 34.0 # what each of them can take, as in the present game
+const NEXT := 3.4 # seconds from the last one's death to the next ones
+const DEAD_FOR := 1.1 # seconds he lies there before a press of anything begins again
 const CLOSE_BY := 2.3 # metres: this near one of them the fight camera comes in
 
+@export_enum("dummies", "fight") var stage := "dummies"
+var wave := 0
+var vampires: Array = []
+var pack: Pack
+var folk: Array = [] # whom he can hit now
+var bars: HealthBars
+var hero_hud: HeroHud
 var hero: Hero
 var street: Street
 var dummies: Array = []
@@ -33,6 +49,9 @@ var _toast_t := 0.0
 var _quiet := 0.0
 var _locked := false
 var _fury := -1.0
+var _won := -1.0 # seconds since the last of them fell
+var _lost := -1.0 # and since he did
+var _menu: VBoxContainer
 
 
 func _ready() -> void:
@@ -53,7 +72,6 @@ func _ready() -> void:
 		d.global_position = p
 		d.rotation.y = randf_range(-0.5, 0.5)
 		dummies.append(d)
-	hero.folk = dummies
 	hero.place(START, 0.0)
 	effects = Effects.new()
 	effects.hero = hero
@@ -67,6 +85,12 @@ func _ready() -> void:
 	cam.current = true
 	hud = CanvasLayer.new()
 	add_child(hud)
+	bars = HealthBars.new()
+	hud.add_child(bars)
+	hero_hud = HeroHud.new()
+	hero_hud.hero = hero
+	hero_hud.cam = cam
+	hud.add_child(hero_hud)
 	gun_hud = GunHud.new()
 	gun_hud.hero = hero
 	hud.add_child(gun_hud)
@@ -74,7 +98,7 @@ func _ready() -> void:
 	hud.add_child(touch)
 	touch.cam_pressed.connect(_next_cam)
 	touch.pause_pressed.connect(_pause)
-	for n in ["attack_down", "attack_up", "kick_down", "gun_down", "gun_up", "jump_down", "run_down", "run_up", "rage_down"]:
+	for n in ["attack_down", "attack_up", "kick_down", "gun_down", "gun_up", "jump_down", "run_down", "run_up", "rage_down", "heal_down"]:
 		touch.connect(n, Callable(hero, n))
 	touch.tapped.connect(func(): sound.start())
 	toast = Label.new()
@@ -87,22 +111,188 @@ func _ready() -> void:
 	toast.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.9))
 	toast.add_theme_constant_override("outline_size", 10)
 	hud.add_child(toast)
+	_pause_menu()
 	fps = Label.new()
 	fps.position = Vector2(20, 130)
 	hud.add_child(fps)
 	Settings.changed.connect(_layout)
 	get_viewport().size_changed.connect(_layout)
 	_layout()
-	cam.snap_behind(hero.heading)
-	_say("ATTACK, KICK and GUN run on into each other" if Settings.phone_mode else "Click: sword (hold: heavy)    F or right click: kick    G: gun    Space: jump    Shift: run, tap to dash    C: camera", 7.0)
+	if stage == "fight":
+		_vampires()
+	begin(stage)
+	_say("ATTACK, KICK and GUN run on into each other" if Settings.phone_mode else "Click: sword (hold: heavy)    F or right click: kick    G: gun    Space: jump    Shift: run, tap to dash    C: camera", 5.0)
 	effects.warm(cam.global_position - cam.global_basis.z * 3.0)
+	for v in vampires: # (their fire is drawn once too)
+		v._burn_from(0.0)
 	await get_tree().process_frame
 	await RenderingServer.frame_post_draw
+	for v in vampires:
+		if v.alive():
+			v._wear(v.mat)
 	if OS.has_feature("web"):
 		JavaScriptBridge.eval("window.vsReady && window.vsReady()", true)
 
 
+# ---------------------------------------------------------------- the fight
+## Four of them, made once, each in his own clothes; pack.gd says whose turn it is.
+func _vampires() -> void:
+	if pack != null:
+		return
+	for i in WAVES.max():
+		var v := Vampire.new()
+		add_child(v)
+		v.setup("Man%d" % i, "man", Vector3(0, 0, 8), PI, i, HP)
+		v.hero = hero
+		v.returns = false
+		v.fell.connect(func(w): sound.play("hiss", w.global_position + Vector3.UP, 4.0, 0.8))
+		v.landed.connect(func(w):
+			sound.play("fall", w.global_position)
+			effects.puff(w.global_position + Vector3.UP * 0.08))
+		v.ashes.connect(func(w):
+			effects.burn(w)
+			sound.play("burn", w.global_position))
+		v.winding.connect(func(w, how): sound.play("hiss", w.global_position + Vector3.UP * 1.6, 6.0 if how == "bite" else 1.0, 0.95 if how == "bite" else 1.3))
+		v.lashed.connect(func(w, how): sound.play("swing_heavy" if how == "bite" else "swing", w.global_position + Vector3.UP * 1.3, 4.0, 0.9))
+		v.slipped.connect(func(w): sound.play("cloth", w.global_position + Vector3.UP, 5.0, 1.2))
+		vampires.append(v)
+	pack = Pack.new()
+	add_child(pack)
+	pack.cam = cam
+	pack.setup(street, hero, vampires)
+	for v in vampires:
+		v.pack = pack
+		v.mind.pack = pack
+	pack.woke.connect(func(v): sound.play("growl", v.global_position + Vector3.UP * 1.6, 1.0, 1.15))
+	pack.warned.connect(func(v):
+		sound.play("hiss", v.global_position + Vector3.UP * 1.6, 5.0, 0.9)
+		hero_hud.warn(v))
+
+
+## From the start: "dummies", or "fight" with the first, second or third lot of vampires.
+func begin(what: String, first := 0) -> void:
+	stage = what
+	var hunt := what == "fight"
+	if hunt:
+		_vampires()
+	folk = vampires if hunt else dummies
+	hero.folk = folk
+	bars.folk = vampires
+	for d in dummies:
+		d.visible = not hunt
+		d.collision_layer = 0 if hunt else 8
+	for v in vampires:
+		v.leave()
+	if pack != null:
+		pack.on = hunt
+	hero_hud.visible = hunt
+	if hunt:
+		_again(first)
+	else:
+		hero.place(START, 0.0)
+		cam.snap_behind(hero.heading)
+	_layout()
+
+
+## That lot once more, he whole and at his place.
+func _again(n: int) -> void:
+	hero.place(START, 0.0)
+	hero.bandages = 2
+	hero_hud.reset()
+	cam.snap_behind(hero.heading)
+	_lost = -1.0
+	_come(n, 8.5)
+
+
+## The next lot walks in ahead of him, `far` metres off, side by side.
+func _come(n: int, far: float) -> void:
+	wave = n
+	_won = -1.0
+	pack.reset()
+	var many: int = WAVES[n]
+	var d := Vector3(sin(hero.heading), 0, cos(hero.heading))
+	if absf(hero.global_position.z + d.z * far) > 34.0 or absf(hero.global_position.x + d.x * far) > 9.0: # (out of the street: down it, whichever way is longer)
+		d = Vector3(0, 0, -signf(hero.global_position.z))
+	for i in vampires.size():
+		var v = vampires[i]
+		if i >= many:
+			v.leave()
+			continue
+		var beside := 1.5 if many == 1 else (i - (many - 1) * 0.5) * 2.3 # (one alone: not hidden behind Dominic's back)
+		var at: Vector3 = hero.global_position + d * (far + 1.1 * absf(i - (many - 1) * 0.5)) + d.cross(Vector3.UP) * beside
+		at.x = clampf(at.x, -11.5, 11.5)
+		v.home = Vector3(at.x, Street.ground_y(at.x, at.z), at.z)
+		v.home_yaw = atan2(-d.x, -d.z)
+		v.reset()
+	hero_hud.reset()
+
+
+func _fight(delta: float) -> void:
+	pack.tick(delta)
+	if hero.dead():
+		_lost = maxf(_lost, 0.0) + delta
+		hero_hud.night = clampf((_lost - 0.9) / 0.8, 0.0, 1.0) * 0.62
+		if _lost > DEAD_FOR:
+			_say("They have him.   %s: again" % ("Tap" if Settings.phone_mode else "Any button"), 1.0)
+	elif not vampires.any(func(v): return v.alive()):
+		_won = maxf(_won, 0.0) + delta
+		if _won > NEXT:
+			var n := (wave + 1) % WAVES.size()
+			hero.health = hero.HEALTH
+			hero.bandages = 2
+			_come(n, 11.0)
+			_say("%s of them" % ["One", "", "Three", "Four"][WAVES[n] - 1], 1.8)
+
+
+## He lies dead: any button at all, and the same fight begins anew.
+func _input(e: InputEvent) -> void:
+	if _lost < DEAD_FOR or get_tree().paused:
+		return
+	if (e is InputEventKey or e is InputEventMouseButton or e is InputEventJoypadButton or e is InputEventScreenTouch) and e.pressed and not e.is_echo():
+		touch.reset()
+		_say("", 0.0)
+		_again(wave)
+		get_viewport().set_input_as_handled()
+
+
+func _pause_menu() -> void:
+	_menu = VBoxContainer.new()
+	_menu.set_anchors_preset(Control.PRESET_CENTER)
+	_menu.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	_menu.grow_vertical = Control.GROW_DIRECTION_BOTH
+	_menu.add_theme_constant_override("separation", 14)
+	_menu.visible = false
+	hud.add_child(_menu)
+	for k in [["Go on", "", 0], ["Fight one vampire", "fight", 0], ["Fight a group", "fight", 1], ["Practice dummies", "dummies", 0]]:
+		var b := Button.new()
+		b.text = k[0]
+		b.custom_minimum_size = Vector2(340, 74)
+		b.add_theme_font_size_override("font_size", 26)
+		b.pressed.connect(func():
+			_pause()
+			if k[1] != "":
+				begin(k[1], k[2]))
+		_menu.add_child(b)
+
+
+## He is struck.
+func _hurt(damage: float, from: Vector3, how: String) -> void:
+	var to := (from - hero.global_position) * Vector3(1, 0, 1)
+	hero_hud.hit(from, damage)
+	effects.hit(hero.global_position + Vector3.UP * (1.5 if how == "bite" else 1.25) + to.normalized() * (-0.12 if how == "bite" else 0.15), to.normalized().cross(Vector3.UP), to.normalized(), damage > 14.0)
+	cam.knock(-to.normalized(), clampf(damage / 16.0, 0.3, 1.5))
+	sound.play("flesh", null, 0.0 if how == "bite" else 4.0, 0.95)
+	if damage > 13.0:
+		sound.play("fall", null, 0.0, 1.1)
+
+
+# ---------------------------------------------------------------- what is heard and seen of it
 func _heard() -> void:
+	hero.hurt.connect(_hurt)
+	hero.grabbed.connect(func(who): sound.play("hiss", who.global_position + Vector3.UP * 1.5, 6.0, 0.8))
+	hero.freed.connect(func(who): sound.play("flesh", who.global_position + Vector3.UP, 2.0, 0.8))
+	hero.bound.connect(func(): sound.play("cloth", null, 2.0, 0.85))
+	hero.died.connect(func(): sound.play("fall", null, 4.0, 0.8))
 	hero.swung.connect(func(move): if not move.has("fire"): sound.play("swing_heavy" if move.heavy or move.has("limb") else "swing", null, -4.0 if move.has("limb") else 0.0))
 	hero.struck.connect(_struck)
 	hero.shot.connect(_shot)
@@ -138,6 +328,8 @@ func _struck(who, point: Vector3, along: Vector3, swing: Dictionary) -> void:
 	sound.play("flesh", point, 2.0 if swing.heavy else 0.0, 0.72 if swing.has("limb") else 1.0)
 	if not swing.has("limb"):
 		sound.play("cut", point, 1.0 if swing.heavy else -3.0)
+	if who in vampires and who.alive() and (swing.heavy or swing.has("limb") or randf() < 0.35):
+		sound.play("hiss", point, 2.0 if swing.heavy else -2.0, 1.05)
 
 
 func _shot(from: Vector3, to: Vector3, who: Node, _zone: String, normal: Vector3) -> void:
@@ -146,21 +338,26 @@ func _shot(from: Vector3, to: Vector3, who: Node, _zone: String, normal: Vector3
 	effects.shot(from, d, to)
 	effects.throw(hero.pistol.case_mesh, hero.pistol.mat, Transform3D(g.basis, g * hero.pistol.PORT), (g.basis.x * -1.0 + Vector3.UP * 1.5 + g.basis.z * -0.3).normalized() * randf_range(1.7, 2.4), 1.6)
 	sound.play("shot")
+	if pack != null:
+		pack.noise(from, pack.SHOT_HEARD)
 	cam.knock(Vector3.UP * 0.9 + g.basis.x * randf_range(-0.3, 0.3), 0.75)
 	if who != null:
 		effects.hit(to, d * 0.7, -d, false)
 		sound.play("flesh", to, 2.0, 1.1)
+		if who in vampires:
+			sound.play("silver", to)
+			sound.play("hiss", to, 3.0 if _zone == "head" else 0.0, 1.05)
 	elif normal != Vector3.ZERO:
 		effects.spark(to, normal, d)
 		sound.play("ricochet", to, 0.0, randf_range(0.85, 1.15))
 
 
 func _actions() -> void:
-	var keys := {"rage": [KEY_Q], "left": [KEY_A, KEY_LEFT], "right": [KEY_D, KEY_RIGHT], "forward": [KEY_W, KEY_UP], "back": [KEY_S, KEY_DOWN], "sprint": [KEY_SHIFT], "cam": [KEY_C], "pause": [KEY_ESCAPE, KEY_P], "kick": [KEY_F], "gun": [KEY_G], "reload": [KEY_R], "jump": [KEY_SPACE]}
+	var keys := {"heal": [KEY_H], "rage": [KEY_Q], "left": [KEY_A, KEY_LEFT], "right": [KEY_D, KEY_RIGHT], "forward": [KEY_W, KEY_UP], "back": [KEY_S, KEY_DOWN], "sprint": [KEY_SHIFT], "cam": [KEY_C], "pause": [KEY_ESCAPE, KEY_P], "kick": [KEY_F], "gun": [KEY_G], "reload": [KEY_R], "jump": [KEY_SPACE]}
 	var axes := {"left": [JOY_AXIS_LEFT_X, -1.0], "right": [JOY_AXIS_LEFT_X, 1.0], "forward": [JOY_AXIS_LEFT_Y, -1.0], "back": [JOY_AXIS_LEFT_Y, 1.0],
 		"attack": [JOY_AXIS_TRIGGER_RIGHT, 1.0], "gun": [JOY_AXIS_TRIGGER_LEFT, 1.0], "look_left": [JOY_AXIS_RIGHT_X, -1.0], "look_right": [JOY_AXIS_RIGHT_X, 1.0], "look_up": [JOY_AXIS_RIGHT_Y, -1.0], "look_down": [JOY_AXIS_RIGHT_Y, 1.0]}
-	var pads := {"sprint": [JOY_BUTTON_LEFT_SHOULDER, JOY_BUTTON_LEFT_STICK], "jump": [JOY_BUTTON_A], "kick": [JOY_BUTTON_B, JOY_BUTTON_RIGHT_SHOULDER], "cam": [JOY_BUTTON_Y], "pause": [JOY_BUTTON_START], "attack": [JOY_BUTTON_X], "reload": [JOY_BUTTON_DPAD_DOWN], "rage": [JOY_BUTTON_RIGHT_STICK, JOY_BUTTON_DPAD_LEFT]}
-	for n in ["left", "right", "forward", "back", "sprint", "cam", "pause", "attack", "kick", "gun", "reload", "rage", "jump", "look_left", "look_right", "look_up", "look_down"]:
+	var pads := {"sprint": [JOY_BUTTON_LEFT_SHOULDER, JOY_BUTTON_LEFT_STICK], "jump": [JOY_BUTTON_A], "kick": [JOY_BUTTON_B, JOY_BUTTON_RIGHT_SHOULDER], "cam": [JOY_BUTTON_Y], "pause": [JOY_BUTTON_START], "attack": [JOY_BUTTON_X], "reload": [JOY_BUTTON_DPAD_DOWN], "rage": [JOY_BUTTON_RIGHT_STICK, JOY_BUTTON_DPAD_LEFT], "heal": [JOY_BUTTON_DPAD_UP]}
+	for n in ["left", "right", "forward", "back", "sprint", "cam", "pause", "attack", "kick", "gun", "reload", "rage", "heal", "jump", "look_left", "look_right", "look_up", "look_down"]:
 		if InputMap.has_action(n):
 			continue
 		InputMap.add_action(n, 0.18 if not n in ["attack", "gun"] else 0.4)
@@ -182,7 +379,10 @@ func _actions() -> void:
 func _layout() -> void:
 	var m: Vector4 = Settings.safe_margins()
 	touch.margins = m
-	touch.visible = Settings.phone_mode
+	touch.visible = Settings.phone_mode and not get_tree().paused
+	toast.offset_top = 34 if stage == "dummies" else 104 # (clear of what he has left)
+	hero_hud.margins = m
+	hero_hud.phone = Settings.phone_mode
 	touch.queue_redraw()
 	gun_hud.margins = m
 	gun_hud.phone = Settings.phone_mode
@@ -198,7 +398,7 @@ func _next_cam() -> void:
 	_say("Camera: %s" % cam.next_view(), 1.6)
 
 
-## There is no menu yet: Pause stops everything, and Pause again goes on.
+## Pause stops everything, and Pause again goes on; or something else is chosen.
 func _pause() -> void:
 	var on := not get_tree().paused
 	get_tree().paused = on
@@ -206,9 +406,11 @@ func _pause() -> void:
 	hero.stick = Vector2.ZERO
 	hero.attack_clear()
 	_locked = false
+	_menu.visible = on
+	_layout()
 	if on:
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
-		_say("Paused", 9999.0)
+		_say("", 0.0)
 	else:
 		_say("", 0.0)
 		_grab_mouse()
@@ -261,6 +463,8 @@ func _unhandled_input(e: InputEvent) -> void:
 		hero.run_up()
 	elif e.is_action_pressed("rage"):
 		hero.rage_down()
+	elif e.is_action_pressed("heal"):
+		hero.heal_down()
 	elif e.is_action_pressed("reload"):
 		hero.reload_down()
 	elif not Settings.phone_mode:
@@ -304,7 +508,7 @@ func _aim() -> void:
 	var wall := get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(from, end, 3))
 	if not wall.is_empty():
 		end = wall.position
-	for v in dummies:
+	for v in folk:
 		var s: Array = v.shot_by(from, end)
 		if not s.is_empty() and from.distance_to(s[0]) > cam.arm * 0.7:
 			end = s[0]
@@ -321,6 +525,12 @@ func _process(delta: float) -> void:
 		fps.text = "%d fps" % Engine.get_frames_per_second()
 	if get_tree().paused:
 		return
+	if stage == "fight":
+		_fight(delta)
+		touch.bandages = hero.bandages
+		touch.hurt = hero.health < hero.HEALTH
+	else:
+		touch.bandages = -1
 	var r: Rage = hero.rage
 	var fury := snappedf(r.look, 0.01)
 	if fury != _fury:
@@ -343,12 +553,12 @@ func _process(delta: float) -> void:
 	hero.sprint = (Input.is_action_pressed("sprint") or touch.run_on) and s.length() > 0.1
 	hero.cam_yaw = cam.yaw
 	var near := false
-	for v in dummies:
-		near = near or v.global_position.distance_to(hero.global_position) < CLOSE_BY
+	for v in folk:
+		near = near or v.alive() and v.global_position.distance_to(hero.global_position) < CLOSE_BY
 	cam.fight = near or hero.attacking()
 	var now: Dictionary = hero.Swings.ALL[hero.swing] if hero.state == hero.SWING and hero.swing_r < 0.75 else {}
 	cam.round_to = 0.7 if r.breaking() else now.get("round", 0.0)
-	cam.dip_to = now.get("dip", 0.0)
+	cam.dip_to = -0.30 if hero.dead() else now.get("dip", 0.0) # (down to where he lies)
 	cam.fury = r.look
 	cam.update_view(delta)
 	_aim()
@@ -359,8 +569,12 @@ func _process(delta: float) -> void:
 			_pause()
 	var p := hero.global_position
 	var l := [Vector4(p.x, street.ground_y(p.x, p.z), p.z, clampf(1.0 - (p.y - street.ground_y(p.x, p.z)) * 0.8, 0.25, 1.0))]
-	for v in dummies:
-		l.append(Vector4(v.global_position.x, 0.0, v.global_position.z, 0.7))
+	for v in folk:
+		var q: Vector3 = v.global_position
+		l.append(Vector4(q.x, q.y, q.z, 0.7 if v.alive() and not v.lying() else 0.0))
+	l.resize(5)
+	for i in 5:
+		l[i] = l[i] if l[i] != null else Vector4.ZERO
 	street.ground.set_shader_parameter("folk", l)
 
 

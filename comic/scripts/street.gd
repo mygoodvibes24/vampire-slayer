@@ -6,6 +6,7 @@ const WS = preload("res://scripts/world_scale.gd")
 const LONG := 90.0
 
 var ground := ShaderMaterial.new()
+var walls: StaticBody3D # houses and ends (way.gd asks)
 
 
 static func ground_y(x: float, _z: float) -> float:
@@ -52,7 +53,7 @@ func build() -> void:
 	rng.seed = 4
 	var town := ShaderMaterial.new()
 	town.shader = load("res://shaders/town.gdshader")
-	var walls := StaticBody3D.new()
+	walls = StaticBody3D.new()
 	walls.collision_layer = 1
 	add_child(walls)
 	st = SurfaceTool.new() # (all the houses in one draw call)

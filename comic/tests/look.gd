@@ -2,8 +2,10 @@ extends SceneTree
 ## Pictures of a script of button presses, played in the real scene at 60 frames a second.
 ##   godot --path comic --rendering-driver opengl3 --fixed-fps 60 -s res://tests/look.gd -- out=/tmp/x size=1280x720 do="0.2:attack 0.5:kick" at="0.3,0.6" view=game|front|side|back [film=1] [from=x,z] [touch=1]
 ## Buttons: attack kick gun jump rage (tapped), heavy (held 0.5 s), aim (held 0.8 s), dash; walk/run/sprint/stop, left/right/back turn the stick; look=<yaw>;
+## scene=fight wave=0|1|2 plays against vampires; still=1 leaves them standing; bot=1 (or rows of buttons: attack_kick_gun,...) plays him; man=x,z,yaw puts the first one there, who=man looks at him, who=both at the two of them, look=n is his clothes;
+## v_claw v_left v_leap v_slip v_wake v_walk v_run v_stop v_front v_side v_back v_shot v_head v_kick v_kill v_die are done by him or to him.
 ## front_hit back_hit left_hit right_hit thrown dead held bind fury, or the name of a move.
-var o := {"out": "/tmp/look", "size": "1280x720", "do": "", "at": "", "view": "game", "film": "", "from": "", "touch": "", "hud": "", "dist": "", "to": "3.0", "yaw": ""}
+var o := {"out": "/tmp/look", "size": "1280x720", "do": "", "at": "", "view": "game", "film": "", "from": "", "touch": "", "hud": "", "dist": "", "to": "3.0", "yaw": "", "scene": "main", "wave": "0", "still": "", "man": "", "who": "", "looks": "", "high": "0.95", "fov": "30", "bot": "", "seed": "5", "every": "1"}
 var main: Node
 var eye: Camera3D
 
@@ -16,11 +18,11 @@ func _initialize() -> void:
 
 
 func _run() -> void:
-	seed(5)
+	seed(int(o.seed))
 	var s: PackedStringArray = o.size.split("x")
 	root.size = Vector2i(int(s[0]), int(s[1]))
 	DisplayServer.window_set_size(root.size)
-	main = load("res://scenes/main.tscn").instantiate()
+	main = load("res://scenes/%s.tscn" % o.scene).instantiate()
 	root.add_child(main)
 	await process_frame
 	root.scaling_3d_scale = 1.0
@@ -28,6 +30,8 @@ func _run() -> void:
 	if o.touch != "":
 		root.get_node("Settings").phone_mode = true
 		main._layout()
+	if o.scene == "fight":
+		_vampires()
 	main.hud.visible = o.hud != "" or o.touch != ""
 	var h: Node3D = main.hero
 	if o.from != "":
@@ -36,7 +40,7 @@ func _run() -> void:
 		main.cam.snap_behind(h.heading)
 	if o.view != "game":
 		eye = Camera3D.new()
-		eye.fov = 30
+		eye.fov = float(o.fov)
 		root.add_child(eye)
 	var todo := []
 	for d in String(o.do).split(" ", false):
@@ -47,9 +51,16 @@ func _run() -> void:
 	DirAccess.make_dir_recursive_absolute(o.out)
 	for i in 20:
 		await process_frame
+	var bot = load("res://tests/bot.gd").new(main) if o.bot != "" else null
+	if o.bot.contains(","):
+		bot.rows = Array(o.bot.replace("_", " ").split(","))
+	if o.film != "":
+		main._say("", 0.0) # (no hints in a film)
+		main.toast.modulate.a = 0.0
 	var t := 0.0
 	var ups := []
 	var n := 0
+	var i := 0
 	while t <= last + 0.001:
 		for u in ups.duplicate():
 			if t >= u[0]:
@@ -87,6 +98,8 @@ func _run() -> void:
 					h._taken("ref_held") if w == "held" else _bind(h)
 				"fury":
 					h.rage._break()
+				_ when w.begins_with("v_"):
+					_him(w.substr(2))
 				_ when w.begins_with("ref_"): # (a finisher, with nobody there)
 					h.target = main.dummies[0] if "grab" in w else null
 					h._held_at = h.global_position + Vector3(sin(h.heading), 0, cos(h.heading)) * 0.7
@@ -100,15 +113,22 @@ func _run() -> void:
 					else:
 						_key(w, true)
 						ups.append([t + 0.06, w])
+		if bot != null:
+			bot.tick(1.0 / 60.0)
 		await process_frame
 		if eye != null:
-			var a: float = {"front": 0.35, "side": 1.45, "back": 2.9}.get(o.view, 0.0) + (float(o.yaw) if o.yaw != "" else h.heading)
-			var c := h.global_position + Vector3.UP * 0.95
+			var seen: Node3D = main.vampires[0].model if o.who == "man" else h
+			var faces: float = main.vampires[0].model.rotation.y if o.who == "man" else h.heading
+			var a: float = {"front": 0.35, "side": 1.45, "back": 2.9}.get(o.view, 0.0) + (float(o.yaw) if o.yaw != "" else faces)
+			var c := seen.global_position + Vector3.UP * float(o.high)
+			if o.who == "both":
+				c = c.lerp(main.vampires[0].model.global_position + Vector3.UP * float(o.high), 0.5)
 			var far := float(o.dist) if o.dist != "" else 4.4
 			eye.global_position = c + Vector3(sin(a), 0.12, cos(a)) * far
 			eye.look_at(c)
 			eye.current = true
-		var take: bool = o.film != "" or (not shots.is_empty() and t >= shots[0] - 0.0001)
+		i += 1
+		var take: bool = (o.film != "" and i % int(o.every) == 0) or (not shots.is_empty() and t >= shots[0] - 0.0001)
 		if take:
 			await RenderingServer.frame_post_draw
 			root.get_texture().get_image().save_jpg("%s/%04d.jpg" % [o.out, n], 0.93)
@@ -118,6 +138,56 @@ func _run() -> void:
 		t += 1.0 / 60.0
 	print("calls ", RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME), " tris ", RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME))
 	quit()
+
+
+func _vampires() -> void:
+	main._again(int(o.wave))
+	if o.man != "":
+		var p: PackedFloat64Array = o.man.split_floats(",")
+		var v = main.vampires[0]
+		if o.looks != "":
+			v.free()
+			v = main.Vampire.new()
+			main.add_child(v)
+			v.setup("Man9", "man", Vector3.ZERO, 0.0, int(o.looks), main.HP)
+			v.hero = main.hero
+			v.returns = false
+			v.pack = main.pack
+			v.mind.pack = main.pack
+			v.ashes.connect(main.effects.burn)
+			main.vampires[0] = v
+		v.home = Vector3(p[0], main.street.ground_y(p[0], p[1]), p[1])
+		v.home_yaw = p[2]
+		v.reset()
+	if o.still != "":
+		main.pack.on = false
+
+
+## The first of them does it, or it is done to him.
+func _him(w: String) -> void:
+	var v = main.vampires[0]
+	var ahead := Vector3(sin(v.model.rotation.y), 0, cos(v.model.rotation.y))
+	var at: Vector3 = v.chest_at()
+	var from: Vector3 = v.global_position + ahead * 1.2
+	v.mind.awake = true
+	match w:
+		"claw", "left", "leap":
+			var n: String = {"claw": "ref_claw", "left": "ref_claw_left", "leap": "ref_pounce"}[w]
+			v.strike(n, v.Hunter.BLOWS[n])
+		"slip": v.slip(true)
+		"wake": v._act("ref_wake_man", v.WAKE, v.model.rotation.y, 1.0)
+		"walk", "run":
+			var way := ahead
+			v.told = func(me, d): me.walk(way, 1.1 if w == "walk" else 3.3, d)
+		"stop": v.told = Callable()
+		"front": v.hurt(1.0, true, at, Vector3.DOWN * 0.8, from)
+		"side": v.hurt(1.0, true, at, ahead.cross(Vector3.UP), from)
+		"back": v.hurt(1.0, true, at, ahead, v.global_position - ahead)
+		"shot": v.hurt(8.0, false, at, -ahead, from + ahead * 4.0, 0.0, "body", "shot")
+		"head": v.hurt(1.0, false, at + Vector3.UP * 0.4, -ahead, from + ahead * 4.0, 0.0, "head", "shot")
+		"kick": v.hurt(6.0, false, at, -ahead, from, 5.2, "body", "kick")
+		"kill": v.hurt(99.0, false, at, ahead.cross(Vector3.UP), from)
+		"die": v.hurt(99.0, false, at, -ahead, from + ahead * 4.0, 0.0, "body", "shot")
 
 
 ## (real keys, as a player presses them)

@@ -1,0 +1,83 @@
+extends RefCounted
+## Plays him, for the checks and the films: goes to the nearest vampire and works through rows of buttons, a press about
+## every third of a second, the way a thumb does. `lazy`: he only stands there.
+const ROWS := ["attack attack kick gun", "attack kick gun", "kick attack attack", "gun attack kick", "attack attack attack", "heavy kick gun"]
+var main: Node
+var lazy := false
+var rows: Array = ROWS
+var heals := false
+var _row: Array = []
+var _n := 0
+var _t := 0.0
+var _up := {} # button -> seconds till it is let go
+var _wait := 0.0
+
+
+func _init(m: Node) -> void:
+	main = m
+
+
+func tick(delta: float) -> void:
+	var h = main.hero
+	for k in _up.keys():
+		_up[k] -= delta
+		if _up[k] <= 0.0:
+			_up.erase(k)
+			h.call(k)
+	if h.dead() or lazy:
+		_stick(Vector2.ZERO)
+		return
+	_t -= delta
+	if h.held_by != null:
+		if _t <= 0.0:
+			_t = 0.14
+			h.kick_down()
+		return
+	if heals and h.health < 45.0 and h.bandages > 0 and h.binding < 0.0 and h.state == h.MOVE:
+		h.heal_down()
+	var best: Node3D = null
+	var least := 99.0
+	for v in main.folk:
+		if v.alive():
+			var d: float = v.global_position.distance_to(h.global_position)
+			if d < least:
+				least = d
+				best = v
+	if best == null or h.binding >= 0.0:
+		_stick(Vector2.ZERO)
+		_row.clear()
+		return
+	var to: Vector3 = best.global_position - h.global_position
+	var yaw := wrapf(atan2(to.x, to.z) - main.cam.yaw - PI, -PI, PI)
+	var way := Vector2(-sin(yaw), cos(yaw))
+	_stick(way * (1.0 if least > 4.0 else 0.6) if least > 1.9 and h.state == h.MOVE else (way * 0.4 if h.state == h.MOVE and _row.is_empty() else Vector2.ZERO))
+	# (the camera comes round after him, as a thumb would bring it)
+	main.cam.look(Vector2(clampf(-yaw if absf(yaw) > 0.45 else 0.0, -1.0, 1.0) * delta * 2.4, 0.0))
+	if _row.is_empty() and _t <= 0.0 and least < 2.4:
+		_row = Array(String(rows[_n % rows.size()]).split(" "))
+		_n += 1
+	if not _row.is_empty() and _t <= 0.0:
+		_press(_row.pop_front())
+		_t = 0.34 if not _row.is_empty() else 0.75
+
+
+func _press(b: String) -> void:
+	var h = main.hero
+	match b:
+		"kick": h.kick_down()
+		"rage": h.rage_down()
+		"gun":
+			h.gun_down()
+			_up["gun_up"] = 0.06
+		_:
+			h.attack_down()
+			_up["attack_up"] = 0.5 if b == "heavy" else 0.06
+
+
+## (the stick as a pad gives it, so that main.gd reads it like any other)
+func _stick(s: Vector2) -> void:
+	for a in [["right", s.x], ["left", -s.x], ["forward", s.y], ["back", -s.y]]:
+		if a[1] > 0.05:
+			Input.action_press(a[0], a[1])
+		else:
+			Input.action_release(a[0])

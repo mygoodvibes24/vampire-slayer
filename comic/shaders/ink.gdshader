@@ -42,8 +42,12 @@ void fragment() {
 	float light = max(lit * stroke, 0.42 * stroke * edge(-0.16, k) * (1.0 - lit));
 	vec3 c = pic * gain * mix(vec3(0.24, 0.13, 0.15), mix(vec3(0.80, 0.70, 0.68), vec3(1.15, 1.05, 1.0), bright), light);
 	float rim = 1.0 - max(dot(n, v), 0.0);
-	float r1 = edge(0.73, rim * smoothstep(0.05, 0.55, dot(n, normalize(red_dir))) * 1.25 * mark.r);
-	float r2 = edge(0.76, rim * smoothstep(0.05, 0.55, dot(n, normalize(blue_dir))) * 1.25 * mark.r);
+	// (a narrow edge, never a patch: only this near the outline, which a broad side half turned away is not; nor where a
+	// limb lies close by. How near: what is left of the turn to the outline, by how fast it turns here)
+	float off = 0.5 * (1.0 - rim) / max(fwidth(rim), 1e-5) * -VERTEX.z * 2.0 / (PROJECTION_MATRIX[1][1] * VIEWPORT_SIZE.y);
+	float may = rim * mark.r * smoothstep(0.42, 0.62, mark.b) * smoothstep(0.034, 0.024, off);
+	float r1 = edge(0.66, may * min(smoothstep(0.05, 0.55, dot(n, normalize(red_dir))) * 1.25, 1.06));
+	float r2 = edge(0.69, may * min(smoothstep(0.05, 0.55, dot(n, normalize(blue_dir))) * 1.25, 1.06));
 	float ink = smoothstep(0.004, 0.05, dot(pic, vec3(0.33)));
 	c = mix(c, red * (0.22 + 1.2 * sqrt(pic)), r1 * ink);
 	c = mix(c, mix(blue, red, fury) * (0.18 + 1.1 * sqrt(pic)), r2 * ink * 0.9);

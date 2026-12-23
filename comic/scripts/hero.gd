@@ -8,6 +8,7 @@ extends CharacterBody3D
 ## A move takes him along by the clip's own steps (body_anim.gd), so his boots stay planted; when someone
 ## is within reach he turns to them and the step in is made shorter or longer to end at the right length.
 
+signal began(move: Dictionary) # a move begins: whoever it is meant for could see it coming
 signal swung(move: Dictionary) # blade or boot starts to move
 signal struck(who: Node, point: Vector3, along: Vector3, swing: Dictionary) # it cut someone
 signal footstep(loud: float)
@@ -1475,6 +1476,7 @@ func _begin(n: String) -> void:
 		_closer(target)
 		target.grabbed(m.grab, _held_at, _held_yaw + PI, _lead)
 	hits.clear()
+	began.emit(m)
 	_fly_was = []
 	_gone = 0.0
 	anim.begin(0.15 if m.heavy else 0.12)
