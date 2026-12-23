@@ -179,7 +179,7 @@ func _stand_ready() -> void:
 	var f: Dictionary = FIGHTS[fight]
 	main._line_up(f.who, f.at.map(func(q): return Vector3(q[0], 0, q[1])))
 	main.pack.wise = 1.0 if fight >= 2 else 0.0
-	main.pack.mild = 0.42 if fight == 0 else 1.0 # (she takes her time over him; and it is his first)
+	main.pack.mild = 0.32 if fight == 0 else 1.0 # (she takes her time over him; and it is his first)
 	main.pack.on = fight > 0 or smiled # (she waits till he is near and she has smiled at him)
 
 

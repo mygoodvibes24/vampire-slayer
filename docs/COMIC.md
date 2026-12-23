@@ -18,7 +18,7 @@ Its own Godot 4.3 project. The live game in `game/` does not know about it.
 - `scripts/`: his moves, cameras and buttons as in the live game; new are `characters`, `street`, `story`, `traffic`, `dummy`, `effects`, `main`. The vampire: `vampire` (his body), `hunter` (his mind), `pack` (whose turn it is), `tails` (his coat)
 - `make/`: the scripts he, they and the street are made with
 - `source/`: the slimmed, cleaned models all three are built from (Godot does not look in there)
-- `tests/checks.gd`: what must hold for Dominic. `tests/vamp_checks.gd`: for the vampires, with whole fights played. `tests/woman_checks.gd`: for the woman in red and the mixed group. `tests/street_checks.gd`: for the street, its story and its cars. `tests/bot.gd` plays him there. `tests/look.gd`: pictures and films of any row of button presses
+- `tests/checks.gd`: what must hold for Dominic. `tests/vamp_checks.gd`: for the vampires, with whole fights played. `tests/woman_checks.gd`: for the woman in red, her two deaths and the mixed group. `tests/street_checks.gd`: for the street, its story and cars, the camera, the hints, Pause, and that one button alone loses the last fight. `tests/bot.gd` plays him there. `tests/look.gd`: pictures and films of any row of button presses
 
 Play it: `godot --path comic`. For the browser: `comic/tools/build_web.sh`, then serve `build/comic/`.
 Check it: `godot --headless --path comic --fixed-fps 60 -s res://tests/checks.gd`, and the same with `vamp_checks.gd`, `woman_checks.gd` and `street_checks.gd`
@@ -32,7 +32,7 @@ Check it: `godot --headless --path comic --fixed-fps 60 -s res://tests/checks.gd
 ## The woman in red
 - The first vampire Dominic meets on arriving (CAMPAIGN.md beat 0, the woman by the road who smiles at him). The story gives her no name yet. Her red coat with black hair is hers alone: `wear` 0 of "woman" in `scripts/characters.gd`, and never in a mixed group.
 - 1.68 m, 14,079 triangles (14,331 with her hair up). Four more looks for groups: black coat and fair knot, green and red hair, camel and black knot, violet and white hair.
-- 26 health to his 34, runs 3.9 m/s to his 3.3, turns faster. Double claw 9 and 9, spinning claw 16 (she winds up for it), high leap 16 (it throws him), grab and bite 8 and more while she holds on. Numbers in `scripts/hunter.gd` `BLOWS` and `WAYS`.
+- 26 health to his 34 (the one in red 145: see "The fight"), runs 3.9 m/s to his 3.3, turns faster. Double claw 9 and 9, spinning claw 16 (she winds up for it), high leap 16 (it throws him), grab and bite 8 and more while she holds on. Numbers in `scripts/hunter.gd` `BLOWS` and `WAYS`.
 - Her moves stand in `tools/ref_moves.gd` between "the woman in red" and "END woman". How she is hit, thrown and killed she shares with the man. After a change: `tools/bake_moves.gd -- --who=woman`.
 - Rebuild her like the vampire, with `make/woman/` and `source/woman/`.
 
@@ -40,11 +40,20 @@ Check it: `godot --headless --path comic --fixed-fps 60 -s res://tests/checks.gd
 - After the story's third picture, with the layout and sizes of the live game's street and nothing of its models. Coordinates: he walks along +Z, his left is +X; the road is 18 m wide, house fronts at 13 m; he may walk from z -101 to 46; Canal Street crosses at -56; The Lantern's door is at (12, 32) on his left; the cathedral and the moon stand at the end.
 - Everything on it is made by the scripts in `comic/make/street/` (the houses, the Lantern, the bus, the parked cars, the motorcycle, every sign; all names invented). `street.py` also writes `scripts/street_plan.gd`: what is solid, where the lamps, red lights and steam are.
 - The look: every face carries its own size, so the shader (`shaders/town.gdshaderinc`) draws its edges as ink lines, and bricks, stones, slats and letters on it; no outline hull. The light of the lamps and red signs is worked out once into `assets/street/light.png` and cut into hard steps with strokes between them. The wet road (`shaders/wet.gdshader`) mirrors the fronts, the sky, the lamps, people and cars without a second picture. What stands about (lamp posts, bins, benches) is drawn by `stands.gdshader`: where it comes between the camera and Dominic it is not drawn, and round that only in strokes. The sky's moon stands where the light comes from (`MOON` in `street.gd` and `street.gdshaderinc`).
-- The story (`scripts/story.gd`): the woman in red stands by the road and smiles, then two, three and four mixed ones, bandages on a bench before the third fight, and the door. `FIGHTS` says who stands where and where he begins again when he falls. She has 80 health, the other women 26, the men 34 (`characters.gd`).
+- The story (`scripts/story.gd`): the woman in red stands by the road and smiles, then two, three and four mixed ones, bandages on a bench before the third fight, and the door. `FIGHTS` says who stands where and where he begins again when he falls. Each button is named once, at the moment it is of use (`HINTS`).
 - The cars (`scripts/traffic.gd`): three kinds in eight paints, four lanes, seven cars on a computer and five in Phone Mode. A car measures the room it has before it moves and never goes further, so none can overlap another or anybody on foot. While a fight is on they wait at least 17 m from its middle and 9 m from anybody in it, and back away if it comes nearer.
 - To rebuild: `cd comic/make/street && python street.py ../../assets/street ../../scripts/street_plan.gd` with a Python that has Blender's `bpy`, `numpy` and `Pillow`, then `godot --headless --path comic --import`.
 - Budget: the biggest fight takes about 65 draw calls and 220,000 triangles, cars included. The street adds 1.8 MB to the download (about 1.4 as the server packs it).
 - `tests/street_checks.gd` plays it: end to end, every fight lost and won, 24 minutes of cars, both sides and ends of the street.
+
+## The camera
+`scripts/follow_camera.gd`. Distances and shoulder as in the live game. Only house walls push it in, never nearer than 1.5 m (`STAY`); what is then between it and Dominic, and any car there, is cut away in the shader (`between()` in `town.gdshaderinc`). It swings a little aside so that he does not cover the one he strikes, and comes round in a third of a second to somebody who strikes, or is struck, outside the picture, unless the thumb is steering. On a phone the picture counts as ending where the buttons begin.
+
+## The fight
+- In the last two fights (`pack.gd` `wise`) whoever repeats one thing is seen through: from the fourth of the same on end the one it is meant for slips out from under it and strikes back harder, and what lands does less. A man who only shoots they run at. Anything else in between, or rage, and it is forgotten. A line on the screen says so.
+- The woman in red dies twice (`characters.gd` `twice`): the first deadly blow only wounds her, she tears loose, leaps clear and comes back angrier. In the first fight her blows do less once she is hurt (`mild`).
+- On a phone those who wait keep out from under the buttons (`pack.gd` `THUMBS`).
+- Sound: a low pulse while anybody hunts him (`make/music.py`, own work), heart and breath in rage.
 
 ## How groups press him
 `scripts/main.gd` `PRESS`: how many come in at a time, the pause between turns, how quick the blows are. Of the men still only one strikes at a time, the next one is already at arm's length; in the mixed group two may strike at once. They wait nearer, a quick cut has to come earlier to stop their blow, and while Dominic cuts one down it is another's turn. Nobody waits where the camera stands, and whoever comes right before the lens is seen through (`vampire.gd` `_step_aside`).
