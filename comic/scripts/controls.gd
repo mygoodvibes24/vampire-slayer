@@ -25,6 +25,7 @@ const PAD := {"sprint": ["b9", "b7"], "jump": ["b0"], "attack": ["a5", "b2"], "k
 ## A controller the browser does not know: the same places, if it counts its buttons in the usual order.
 const ODD_PAD := {"sprint": ["b4", "b10"], "jump": ["b0"], "attack": ["b7", "b2"], "kick": ["b1", "b5"], "gun": ["b6"], "reload": ["b13"], "rage": ["b11", "b14"], "heal": ["b12"], "cam": ["b3"], "pause": ["b9"]}
 const ODD_LOOK := [2, 1, 3, 1] # the axis that looks right, which way, the one that looks down, which way
+const STANDARD := "standard,Standard Gamepad Mapping,a:b0,b:b1,x:b2,y:b3,leftshoulder:b4,rightshoulder:b5,lefttrigger:+a6,righttrigger:+a7,back:b8,start:b9,leftstick:b10,rightstick:b11,dpup:b12,dpdown:b13,dpleft:b14,dpright:b15,leftx:a0,lefty:a1,rightx:a2,righty:a3,platform:Web"
 const TRIGGER := 0.4 # how far a trigger is in when it counts, and is let go again
 const LET_GO := 0.34
 const DEAD := 0.18 # of the sticks
@@ -40,6 +41,7 @@ var invert := false # the look stick, up and down
 var last := "keys" # what he played with last: "touch", "keys" or "pad"
 var pad := -1 # the controller in use
 var fake := {} # (tests: number -> [name, known])
+var _names := {} # number -> what the browser calls it
 var _labels := {} # key's place -> what is printed there, where it is another letter
 var _on := {} # "number button" -> is in
 var _rest := {} # "number axis" -> where it is when nobody touches it
@@ -52,6 +54,8 @@ func _ready() -> void:
 	last = "touch" if Settings.phone_mode else "keys"
 	keys = _usual_keys()
 	_load()
+	if OS.has_feature("web"): # (Godot 4.3 hands on the triggers as axes 6 and 7, and its own table looks for buttons: they never arrived)
+		Input.add_joy_mapping(STANDARD, true)
 	_ui()
 	_apply()
 	get_window().window_input.connect(_see)
@@ -249,7 +253,15 @@ func usable(key: int) -> bool:
 func _name(dev: int) -> String:
 	if fake.has(dev):
 		return fake[dev][0]
-	return Input.get_joy_name(dev) if dev in Input.get_connected_joypads() else ""
+	if not dev in Input.get_connected_joypads():
+		return ""
+	if not _names.has(dev):
+		_names[dev] = Input.get_joy_name(dev)
+		if OS.has_feature("web"): # (the engine calls every one that it knows "Standard Gamepad Mapping")
+			var id = JavaScriptBridge.eval("(() => { try { const p = navigator.getGamepads()[%d]; return p ? p.id : ''; } catch (e) { return ''; } })()" % dev, true)
+			if id is String and id != "":
+				_names[dev] = id
+	return _names[dev]
 
 
 func connected() -> Array:
@@ -288,6 +300,7 @@ func make(dev: int) -> String:
 
 
 func _plugged(dev: int, there: bool) -> void:
+	_names.erase(dev)
 	for d in [_on, _rest, _seen, _still]:
 		for k: String in d.keys():
 			if k.begins_with("%d " % dev):

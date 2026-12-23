@@ -67,7 +67,7 @@ func _ready() -> void:
 	_note.clip_text = true
 	all.add_child(_note)
 	_lists["keys"] = _list(all, Controls.MOVES.map(func(m): return [m, Controls.NAMES[m], NOTES.get(m, "")]))
-	_lists["pad"] = _list(all, [["walk", "Walk", ""], ["look", "Look", ""]] + PAD_ROWS.map(func(m): return [m, Controls.NAMES[m], NOTES.get(m, "") if m != "pause" else ""]) + [["swap", "Swap the sticks", ""], ["invert", "Look up and down", ""]])
+	_lists["pad"] = _list(all, [["walk", "Walk", ""], ["look", "Look", ""]] + PAD_ROWS.map(func(m): return [m, Controls.NAMES[m], NOTES.get(m, "") if m != "pause" else ""]) + [["swap", "Swap the sticks", ""], ["invert", "Invert look", "up and down"]])
 	_make_ask()
 	Controls.changed.connect(_words)
 	get_viewport().size_changed.connect(_fit)
@@ -255,7 +255,7 @@ func _words() -> void:
 			"swap":
 				w = "Yes" if Controls.swap else "No"
 			"invert":
-				w = "Turned round" if Controls.invert else "Usual"
+				w = "Yes" if Controls.invert else "No"
 			_:
 				w = Controls.word(list[p[1]][int(p[2])], dev)
 		_chips[k].focus_mode = Control.FOCUS_NONE if _chips[k].disabled else Control.FOCUS_ALL
