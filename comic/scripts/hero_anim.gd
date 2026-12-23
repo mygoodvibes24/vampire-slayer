@@ -414,6 +414,12 @@ func _soles(delta: float) -> void:
 		ankle_to(s, feet[s].origin, feet[s].basis.get_rotation_quaternion())
 
 
+## Is this a move of the sword's, on his feet?
+static func cuts(n: String) -> bool:
+	var m: Dictionary = Swings.ALL.get(n, {"dash": true})
+	return not (m.has("dash") or m.has("limb") or m.has("fire") or m.has("grab") or m.has("down"))
+
+
 func _name(c: Dictionary) -> String:
 	return "idle" if c == idle else CLIPS[gaits.find(c)][0]
 

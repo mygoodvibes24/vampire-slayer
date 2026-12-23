@@ -53,6 +53,7 @@ const RUN_TAP := 0.20 # seconds: RUN let go sooner than this is a dash, held it 
 const DASH_EVERY := 1.05 # from the start of one dash to the next
 const DASH := 3.0 # metres
 
+const HEAD := 1.58 # metres: his head's joint, as he stands
 const HEALTH := 100.0
 const SAFE_AFTER := 1.0 # seconds after a blow that nothing else can touch him
 const SAFE_DASH := 0.34 # and from the start of a dash
@@ -338,6 +339,13 @@ func _button(delta: float) -> void:
 # ---------------------------------------------------------------- what is done to him
 func dead() -> bool:
 	return state == DEAD
+
+
+## Metres his head is lower than when he stands, in a cut (the camera goes down with him).
+func low() -> float:
+	if state != SWING or leap.air or not anim.cuts(swing):
+		return 0.0
+	return clampf(HEAD - anim.bone_at("Head").origin.y * model.scale.x, 0.0, 0.42)
 
 
 func reeling() -> bool:
@@ -1739,7 +1747,8 @@ func _touch(m: Dictionary, a: Vector3, b: Vector3, way: Vector3) -> void:
 		hits[v] = true
 		var along: Vector3 = way.normalized()
 		var hard: float = m.damage * rage.hard(v.tough)
-		rage.fed(hard)
+		if not read: # (blood that he hardly draws gives him nothing)
+			rage.fed(hard)
 		v.hurt(hard, m.heavy, c[0], along, global_position, m.get("shove", 0.0) * rage.shove(), c[1], "head off" if swing == "ref_behead" else ("kick" if m.has("limb") else "blade"))
 		freeze = m.stop
 		_drag = m.get("drag", 0.07)

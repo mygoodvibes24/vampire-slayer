@@ -507,6 +507,8 @@ func shaken(from: Vector3) -> void:
 			anim.ease_from_here(0.16)
 	_lean_v += Vector3.UP.cross(away) * (2.0 if tough else 3.0)
 	if d < 4.0 and not tough:
+		if pack != null and pack.on:
+			away = pack.reels(self, away)
 		_reel(away)
 		_speed = away * lerpf(5.4, 2.2, d / 4.0)
 
@@ -1150,7 +1152,7 @@ func _blow_goes(delta: float) -> void:
 				_act(OWN[kin].bite, BITE, atan2(-_bite_way.x, -_bite_way.z), 1.0)
 				return
 		else:
-			_landed_it = hero.struck_by(_blow.damage * (pack.mild if health < health_max else 1.0) * (pack.ANSWER if mind.sly and pack.wise > 0.0 else 1.0), global_position, _blow.how)
+			_landed_it = hero.struck_by(_blow.damage * (pack.mild if health < health_max else 1.0) * (pack.answers() if mind.sly and pack.wise > 0.0 else 1.0), global_position, _blow.how)
 	if t >= _to():
 		state = STAND
 		_t = 0.0

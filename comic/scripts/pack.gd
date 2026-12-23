@@ -14,6 +14,8 @@ const TELLS := 7.0 # one who wakes wakes those this near
 const APART := 0.95 # radians between two who circle
 const LENS := 0.75 # radians to either side of the camera that they keep clear while they wait
 const THUMBS := [-0.60, -2.45] # and, on a phone, this sector of the picture, right of ahead: the buttons are there
+const ROOM := 3.2 # seconds from RAGE on in which that sector is kept clear in earnest, and
+const WIDER := [-0.28, -2.6] # so wide: he is to be seen flaring up, and whom he goes for
 const SLIP := 0.30 # how often the one a blow is meant for dodges it
 const SLIP_EVERY := [5.0, 2.6] # seconds, the same one and any of them
 
@@ -22,13 +24,13 @@ const SLIP_EVERY := [5.0, 2.6] # seconds, the same one and any of them
 ## come at faster, one more at a time, and step out of the shot as he pulls the trigger. Anything else he does in
 ## between, and it is forgotten.
 const SAME := 3
-const WILD := 1 # and so few of them while he rages: a wild man is easy to read, though he strikes harder
+const WILD := 3 # as many while he rages, and only those count then that are meant for somebody: he may hew about him
 const FORGET := 6.0 # seconds
 const SEEN := {"cut": 0.85, "kick": 0.85, "heavy": 1.0, "gun": 1.0} # how often they then slip it
 const SEEN_EVERY := 1.0 # seconds, the same one
 const CAUGHT := {"cut": 0.28, "kick": 0.4, "heavy": 0.15, "gun": 0.2} # what is left of a blow or a shot that finds him all the same
 const BLIND := 0.4 # and of a blade in his rage, which is faster and harder, still less
-const ANSWER := 1.75 # and how much harder he strikes back
+const ANSWER := [1.75, 2.6] # and how much harder he strikes back; and at one who rages and has nothing else
 
 var wise := 0.0 # 0..1
 var mild := 1.0 # how hard they strike, a share of it
@@ -51,6 +53,7 @@ var close := 1.0 # how near they wait, a share of their own way (hunter.gd WAYS 
 var crowd := 0 # how many there are at all
 var turns: Array = [] # those whose turn it is
 var since := 9.0 # seconds since the last of them struck out
+var room := 0.0 # seconds left of ROOM
 var _wait := 0.0
 var _bite_wait := 0.0
 var _slip_wait := 0.0
@@ -67,10 +70,19 @@ func setup(s: Node3D, h: Node3D, f: Array) -> void:
 	way.build_in(Vector2(-s.WS.STREET_HALF, s.FIRST_Z), Vector2(s.WS.STREET_HALF, s.LAST_Z), [s.walls, s.props])
 	hero.began.connect(_blow)
 	hero.steps_out = sees_shot
+	hero.rage.broke.connect(_flares)
 	hero.shot.connect(func(_a, _b, _c, _d, _e): _did("gun"))
 
 
+## RAGE: what they had learnt of him is worth nothing now.
+func _flares() -> void:
+	habits = 0
+	hero.read = false
+	room = ROOM
+
+
 func reset() -> void:
+	room = 0.0
 	turns.clear()
 	hero.read = false
 	habits = 0
@@ -87,6 +99,7 @@ func tick(delta: float) -> void:
 	if not on:
 		return
 	_wait -= delta
+	room -= delta
 	since += delta
 	_bite_wait -= delta
 	_slip_wait -= delta
@@ -101,7 +114,7 @@ func tick(delta: float) -> void:
 	if hero.dead() or hero.held_by != null or hero.reeling():
 		_wait = maxf(_wait, 0.45)
 		return
-	if _wait > 0.0 or turns.size() >= most + (1 if rushing() and crowd > most else 0):
+	if _wait > 0.0 or turns.size() >= most + (1 if (rushing() or _beaten()) and crowd > most else 0):
 		return
 	var best: Node3D = null
 	var least := 99.0
@@ -113,7 +126,7 @@ func tick(delta: float) -> void:
 			continue
 		var score: float = d + (0.0 if seen(v) else 2.0) - v.mind.waited * 0.6
 		if Settings.phone_mode and under_thumb(v): # (one of the others, rather)
-			score += 1.5
+			score += 1.5 if room <= 0.0 else 3.0
 		if v == hero.target and hero.attacking() and all.size() > 1: # (not the one who is just being cut down: his friends)
 			score += 2.5
 		if score < least:
@@ -149,12 +162,27 @@ func seen_through() -> bool:
 func caught(v: Node3D, how: String, heavy: bool) -> bool:
 	if not seen_through() or v.tough or not v.state in [v.STAND, v.ATTACK, v.DODGE] or not how in ["blade", "kick", "shot"]:
 		return false
-	return habit == {"blade": "heavy" if heavy and not hero.swing in hero.Swings.FURY else "cut", "kick": "kick", "shot": "gun"}[how]
+	return habit == {"blade": "heavy" if heavy and not _wild() else "cut", "kick": "kick", "shot": "gun"}[how]
+
+
+## A cut that comes of tapping ATTACK, however hard it falls: a row of his rage has a heavy one in it, and a long lunge
+## where nobody is near. Neither is a change.
+func _wild() -> bool:
+	return hero.swing in hero.Swings.FURY or (hero.rage.on() and hero.swing == "ref_lunge")
 
 
 ## He only shoots: no use in keeping away from him.
 func rushing() -> bool:
 	return wise > 0.0 and habit == "gun" and habits >= SAME
+
+
+## He rages, and still they know what comes: then they are not afraid of him, and come one more at a time.
+func _beaten() -> bool:
+	return hero.rage.on() and seen_through()
+
+
+func answers() -> float:
+	return ANSWER[1 if hero.rage.on() else 0]
 
 
 ## The one it is meant for knows it, and is out from under it.
@@ -195,8 +223,10 @@ func sees_shot(v: Node3D) -> bool:
 ## out of a row of blows that has him already, never twice running.
 func _blow(move: Dictionary) -> void:
 	var v: Node3D = hero.target
+	if on and hero.rage.on() and v == null: # (he hews at the air: that tells them nothing)
+		return
 	if on and not (move.has("dash") or move.has("grab") or move.has("down") or move.has("fire") or hero.swing == "ref_behead"):
-		_did("kick" if move.has("limb") else "heavy" if move.heavy and not hero.swing in hero.Swings.FURY else "cut") # (in his rage ATTACK has a heavy cut in its row)
+		_did("kick" if move.has("limb") else "heavy" if move.heavy and not _wild() else "cut") # (in his rage ATTACK has a heavy cut in its row)
 		if seen_through() and _slips_it(v):
 			return
 	if on and move.has("fire") and sees_shot(v):
@@ -239,6 +269,8 @@ func _ring(all: Array, delta: float) -> void:
 				all[j].mind.side += push
 	if cam == null or not cam.is_inside_tree():
 		return
+	if room > 0.0 and Settings.phone_mode:
+		_make_room(all)
 	var back := cam.global_position - hero.global_position # (and nobody waits where the camera stands)
 	for v in all:
 		var off := wrapf(v.mind.side - atan2(back.x, back.z), -PI, PI)
@@ -248,9 +280,34 @@ func _ring(all: Array, delta: float) -> void:
 			v.mind.drift = absf(v.mind.drift) * way
 		elif Settings.phone_mode:
 			off = wrapf(off - PI, -PI, PI) # (from straight ahead, to the left)
-			if off < THUMBS[0] and off > THUMBS[1]:
-				v.mind.side += minf(THUMBS[0] - off, 0.8) * minf(delta * 6.0, 0.6)
+			var of := _thumbs()
+			if off < of[0] and off > of[1]:
+				v.mind.side += minf(of[0] - off, 0.8) * minf(delta * (6.0 if room <= 0.0 else 14.0), 0.6)
 				v.mind.drift = absf(v.mind.drift)
+
+
+## He flares up: the nearest one is to be seen then. Where he is under the buttons the camera comes round to him, unless
+## the thumb is at it.
+func _make_room(all: Array) -> void:
+	var best: Node3D = null
+	var least := 6.0
+	for v in all:
+		if v.mind.away() < least:
+			least = v.mind.away()
+			best = v
+	if best != null and cam.has_method("heed"):
+		cam.heed(best, ROOM - room < 0.9)
+
+
+func _thumbs() -> Array:
+	return THUMBS if room <= 0.0 else WIDER
+
+
+## Which way he reels from the roar at `from`: on a phone not in under the buttons.
+func reels(v: Node3D, away: Vector3) -> Vector3:
+	if not Settings.phone_mode or not under_thumb(v):
+		return away
+	return (away + away.rotated(Vector3.UP, PI * 0.5) * 1.3).normalized()
 
 
 ## On a phone: is he where the buttons are?
@@ -260,7 +317,8 @@ func under_thumb(v: Node3D) -> bool:
 	var a := cam.global_position - hero.global_position
 	var b := v.global_position - hero.global_position
 	var off := wrapf(atan2(b.x, b.z) - atan2(a.x, a.z) - PI, -PI, PI)
-	return off < THUMBS[0] and off > THUMBS[1]
+	var of := _thumbs()
+	return off < of[0] and off > of[1]
 
 
 ## In his picture now: he can see it coming.
