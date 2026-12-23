@@ -42,7 +42,7 @@ var state := CALM
 var t := 0.0 # seconds in this state
 var left := 0.0
 var human := false
-var always := false # Practice, when the option says so: every fight begins full
+var always := false # Practice, when the option says so: it is full again at once
 var hush := Callable() # true while there is a scene, or nobody plays
 var look := 0.0 # 0..1 how much of it is to be seen
 var gore := 0.0 # 0..1 how much blood is on him
@@ -215,7 +215,7 @@ func tick(delta: float) -> void:
 	match state:
 		CALM:
 			look = move_toward(look, 0.0, delta * 0.9)
-			if always and anger < 1.0 and _tired <= 0.0 and not foes(7.0).is_empty():
+			if always and anger < 1.0 and _tired <= 0.0:
 				anger = 1.0
 			if anger >= 1.0 and not _told:
 				full.emit()

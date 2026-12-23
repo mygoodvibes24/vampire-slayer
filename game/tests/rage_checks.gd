@@ -182,6 +182,12 @@ func _presses() -> void:
 		high += 1 if r.breaking() and h.leap.air else 0
 	check("pressed in the air it comes when he lands", broke.size() if up and high == 0 else 0, 1, 1)
 	h.not_yet.disconnect(said)
+	# the option in Practice
+	got = await _there([["driver", OPEN + Vector3(0, 0, -30.0), 0.0, true]])
+	r.always = true
+	await step(0.1)
+	check("Practice, rage ready: full at once", r.anger, 1, 1)
+	r.always = false
 
 
 ## The button on the phone, by a finger; the key and the pad.
