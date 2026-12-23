@@ -25,14 +25,14 @@ const LOST := 24.0 # metres: one who hunts him and has fallen so far behind for 
 const LOST_FOR := 5.0
 ## What he can do besides, told once each, at the moment it matters, if he has not found it out himself: [with a thumb, with keys].
 const HINTS := {
-	"rage": ["RAGE is full: tap it", "Your rage is full: Q lets it out"],
-	"dash": ["Tap RUN as they strike: you dash clear", "Tap Shift as they strike: you dash clear"],
-	"heavy": ["Hold ATTACK for a heavy cut", "Hold the button for a heavy cut"],
+	"rage": ["RAGE is full: tap it", "Your rage is full: {rage} lets it out"],
+	"dash": ["Tap RUN as they strike: you dash clear", "Tap {sprint} as they strike: you dash clear"],
+	"heavy": ["Hold ATTACK for a heavy cut", "Hold {attack} for a heavy cut"],
 }
 ## And whenever they have seen through him (pack.gd `learnt`).
 const LEARNT := {
-	"cut": ["They know that cut. KICK, or the GUN", "They know that cut. Kick (F), or the gun (G)"],
-	"heavy": ["They see it coming. Quicker: KICK, or the GUN", "They see it coming. Quicker: kick (F), or the gun (G)"],
+	"cut": ["They know that cut. KICK, or the GUN", "They know that cut. Kick ({kick}), or the gun ({gun})"],
+	"heavy": ["They see it coming. Quicker: KICK, or the GUN", "They see it coming. Quicker: kick ({kick}), or the gun ({gun})"],
 	"kick": ["They know that kick. Use the sword", "They know that kick. Use the sword"],
 	"gun": ["They see the shots coming. Go in with the sword", "They see the shots coming. Go in with the sword"],
 }
@@ -97,7 +97,7 @@ func _learnt(what: String) -> void:
 	if on and running and not known.has("not " + what):
 		known["not " + what] = true
 		_hint_t = HINT + 1.0
-		main._say(LEARNT[what][0 if Settings.phone_mode else 1], HINT)
+		main._say(Controls.say(LEARNT[what][0], LEARNT[what][1]), HINT)
 
 
 ## One line at a time, and none over another.
@@ -121,8 +121,8 @@ func _hints(live: Array, delta: float) -> void:
 func _hint(n: String, button: String) -> void:
 	known[n] = true
 	_hint_t = HINT + 1.0
-	main._say(HINTS[n][0 if Settings.phone_mode else 1], HINT)
-	if Settings.phone_mode:
+	main._say(Controls.say(HINTS[n][0], HINTS[n][1]), HINT)
+	if Controls.by_touch():
 		main.touch.show_me = button
 
 
@@ -201,7 +201,7 @@ func tick(delta: float) -> void:
 	if ended:
 		_card_t += delta
 		_card.modulate.a = clampf(_card_t / 1.2, 0.0, 1.0)
-		if _card_t > 1.2 and not _again.has_focus() and not Settings.phone_mode:
+		if _card_t > 1.2 and _card.get_viewport().gui_get_focus_owner() == null and not Controls.by_touch():
 			_again.grab_focus()
 		return
 	_first_aid(p, delta)
@@ -276,7 +276,7 @@ func _after() -> void:
 		main._say("Take a breath. There are bandages on the bench under the lamp", 5.0)
 	else:
 		var hurt: bool = main.hero.health < 70.0 and main.hero.bandages > 0
-		main._say(("Bandage yourself (%s), then go on" % ("the cross, top left" if Settings.phone_mode else "H")) if hurt else "Go on down the street", 4.5)
+		main._say(("Bandage yourself (%s), then go on" % Controls.say("the cross, top left", "{heal}")) if hurt else "Go on down the street", 4.5)
 
 
 ## One who hunts him and cannot find to him any more is put nearer again, where he does not look.
@@ -330,7 +330,7 @@ func _smiling(delta: float) -> void:
 		her.looks_to = null
 		main.pack.on = true
 		her.mind.rouse(0.05)
-		main._say("ATTACK, KICK and GUN run on into each other" if Settings.phone_mode else "Click: sword    F: kick    G: gun    Shift, tapped: out of the way", 5.0)
+		main._say(Controls.say("ATTACK, KICK and GUN run on into each other", "{attack}: sword    {kick}: kick    {gun}: gun    {sprint}, tapped: out of the way"), 5.0)
 
 
 func _end_cut() -> void:
@@ -415,7 +415,7 @@ func _first_aid(p: Vector3, _delta: float) -> void:
 		main.hero.bandages = main.hero.BANDAGES
 		main.hero.health = minf(main.hero.health + 40.0, main.hero.HEALTH)
 		main.sound.play("cloth", BOX, 4.0)
-		main._say("Bandages. %s: put one on" % ("The cross, top left" if Settings.phone_mode else "H"), 4.5)
+		main._say("Bandages. %s: put one on" % Controls.say("The cross, top left", "{heal}"), 4.5)
 
 
 # ---------------------------------------------------------------- the end of the street

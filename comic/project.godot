@@ -11,6 +11,7 @@ boot_splash/show_image=false
 [autoload]
 
 Settings="*res://scripts/settings.gd"
+Controls="*res://scripts/controls.gd"
 
 [display]
 

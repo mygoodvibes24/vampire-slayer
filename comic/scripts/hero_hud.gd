@@ -11,7 +11,6 @@ var hero: Node3D
 var cam: Camera3D
 var margins := Vector4.ZERO
 var phone := false
-var pad := false # the last thing pressed was a gamepad
 var rage := 0.0 # how dark the edges are with it (main.gd)
 var night := 0.0 # 0..1: he is dead, the picture goes dark
 var _shown := 100.0
@@ -121,8 +120,8 @@ func _line() -> void:
 		draw_rect(Rect2(p, Vector2(22, 12)), Color(BONE, (0.85 if there else 0.16) * maxf(a, 0.55)), there, -1.0 if there else 1.5)
 		if there:
 			draw_rect(Rect2(p + Vector2(9, 0), Vector2(4, 12)), Color(BLOOD, 0.8 * maxf(a, 0.55)))
-	if not phone and hero.bandages > 0 and hero.health < 60.0 and hero.binding < 0.0:
-		_words("D-pad up: bandage" if pad else "H: bandage", at + Vector2(100, 37), 19, Color(BONE, 0.85), false)
+	if not Controls.by_touch() and hero.bandages > 0 and hero.health < 60.0 and hero.binding < 0.0:
+		_words(Controls.fill("{heal}: bandage"), at + Vector2(100, 37), 19, Color(BONE, 0.85), false)
 
 
 func _sides() -> void:
@@ -158,8 +157,10 @@ func _loose() -> void:
 	draw_arc(c, big, 0, TAU, 40, Color(BONE, 0.35), 5.0, true)
 	if done > 0.0:
 		draw_arc(c, big, -PI * 0.5, -PI * 0.5 + TAU * done, 40, Color(0.95, 0.2, 0.12), 8.0, true)
-	_words("TAP" if phone else ("A" if pad else "SPACE"), c + Vector2(0, 9), 26, BONE, true)
-	_words("Tap, tap: tear loose!" if phone else "Press again and again: tear loose!", c + Vector2(0, big + 40), 27, BONE, true)
+	var press: String = Controls.say("TAP", "{jump}").to_upper()
+	var wide := ThemeDB.fallback_font.get_string_size(press, HORIZONTAL_ALIGNMENT_LEFT, -1, 26).x
+	_words(press, c + Vector2(0, 9), int(clampf(26.0 * 84.0 / wide, 15.0, 26.0)), BONE, true)
+	_words("Tap, tap: tear loose!" if Controls.by_touch() else "Press again and again: tear loose!", c + Vector2(0, big + 40), 27, BONE, true)
 
 
 func _words(s: String, at: Vector2, px: int, col: Color, middle: bool) -> void:

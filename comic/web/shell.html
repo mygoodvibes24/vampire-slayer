@@ -55,14 +55,15 @@ addEventListener('error', (e) => { if (!ready && e.message) fail(e.error || e.me
 addEventListener('unhandledrejection', (e) => { if (!ready) fail(e.reason); });
 
 // ---- what the game asks this page for
-window.vsStore = (() => {
-	const key = 'vampire-slayer.settings';
+const store = (key) => {
 	let kept = '';
 	return {
 		get() { try { return localStorage.getItem(key) || kept; } catch (e) { return kept; } },
 		set(s) { kept = s; try { localStorage.setItem(key, s); } catch (e) { /* lasts for this visit only */ } },
 	};
-})();
+};
+window.vsStore = store('vampire-slayer.settings');
+window.vsControls = store('vampire-slayer.controls'); // (by itself: the other game writes the settings anew without them)
 window.vsSafe = () => { // the notch and home bar, as shares of the picture: left, top, right, bottom
 	const c = getComputedStyle($('edge'));
 	const f = (v, of) => (parseFloat(v) || 0) / Math.max(of, 1);

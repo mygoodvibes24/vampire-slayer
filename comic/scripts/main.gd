@@ -19,6 +19,7 @@ const HealthBars = preload("res://scripts/health_bars.gd")
 const HeroHud = preload("res://scripts/hero_hud.gd")
 const Traffic = preload("res://scripts/traffic.gd")
 const Story = preload("res://scripts/story.gd")
+const ControlsPage = preload("res://scripts/controls_page.gd")
 const MOUSE_LOOK := 0.0023
 const TOUCH_LOOK := 0.0042
 const PAD_LOOK := 2.4
@@ -70,6 +71,7 @@ var _lost := -1.0 # and since he did
 var _lonely := 0.0 # seconds that none of them has been in the picture
 var shades := preload("res://scripts/shades.gd").new() # the red shadows of his body in the rage
 var _menu: Control
+var page: ControlsPage # what does what, from Pause
 var _heart := 0.0
 var _beats := 0
 var traffic: Traffic
@@ -78,7 +80,6 @@ var story: Story
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
-	_actions()
 	street = Street.new()
 	add_child(street)
 	street.build()
@@ -136,6 +137,10 @@ func _ready() -> void:
 	toast.add_theme_constant_override("outline_size", 10)
 	hud.add_child(toast)
 	_pause_menu()
+	page = ControlsPage.new()
+	page.main = self
+	hud.add_child(page)
+	page.closed.connect(_back_to_menu)
 	fps = Label.new()
 	fps.position = Vector2(20, 130)
 	hud.add_child(fps)
@@ -148,6 +153,7 @@ func _ready() -> void:
 	add_child(story)
 	story.setup(self)
 	Settings.changed.connect(_layout)
+	Input.joy_connection_changed.connect(func(_dev, there): if not there: hero.attack_clear()) # (nothing stays pressed)
 	get_viewport().size_changed.connect(_layout)
 	_layout()
 	if stage != "dummies":
@@ -157,7 +163,7 @@ func _ready() -> void:
 		_ladies()
 	begin(stage)
 	if stage != "street":
-		_say("ATTACK, KICK and GUN run on into each other" if Settings.phone_mode else "Click: sword (hold: heavy)    F or right click: kick    G: gun    Space: jump    Shift: run, tap to dash    C: camera", 5.0)
+		_say("ATTACK, KICK and GUN run on into each other" if Controls.by_touch() else Controls.fill("{attack}: sword (hold: heavy)    {kick+}: kick    {gun}: gun    {jump}: jump    {sprint}: run, tap to dash    {cam}: camera"), 5.0)
 	effects.warm(cam.global_position - cam.global_basis.z * 3.0)
 	var warm := vampires.duplicate()
 	for v in warm: # (their fire is drawn once too)
@@ -360,7 +366,7 @@ func _fight(delta: float) -> void:
 		_lost = maxf(_lost, 0.0) + delta
 		hero_hud.night = clampf((_lost - 0.9) / 0.8, 0.0, 1.0) * 0.62
 		if _lost > DEAD_FOR:
-			_say("They have him.   %s: again" % ("Tap" if Settings.phone_mode else "Any button"), 1.0)
+			_say("They have him.   %s: again" % ("Tap" if Controls.by_touch() else "Any button"), 1.0)
 	elif stage == "street":
 		pass
 	elif not vampires.any(func(v): return v.alive()):
@@ -375,13 +381,13 @@ func _fight(delta: float) -> void:
 
 ## He lies dead: any button at all, and the same fight begins anew.
 func _input(e: InputEvent) -> void:
-	if story.cutting() and (e is InputEventKey or e is InputEventMouseButton or e is InputEventJoypadButton or e is InputEventScreenTouch) and e.pressed and not e.is_action("pause"):
+	if story.cutting() and (e is InputEventKey or e is InputEventMouseButton or e is InputEventJoypadButton or e is InputEventScreenTouch) and e.pressed and not Controls.is_pause(e):
 		story.skip()
 		get_viewport().set_input_as_handled()
 		return
 	if _lost < DEAD_FOR or get_tree().paused:
 		return
-	if (e is InputEventKey or e is InputEventMouseButton or e is InputEventJoypadButton or e is InputEventScreenTouch) and e.pressed and not e.is_echo():
+	if (e is InputEventKey or e is InputEventMouseButton or e is InputEventJoypadButton or e is InputEventScreenTouch) and e.pressed and not e.is_echo() and not Controls.is_pause(e):
 		touch.reset()
 		_say("", 0.0)
 		if stage == "street":
@@ -419,16 +425,17 @@ func _pause_menu() -> void:
 	for c: VBoxContainer in cols:
 		c.add_theme_constant_override("separation", 12)
 		two.add_child(c)
-	for k in [[0, "Go on", "", 0], [0, "Merrow Street, from the start", "street", 0], [1, "Fight one vampire", "fight", 0], [1, "Fight a group", "fight", 1], [1, "The woman in red", "fight", 0, "woman"], [1, "Two men, two women", "fight", 0, "mixed"], [1, "Practice dummies", "dummies", 0]]:
+	for k in [[0, "Go on", "", 0], [0, "Merrow Street, from the start", "street", 0], [0, "Controls", "controls", 0], [1, "Fight one vampire", "fight", 0], [1, "Fight a group", "fight", 1], [1, "The woman in red", "fight", 0, "woman"], [1, "Two men, two women", "fight", 0, "mixed"], [1, "Practice dummies", "dummies", 0]]:
 		var b := Button.new()
 		b.text = k[1]
 		b.custom_minimum_size = Vector2(410, 62)
 		b.add_theme_font_size_override("font_size", 26)
-		b.add_theme_stylebox_override("normal", _box(Color(0.13, 0.11, 0.135), Color(0.30, 0.27, 0.31), 2, 8))
-		b.add_theme_stylebox_override("hover", _box(Color(0.25, 0.07, 0.08), Color(0.75, 0.14, 0.13), 2, 8))
-		b.add_theme_stylebox_override("pressed", _box(Color(0.45, 0.07, 0.07), Color(0.9, 0.3, 0.25), 2, 8))
-		b.add_theme_stylebox_override("focus", _box(Color(0, 0, 0, 0), Color(0.88, 0.84, 0.80), 2, 8))
+		dress(b)
 		b.pressed.connect(func():
+			if k[2] == "controls":
+				_menu.visible = false
+				page.open()
+				return
 			_pause()
 			if k[2] != "":
 				begin(k[2], k[3], k[4] if k.size() > 4 else "men"))
@@ -438,6 +445,25 @@ func _pause_menu() -> void:
 		Settings.music_volume = v
 		Settings.set_option("sound_volume", v))
 	_slider(cols[0], "Look speed", 0.4, 2.2, Settings.look_speed, func(v: float): Settings.set_option("look_speed", v))
+
+
+func dress(b: Button) -> void:
+	b.add_theme_stylebox_override("normal", _box(Color(0.13, 0.11, 0.135), Color(0.30, 0.27, 0.31), 2, 8))
+	b.add_theme_stylebox_override("hover", _box(Color(0.25, 0.07, 0.08), Color(0.75, 0.14, 0.13), 2, 8))
+	b.add_theme_stylebox_override("pressed", _box(Color(0.45, 0.07, 0.07), Color(0.9, 0.3, 0.25), 2, 8))
+	b.add_theme_stylebox_override("focus", _box(Color(0, 0, 0, 0), Color(0.88, 0.84, 0.80), 2, 8))
+
+
+## From the page of the controls, to the button that led there.
+func _back_to_menu() -> void:
+	if get_tree().paused:
+		_menu.visible = true
+		if not Controls.by_touch():
+			_menu_button("Controls").grab_focus()
+
+
+func _menu_button(t: String) -> Button:
+	return _menu.find_children("*", "Button", true, false).filter(func(b): return b.text == t)[0]
 
 
 func _box(fill: Color, edge: Color, wide: int, room: int) -> StyleBoxFlat:
@@ -568,30 +594,6 @@ func _shot(from: Vector3, to: Vector3, who: Node, _zone: String, normal: Vector3
 		sound.play("ricochet", to, 0.0, randf_range(0.85, 1.15))
 
 
-func _actions() -> void:
-	var keys := {"heal": [KEY_H], "rage": [KEY_Q], "left": [KEY_A, KEY_LEFT], "right": [KEY_D, KEY_RIGHT], "forward": [KEY_W, KEY_UP], "back": [KEY_S, KEY_DOWN], "sprint": [KEY_SHIFT], "cam": [KEY_C], "pause": [KEY_ESCAPE, KEY_P], "kick": [KEY_F], "gun": [KEY_G], "reload": [KEY_R], "jump": [KEY_SPACE]}
-	var axes := {"left": [JOY_AXIS_LEFT_X, -1.0], "right": [JOY_AXIS_LEFT_X, 1.0], "forward": [JOY_AXIS_LEFT_Y, -1.0], "back": [JOY_AXIS_LEFT_Y, 1.0],
-		"attack": [JOY_AXIS_TRIGGER_RIGHT, 1.0], "gun": [JOY_AXIS_TRIGGER_LEFT, 1.0], "look_left": [JOY_AXIS_RIGHT_X, -1.0], "look_right": [JOY_AXIS_RIGHT_X, 1.0], "look_up": [JOY_AXIS_RIGHT_Y, -1.0], "look_down": [JOY_AXIS_RIGHT_Y, 1.0]}
-	var pads := {"sprint": [JOY_BUTTON_LEFT_SHOULDER, JOY_BUTTON_LEFT_STICK], "jump": [JOY_BUTTON_A], "kick": [JOY_BUTTON_B, JOY_BUTTON_RIGHT_SHOULDER], "cam": [JOY_BUTTON_Y], "pause": [JOY_BUTTON_START], "attack": [JOY_BUTTON_X], "reload": [JOY_BUTTON_DPAD_DOWN], "rage": [JOY_BUTTON_RIGHT_STICK, JOY_BUTTON_DPAD_LEFT], "heal": [JOY_BUTTON_DPAD_UP]}
-	for n in ["left", "right", "forward", "back", "sprint", "cam", "pause", "attack", "kick", "gun", "reload", "rage", "heal", "jump", "look_left", "look_right", "look_up", "look_down"]:
-		if InputMap.has_action(n):
-			continue
-		InputMap.add_action(n, 0.18 if not n in ["attack", "gun"] else 0.4)
-		for k in keys.get(n, []):
-			var e := InputEventKey.new()
-			e.physical_keycode = k
-			InputMap.action_add_event(n, e)
-		for b in pads.get(n, []):
-			var e := InputEventJoypadButton.new()
-			e.button_index = b
-			InputMap.action_add_event(n, e)
-		if axes.has(n):
-			var e := InputEventJoypadMotion.new()
-			e.axis = axes[n][0]
-			e.axis_value = axes[n][1]
-			InputMap.action_add_event(n, e)
-
-
 func _layout() -> void:
 	var m: Vector4 = Settings.safe_margins()
 	touch.margins = m
@@ -627,10 +629,11 @@ func _pause() -> void:
 	hero.attack_clear()
 	_locked = false
 	_menu.visible = on
+	page.shut()
 	if on:
 		hud.move_child(_menu, -1)
-		if not Settings.phone_mode:
-			(_menu.find_children("*", "Button", true, false)[0] as Button).grab_focus()
+		if not Controls.by_touch():
+			_menu_button("Go on").grab_focus()
 	_layout()
 	if on:
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
@@ -655,62 +658,58 @@ func _notification(what: int) -> void:
 func _unhandled_input(e: InputEvent) -> void:
 	if e is InputEventKey or e is InputEventMouseButton:
 		sound.start()
-	if e.is_action_pressed("pause"):
+	var does: Array = Controls.read(e)
+	if does.any(func(q): return q[0] == "pause" and q[1]):
 		_pause()
 		return
 	if get_tree().paused:
 		if e is InputEventMouseButton and e.pressed:
 			_pause()
+		elif _menu.visible and get_viewport().gui_get_focus_owner() == null and ["ui_up", "ui_down", "ui_left", "ui_right", "ui_accept"].any(func(a): return e.is_action_pressed(a)):
+			_menu_button("Go on").grab_focus() # (it was opened with a thumb)
 		return
 	if story.ended or story.cutting():
 		return
 	if e.is_echo():
 		return
-	if e.is_action_pressed("cam"):
-		_next_cam()
-	elif e.is_action_pressed("attack"):
-		hero.attack_down()
-	elif e.is_action_released("attack"):
-		hero.attack_up()
-	elif e.is_action_pressed("kick"):
-		if hero.aiming and e is InputEventJoypadButton and e.button_index == JOY_BUTTON_RIGHT_SHOULDER:
-			hero.attack_down() # (LT held, RB fires)
-		else:
-			hero.kick_down()
-	elif e.is_action_pressed("gun"):
-		hero.gun_down()
-	elif e.is_action_released("gun"):
-		hero.gun_up()
-	elif e.is_action_pressed("jump"):
-		hero.jump_down()
-	elif e.is_action_pressed("sprint"):
-		hero.run_down()
-	elif e.is_action_released("sprint"):
-		hero.run_up()
-	elif e.is_action_pressed("rage"):
-		hero.rage_down()
-	elif e.is_action_pressed("heal"):
-		hero.heal_down()
-	elif e.is_action_pressed("reload"):
-		hero.reload_down()
-	elif not Settings.phone_mode:
-		if e is InputEventMouseButton:
-			if e.pressed and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
-				_grab_mouse()
-			if e.button_index == MOUSE_BUTTON_LEFT:
-				if e.pressed:
-					hero.attack_down()
-				else:
-					hero.attack_up()
-			elif e.button_index == MOUSE_BUTTON_RIGHT and e.pressed:
+	if not Settings.phone_mode and e is InputEventMouseButton and e.pressed and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
+		_grab_mouse()
+	for q in does:
+		_does(q[0], q[1], q[2])
+	if e is InputEventMouseMotion and not Settings.phone_mode and _quiet <= 0.0 and (Input.mouse_mode == Input.MOUSE_MODE_CAPTURED or e.button_mask != 0):
+		_look((e.relative as Vector2).limit_length(160.0) * MOUSE_LOOK)
+
+
+## A move begins, or its button is let go. `place`: which of the move's buttons it was (controls.gd).
+func _does(move: String, down: bool, place: int) -> void:
+	match [move, down]:
+		["cam", true]:
+			_next_cam()
+		["attack", true]:
+			hero.attack_down()
+		["attack", false]:
+			hero.attack_up()
+		["kick", true]:
+			if hero.aiming and Controls.last == "pad" and place == 1:
+				hero.attack_down() # (LT held, RB fires)
+			else:
 				hero.kick_down()
-			elif e.button_index == MOUSE_BUTTON_MIDDLE:
-				if e.pressed:
-					hero.gun_down()
-				else:
-					hero.gun_up()
-		elif e is InputEventMouseMotion and _quiet <= 0.0 and (Input.mouse_mode == Input.MOUSE_MODE_CAPTURED or e.button_mask != 0):
-			_look((e.relative as Vector2).limit_length(160.0) * MOUSE_LOOK)
+		["gun", true]:
+			hero.gun_down()
+		["gun", false]:
+			hero.gun_up()
+		["jump", true]:
+			hero.jump_down()
+		["sprint", true]:
+			hero.run_down()
+		["sprint", false]:
+			hero.run_up()
+		["rage", true]:
+			hero.rage_down()
+		["heal", true]:
+			hero.heal_down()
+		["reload", true]:
+			hero.reload_down()
 
 
 func _look(d: Vector2) -> void:
@@ -818,20 +817,20 @@ func _process(delta: float) -> void:
 			sound.play("heart", null, 1.0, 1.1)
 			if _beats % 5 == 0:
 				sound.play("breath", null, -3.0, 0.95)
-	var s := Input.get_vector("left", "right", "back", "forward")
+	var s: Vector2 = Controls.walk()
 	if Settings.phone_mode:
 		if touch.stick.length() > s.length():
 			s = touch.stick
 		var l := touch.take_look() * TOUCH_LOOK
 		if l != Vector2.ZERO:
 			_look(l)
-	var turn := Input.get_vector("look_left", "look_right", "look_up", "look_down")
+	var turn: Vector2 = Controls.look()
 	if turn != Vector2.ZERO:
 		_look(turn * turn.length() * PAD_LOOK * delta)
 	if story.ended or story.cutting():
 		s = Vector2.ZERO
 	hero.stick = s
-	hero.sprint = (Input.is_action_pressed("sprint") or touch.run_on) and s.length() > 0.1
+	hero.sprint = (Controls.runs() or touch.run_on) and s.length() > 0.1
 	hero.cam_yaw = cam.yaw
 	var near := false
 	for v in folk:
