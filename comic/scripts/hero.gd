@@ -870,7 +870,7 @@ func _fly_move(m: Dictionary, delta: float) -> void:
 	if down:
 		landed.emit(leap.hard)
 		if swing_t < m.land: # sooner than he thought
-			anim.ease_from_here(0.20)
+			anim.ease_from_here(0.24)
 			swing_r += m.land - swing_t
 			swing_t = m.land
 
@@ -1460,6 +1460,7 @@ func find_target(any := false, reach := Swings.REACH, cone := Swings.CONE) -> No
 
 func _begin(n: String) -> void:
 	var m: Dictionary = Swings.ALL[n]
+	var kicked: bool = state == SWING and swing != "" and Swings.ALL[swing].has("limb")
 	state = SWING
 	swing = n
 	swing_r = 0.0
@@ -1494,7 +1495,7 @@ func _begin(n: String) -> void:
 	began.emit(m)
 	_fly_was = []
 	_gone = 0.0
-	var ease := 0.22 if m.has("fire") else 0.17 if m.has("limb") and _kicks > 1 else 0.15 if m.heavy else 0.12
+	var ease := 0.22 if m.has("fire") else 0.17 if m.has("limb") and _kicks > 1 else 0.20 if m.has("air") else 0.16 if m.heavy or kicked else 0.12
 	anim.begin(ease * (1.35 if rage.on() else 1.0)) # (his rage makes the moves faster: from one to the next he has as long)
 	anim.raise = 0.0
 	var scl := model.scale.x

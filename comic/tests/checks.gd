@@ -72,6 +72,8 @@ func _run() -> void:
 		await _cutting(n, CUTS[n])
 		await _lands(n)
 	await _flows()
+	print("BETWEEN TWO BLOWS")
+	await _jerks()
 	root.size = size
 	print("CHAINS")
 	for c in CHAINS:
@@ -348,6 +350,37 @@ func _flows() -> void:
 		tip = now
 	ok(names.slice(0, 4) == h.Swings.QUICK, "ATTACK over and over: %s" % ", ".join(names))
 	ok(worst_ < 0.09, "and the blade is never still between two cuts for longer than %.2f s" % worst_)
+
+
+## Every ordered pair of blows, a quick press and a slow one, and again in his rage: no leap from one picture to the next.
+## (The limits for hands and boots are those of a fast blow itself, a fist at 30 m/s, the boot of a kick at 27; his rage
+## plays every blow that much faster.)
+func _jerks() -> void:
+	const Jerks := preload("res://tests/jerks.gd")
+	var homes: Array = main.dummies.map(func(d): return d.global_position)
+	for rage in [false, true]:
+		var j = Jerks.new(main)
+		var n := 0
+		for a in Jerks.BLOWS:
+			for b in Jerks.BLOWS:
+				for gap in ([18, 27] if rage else [16, 20, 25, 30]):
+					await j.pair(a, b, gap, n % 4, rage)
+					n += 1
+				n += 1
+		var say := " in his rage" if rage else ""
+		ok(j.began > j.pairs * 0.8, "%d pairs of blows%s, and in %d of them the second one comes" % [j.pairs, say, j.began])
+		var fast: float = 1.25 if rage else 1.0
+		for p in j.most:
+			var limit: float = 0.10 if p == "head" else 0.45 if p.ends_with("boot") else 0.50 * fast
+			var turn: float = 0.12 if p == "head" else 0.36 * fast if p.ends_with("boot") else 0.45 * fast
+			ok(j.most[p][0] <= limit, "his %s goes %.2f m at most in one picture beyond his own travel%s (%.2f; %s)" % [p, j.most[p][0], say, limit, j.most[p][1]])
+			ok(j.turns[p][0] <= turn, "and that is %.2f m at most more or less than in the one before (%.2f; %s)" % [j.turns[p][0], turn, j.turns[p][1]])
+	for k in ["forward", "sprint"]:
+		Input.action_release(k)
+	for i in homes.size():
+		main.dummies[i].global_position = homes[i]
+	h.rage.reset()
+	h.revive()
 
 
 func _chain(c: String, close: bool) -> void:

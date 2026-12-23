@@ -241,6 +241,8 @@ func twist(delta: float) -> void:
 	var face := chest * Vector3.BACK
 	var to := _to()
 	var now := wrapf(atan2(to.x, to.z) - atan2(face.x, face.z), -PI, PI) # from his chest to it, to his left
+	if not _fresh and absf(now) > 2.0 and absf(_round.x) > 0.3 and now * _round.x < 0.0: # (right behind him: he stays turned the way he is)
+		now += TAU * signf(_round.x)
 	var turn := 0.0
 	if style == "eye":
 		turn = now - BLADED
@@ -248,7 +250,7 @@ func twist(delta: float) -> void:
 		turn = now - clampf(now, 0.10, 1.35)
 	turn = clampf(turn, -1.35, 1.35)
 	# (from the hip to his eyes, or over to another one, his chest comes round; it does not click over)
-	_round = Vector2(turn, turn) if _fresh else Vector2(lerpf(_round.x, turn, 1.0 - exp(-45.0 * delta)), _round.y)
+	_round = Vector2(turn, turn) * 0.5 if _fresh else Vector2(move_toward(_round.x, lerpf(_round.x, turn, 1.0 - exp(-45.0 * delta)), 14.0 * delta), _round.y)
 	_round.y = lerpf(_round.y, _round.x, 1.0 - exp(-45.0 * delta))
 	turn = _round.y * share
 	for b in ["Spine02", "Spine01", "Spine"]:

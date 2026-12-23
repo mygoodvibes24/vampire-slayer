@@ -321,7 +321,7 @@ func take_off(v: float, left: bool) -> void:
 	_run_leap = smoothstep(1.4, 3.0, v)
 	_pins.clear()
 	_slack.clear()
-	ease_from_here(0.13)
+	ease_from_here(0.19 if _fade > 0.0 else 0.13)
 
 
 ## One moment of a flight.
