@@ -55,6 +55,7 @@ func _run() -> void:
 	ok(cuts >= 25 and cuts_seen >= cuts * 0.8, "one sees whom he cuts: %d of %d times (at least four in five)" % [cuts_seen, cuts])
 	await _see()
 	await _told()
+	await _rages()
 	_budget()
 	await _menu()
 	print("\n%d ok, %d failed" % [good, bad])
@@ -291,7 +292,7 @@ func _see() -> void:
 		v = await _behind(side)
 		var t := 0.0
 		var was: float = main.cam.yaw
-		var v0 := 0.0
+		var v0: float = main.cam._yaw_v # (it may be on its way already)
 		while t < 1.5 and not _shows(v.chest_at()):
 			await step()
 			t += TICK
@@ -571,9 +572,58 @@ func _end_to_end_shut() -> void:
 
 
 ## (what the picture costs is counted from the scene itself: without a screen nothing is drawn)
+## The red shadows of his body, and how long it lasts.
+func _rages() -> void:
+	print("HIS RAGE")
+	main.begin("fight", 1)
+	for v in main.vampires:
+		v.mind.awake = true
+	h.safe_t = 99.0
+	h.rage.anger = 1.0
+	h.rage.let_out()
+	var most := 0
+	var before := 0
+	var bot = Bot.new(main)
+	var lasts := 0.0
+	var still := 0.0
+	var fast := 0.0
+	for i in 60 * 20:
+		h.health = h.HEALTH
+		for v in main.vampires:
+			v.health = v.health_max
+		if lasts > 1.0 and lasts < 4.0:
+			bot.tick(TICK)
+		elif bot != null and lasts >= 4.0:
+			bot.tick(0.6)
+			bot = null
+		await step()
+		if h.rage.on():
+			lasts += TICK
+			var ahead: Vector3 = -main.cam.global_basis.z * Vector3(1, 0, 1)
+			for s in main.shades.lot:
+				if s.sk.visible:
+					var by: Vector3 = s.sk.global_position - h.global_position
+					before += 1 if by.dot(ahead) < 0.0 else 0
+					fast = maxf(fast, s.much)
+			most = maxi(most, main.shades.out)
+			if lasts > 11.0:
+				still = maxf(still, main.shades.lot.reduce(func(a, s): return maxf(a, s.much if s.sk.visible else 0.0), 0.0))
+		elif lasts > 1.0:
+			break
+	ok(lasts > 12.5 and lasts < 14.0, "it lasts %.1f s" % lasts)
+	ok(most >= 4 and most <= 5 and fast > 0.9, "%d red shadows of his body at once while he fights" % most)
+	ok(before == 0, "none of them ever between him and the camera")
+	for i in 40:
+		await step()
+	ok(main.shades.out == 0, "and none half a second after it is over")
+	h.safe_t = 0.0
+
+
 func _budget() -> void:
 	print("WHAT IT COSTS A PHONE")
 	main.begin("street", main.story.FIGHTS.size() - 1)
+	for s in main.shades.lot: # (his rage and all its red shadows with it)
+		s.sk.visible = true
 	var draws := 0
 	var tris := 0
 	var people := 0
@@ -593,6 +643,7 @@ func _budget() -> void:
 				tris += (k if k > 0 else mesh.surface_get_array_len(s)) / 3 * n
 			else:
 				tris += 2 * n
+	main.shades.clear()
 	ok(draws <= DRAWS, "the biggest fight with everything in the street before him at once: %d draw calls (at most %d)" % [draws, DRAWS])
 	ok(tris <= TRIANGLES, "and %d triangles (at most %d)" % [tris, TRIANGLES])
 

@@ -111,7 +111,7 @@ func broken(secs: float) -> void:
 ## He has seen the other one's rage from `d` metres away. Some hang back for it, longer the nearer it was; one of them at
 ## least never does.
 func daunted(d: float) -> void:
-	if v.tough or v.proud:
+	if v.tough or v.proud or pack.seen_through():
 		return
 	var brave: bool = pack.hunting().all(func(o): return o == v or o.mind.fear > 0.0)
 	if brave or randf() < 0.35:

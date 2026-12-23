@@ -22,6 +22,7 @@ const SLIP_EVERY := [5.0, 2.6] # seconds, the same one and any of them
 ## come at faster, one more at a time, and step out of the shot as he pulls the trigger. Anything else he does in
 ## between, and it is forgotten.
 const SAME := 3
+const WILD := 1 # and so few of them while he rages: a wild man is easy to read, though he strikes harder
 const FORGET := 6.0 # seconds
 const SEEN := {"cut": 0.85, "kick": 0.85, "heavy": 1.0, "gun": 1.0} # how often they then slip it
 const SEEN_EVERY := 1.0 # seconds, the same one
@@ -70,6 +71,7 @@ func setup(s: Node3D, h: Node3D, f: Array) -> void:
 
 func reset() -> void:
 	turns.clear()
+	hero.read = false
 	habits = 0
 	habit = ""
 	_wait = 0.6
@@ -90,6 +92,7 @@ func tick(delta: float) -> void:
 	_habit_t += delta
 	if _habit_t > FORGET:
 		habits = 0
+		hero.read = false
 	turns = turns.filter(func(v): return v.alive() and v.mind.turn > 0.0)
 	crowd = folk.reduce(func(n, v): return n + (1 if v.model.visible else 0), 0)
 	var all := hunting()
@@ -133,18 +136,19 @@ func _did(what: String) -> void:
 	habits = habits + 1 if what == habit else 1
 	habit = what
 	_habit_t = 0.0
+	hero.read = seen_through()
 
 
 ## He has done it so often on end that they know what comes.
 func seen_through() -> bool:
-	return wise > 0.0 and habits > SAME and not hero.rage.on()
+	return wise > 0.0 and habits > (WILD if hero.rage.on() else SAME)
 
 
 ## Does he take the worst out of this one? Never once he reels, lies or kneels; and never a shot in the head.
 func caught(v: Node3D, how: String, heavy: bool) -> bool:
 	if not seen_through() or v.tough or not v.state in [v.STAND, v.ATTACK, v.DODGE] or not how in ["blade", "kick", "shot"]:
 		return false
-	return habit == {"blade": "heavy" if heavy else "cut", "kick": "kick", "shot": "gun"}[how]
+	return habit == {"blade": "heavy" if heavy and not hero.rage.on() else "cut", "kick": "kick", "shot": "gun"}[how]
 
 
 ## He only shoots: no use in keeping away from him.
@@ -154,7 +158,7 @@ func rushing() -> bool:
 
 ## The one it is meant for knows it, and is out from under it.
 func _slips_it(v: Node3D) -> bool:
-	if v == null or not v in folk or v.tough or v.up or not v.mind.awake or v.mind.slips > SLIP_EVERY[0] - SEEN_EVERY or not v.state in [v.STAND, v.STAGGER] or randf() > SEEN[habit] * wise:
+	if v == null or not v in folk or v.tough or v.up or not v.mind.awake or v.mind.slips > SLIP_EVERY[0] - SEEN_EVERY or not (v.state in [v.STAND, v.STAGGER] or v.breaks_off()) or randf() > SEEN[habit] * wise:
 		return false
 	if not _step_out(v):
 		return false
@@ -191,7 +195,7 @@ func sees_shot(v: Node3D) -> bool:
 func _blow(move: Dictionary) -> void:
 	var v: Node3D = hero.target
 	if on and not (move.has("dash") or move.has("grab") or move.has("down") or move.has("fire") or hero.swing == "ref_behead"):
-		_did("kick" if move.has("limb") else "heavy" if move.heavy else "cut")
+		_did("kick" if move.has("limb") else "heavy" if move.heavy and not hero.rage.on() else "cut") # (in his rage ATTACK has heavy cuts in its row)
 		if seen_through() and _slips_it(v):
 			return
 	if on and move.has("fire") and sees_shot(v):

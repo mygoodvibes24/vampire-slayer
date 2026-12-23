@@ -2,7 +2,7 @@ extends RefCounted
 ## His temper. Vampire blood shed near him fills it (`spill()`, from vampire.gd hurt()): the bigger the wound the more.
 ## What is in it stays there: it never ebbs, and never breaks out by itself (the owner: "I want to be able to preserve
 ## it"). When it is full, RAGE lets it out (hero.gd rage_down()): one short slow moment in which he roars and the nearest
-## reel a step back, then some nine seconds in which he is faster, hits harder, reaches farther, does not stop for a
+## reel a step back, then some thirteen seconds in which he is faster, hits harder, reaches farther, does not stop for a
 ## scratch and gets a little health back with every cut; then it drops off him and has to build up again. mission.gd
 ## keeps what is in it with every checkpoint.
 ##
@@ -25,9 +25,9 @@ const TIRED := 26.0 # seconds after a rage in which blood does only half as much
 const CLIP := 1.15 # ref_rage: how long the outbreak is
 const FREE := 0.86 # and when he may move again
 const ROAR := 0.42 # seconds into it
-const LASTS := [9.0, 8.0] # seconds (burning, human), and so on below
+const LASTS := [13.0, 12.0] # seconds (burning, human), and so on below
 const PER_FOE := 1.2 # seconds more for each one he kills
-const MORE := 3.6 # at the most
+const MORE := 4.8 # at the most
 const FAST := [0.24, 0.13]
 const HARD := [0.35, 0.20]
 const SHOVE := [0.35, 0.20]

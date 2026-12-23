@@ -279,6 +279,11 @@ func lying() -> bool:
 	return state == KNOCKED and _t > DOWN_AT * 0.9 and _t < 1.45
 
 
+## His own blow is only just begun: he can still let it be.
+func breaks_off() -> bool:
+	return state == ATTACK and _blow.how != "bite" and _clip_t() < _blow.hit[0] - 0.10
+
+
 ## What a gun is laid on.
 func chest_at() -> Vector3:
 	return model.global_transform * (anim.bone_at("Spine01").origin as Vector3).lerp(anim.bone_at("Spine").origin, 0.45)

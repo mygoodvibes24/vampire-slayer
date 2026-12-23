@@ -141,6 +141,7 @@ var _bite_t := 0.0
 var binding := -1.0 # seconds into putting on a bandage, -1: not
 var since_hurt := 99.0
 var rage := Rage.new() # his temper: rage.gd
+var read := false # they have seen through him (pack.gd): then what strikes back at him counts in full, rage or not
 
 
 func _init() -> void:
@@ -359,8 +360,8 @@ func struck_by(damage: float, from: Vector3, how: String) -> bool:
 		return false
 	var to := (from - global_position) * Vector3(1, 0, 1)
 	var hard := how != "claw"
-	var scratch: bool = rage.shrugs(how)
-	if rage.on():
+	var scratch: bool = rage.shrugs(how) and not read
+	if rage.on() and not read:
 		damage *= 0.7 if scratch else 0.85
 	health -= damage
 	since_hurt = 0.0

@@ -68,6 +68,7 @@ var _fury := -1.0
 var _won := -1.0 # seconds since the last of them fell
 var _lost := -1.0 # and since he did
 var _lonely := 0.0 # seconds that none of them has been in the picture
+var shades := preload("res://scripts/shades.gd").new() # the red shadows of his body in the rage
 var _menu: Control
 var _heart := 0.0
 var _beats := 0
@@ -103,6 +104,8 @@ func _ready() -> void:
 	cam = FollowCamera.new()
 	cam.hero = hero
 	add_child(cam)
+	shades.setup(hero, cam)
+	add_child(shades)
 	cam.current = true
 	hud = CanvasLayer.new()
 	add_child(hud)
@@ -840,6 +843,7 @@ func _process(delta: float) -> void:
 	cam.dip_to = -0.30 if hero.dead() else now.get("dip", 0.0) # (down to where he lies)
 	cam.fury = r.look
 	cam.update_view(delta)
+	shades.tick(delta, folk)
 	street.open_up(cam.inside)
 	_aim()
 	if traffic.many > 0:

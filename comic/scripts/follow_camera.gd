@@ -20,7 +20,7 @@ const GUN_SIDE := 0.36
 const FAR_FIGHT := 0.4 # share of the way in when the owner is on Far
 const STAY := 1.5 # a wall brings it no nearer than this: from there on the wall is not drawn (street.gd open_up())
 const PAST := 0.60 # metres beside him that the one he cuts at must show, measured where he stands
-const THUMBS := 1.45 # on a phone the buttons lie from here on, to the right: this times is the edge
+const THUMBS := 1.5 # on a phone the buttons lie from here on, to the right: this times is the edge
 const HEED_IN := 0.74 # of the way from the middle to the edge: so far in it brings somebody who was out of the picture
 const HEED_EDGE := 0.96
 const PUSH := 65.0 # radians a second, each second: the most it hurries when it goes round by itself
@@ -44,6 +44,7 @@ var _heed_way := 1.0
 var _heed_t := 0.0
 var _heed_rest := 0.0
 var _yaw_v := 0.0
+var _drift := 0.0
 var inside := false # it stands in a house
 var past_to := 0.0 # 0..1: a Doorman is at arm's length, so it looks past Dominic from a little further out to the side
 var _past := 0.0
@@ -138,13 +139,18 @@ func update_view(delta: float) -> void:
 	since_look += delta
 	var speed: float = hero.ground_speed
 	_come_round(delta)
+	var follows := false
 	if not gun and delta > 0.0 and since_look > FOLLOW_WAIT and speed > 0.4 and _heed == null:
 		# drift round behind him; hold still when he walks at the camera
 		var off := wrapf(hero.heading + PI - yaw, -PI, PI)
 		if absf(off) < 2.4:
-			var ease_in := clampf((since_look - FOLLOW_WAIT) / 1.2, 0.0, 1.0)
+			follows = true
+			_drift = minf(_drift + delta * 3.0, 1.0) # (it sets off softly)
+			var ease_in := clampf((since_look - FOLLOW_WAIT) / 1.2, 0.0, 1.0) * _drift
 			yaw = wrapf(yaw + off * (1.0 - exp(-delta * 1.5 * ease_in * clampf(speed / 2.0, 0.5, 1.2))), -PI, PI)
 			pitch = lerpf(pitch, REST_PITCH, 1.0 - exp(-delta * 0.8 * ease_in))
+	if not follows and delta > 0.0:
+		_drift = 0.0
 	var most := FAR_FIGHT if VIEWS[view][1] > WS.CAM_NORMAL + 0.01 else 1.0
 	aim = lerpf(aim, most if fight else 0.0, 1.0 - exp(-delta * (3.6 if fight else 1.7)))
 	var want: float = lerpf(VIEWS[view][1], WS.CAM_CLOSE, aim)
