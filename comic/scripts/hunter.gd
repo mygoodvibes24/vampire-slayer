@@ -13,10 +13,18 @@ const BLOWS := {
 	"ref_claw": {"hit": [0.67, 0.80], "track": 0.54, "reach": 1.42, "wide": 0.85, "damage": 16.0, "from": 1.95, "ideal": 1.0, "extra": 0.35, "high": 1.65, "how": "claw"},
 	"ref_claw_left": {"hit": [0.67, 0.80], "track": 0.54, "reach": 1.42, "wide": 0.85, "damage": 16.0, "from": 1.95, "ideal": 1.0, "extra": 0.35, "high": 1.65, "how": "claw"},
 	"ref_pounce": {"hit": [0.72, 1.02], "track": 0.62, "reach": 0.92, "wide": 1.0, "damage": 8.0, "from": 3.5, "near": 2.0, "high": 0.7, "how": "bite"},
+	# hers: one hand and at once the other (`again`: when the second can hurt); out of a turn, which she winds up for; from
+	# high above, and that throws him; and her arms round him
+	"ref_rake": {"hit": [0.40, 0.50], "again": [0.66, 0.76], "track": 0.58, "reach": 1.38, "wide": 0.9, "damage": 9.0, "from": 1.85, "ideal": 0.84, "extra": 0.45, "high": 1.6, "how": "claw"},
+	"ref_rake_left": {"hit": [0.40, 0.50], "again": [0.66, 0.76], "track": 0.58, "reach": 1.38, "wide": 0.9, "damage": 9.0, "from": 1.85, "ideal": 0.84, "extra": 0.45, "high": 1.6, "how": "claw"},
+	"ref_whirl": {"hit": [0.79, 0.89], "track": 0.50, "reach": 1.46, "wide": 1.1, "damage": 16.0, "from": 2.3, "ideal": 0.88, "extra": 0.5, "high": 1.6, "how": "claw"},
+	"ref_dive": {"hit": [0.86, 1.00], "track": 0.60, "reach": 1.05, "wide": 1.0, "damage": 16.0, "from": 4.2, "near": 2.3, "stop": 0.80, "high": 0.9, "how": "leap"},
+	"ref_embrace": {"hit": [0.70, 0.96], "track": 0.62, "reach": 0.90, "wide": 1.0, "damage": 8.0, "from": 2.6, "near": 1.2, "stop": 0.5, "high": 0.7, "how": "bite"},
 }
 ## metres a second, how fast he gets going (m/s/s) and comes round (radians a second), and how near he waits
 const WAYS := {
-	"man": {"run": 3.3, "prowl": 1.1, "push": 9.0, "turn": 5.5, "ring": 2.7, "pace": 0.88},
+	"man": {"run": 3.3, "prowl": 1.1, "push": 9.0, "turn": 5.5, "ring": 2.7, "pace": 0.88, "quick": ["ref_claw", "ref_claw_left"], "bite": "ref_pounce"},
+	"woman": {"run": 3.9, "prowl": 1.2, "push": 15.0, "turn": 9.0, "ring": 2.4, "pace": 0.95, "quick": ["ref_rake", "ref_rake_left"], "slow": "ref_whirl", "leap": "ref_dive", "bite": "ref_embrace"},
 }
 
 var v: CharacterBody3D # vampire.gd
@@ -120,7 +128,7 @@ func cut_again() -> void:
 	stun = 0.10
 	cool = 0.0
 	turn = 1.6
-	_next = "ref_claw" if randf() < 0.5 else "ref_claw_left"
+	_next = w.quick[0 if randf() < 0.5 else 1]
 	if not v in pack.turns:
 		pack.turns.append(v)
 
@@ -166,7 +174,7 @@ func think(delta: float) -> void:
 	elif turn > 0.0:
 		_go(hero.global_position, 0.9, false, delta)
 	else:
-		var r: float = w.ring + (1.7 if fear > 0.0 else 0.0) + 0.35 * sin(waited * 0.9 + v.get_index())
+		var r: float = w.ring * pack.close + (1.7 if fear > 0.0 else 0.0) + 0.35 * sin(waited * 0.9 + v.get_index())
 		var spot := hero.global_position + Vector3(sin(side), 0, cos(side)) * r
 		if d < 9.0 and pack.way.solid(spot): # (a car stands there: round the other way)
 			side = wrapf(side + 1.1 * delta * signf(drift), -PI, PI)
@@ -226,12 +234,17 @@ func _come_in(to: Vector3, d: float, delta: float) -> bool:
 	var hero: Node3D = v.hero
 	var up: float = hero.global_position.y - v.global_position.y
 	if _next == "":
-		_next = "ref_claw" if randf() < 0.5 else "ref_claw_left"
-		if pack.may_bite() and randf() < 0.45 and absf(up) < 0.4 and not v.up:
-			_next = "ref_pounce"
+		_next = w.quick[0 if randf() < 0.5 else 1]
+		var free: bool = absf(up) < 0.4 and not v.up
+		if pack.may_bite() and randf() < 0.45 and free:
+			_next = w.bite
+		elif w.has("leap") and d > 2.4 and randf() < 0.5 and free:
+			_next = w.leap
+		elif w.has("slow") and randf() < 0.35 and free:
+			_next = w.slow
 	var b: Dictionary = BLOWS[_next]
-	if _next == "ref_pounce" and (d < b.near or absf(up) > 0.5 or (d < b.from and not pack.way.clear(v.global_position, hero.global_position))):
-		_next = "ref_claw"
+	if b.has("near") and (d < b.near or absf(up) > 0.5 or (d < b.from and not pack.way.clear(v.global_position, hero.global_position))):
+		_next = w.quick[0]
 		b = BLOWS[_next]
 	if absf(up) > b.high or (up < -0.9):
 		return false
@@ -248,7 +261,7 @@ func _come_in(to: Vector3, d: float, delta: float) -> bool:
 			_warn = 0.55
 			pack.warned.emit(v)
 	_warn -= delta
-	if _warn > 0.0 or pack.since < 0.55: # (nor two at the same instant)
+	if _warn > 0.0 or pack.since < 0.55 or pack.busy(v): # (nor two at the same instant)
 		_speed = move_toward(_speed, 0.0, delta * 10.0)
 		v.walk(to.normalized(), _speed, delta)
 		return true
@@ -259,7 +272,7 @@ func _come_in(to: Vector3, d: float, delta: float) -> bool:
 	waited = 0.0
 	turn = 5.0 # (until it is over)
 	pack.since = 0.0
-	if n == "ref_pounce":
+	if n == w.bite:
 		pack.bitten()
 	v.strike(n, b)
 	return true
@@ -285,7 +298,7 @@ func _up_after(up: float, d: float, delta: float) -> bool:
 	var hero: Node3D = v.hero
 	if v.up and absf(up) < 0.8:
 		return false
-	var b: Dictionary = BLOWS["ref_claw"]
+	var b: Dictionary = BLOWS[w.quick[0]]
 	if up < b.high and d < b.reach + 0.1 and (v.tough or waited < 4.0): # (his legs are within reach)
 		return false
 	var best := Vector3.INF

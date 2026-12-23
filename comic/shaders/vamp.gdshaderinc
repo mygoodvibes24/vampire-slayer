@@ -7,6 +7,7 @@ uniform vec4 coat : source_color = vec4(0.0); // a = how much of it
 uniform vec4 lining : source_color = vec4(0.0);
 uniform vec4 vest : source_color = vec4(0.0);
 uniform vec4 hair : source_color = vec4(0.0);
+uniform vec4 middles = vec4(0.0095, 0.026, 0.0060, 0.020); // how light each of the four is in the picture itself
 uniform vec3 skin : source_color = vec3(1.0);
 uniform vec3 key_dir = vec3(-0.72, 0.46, 0.52);
 uniform vec3 red_dir = vec3(-0.95, 0.15, -0.35);
@@ -34,8 +35,9 @@ void vertex() {
 }
 float edge(float at, float x) { float w = clamp(fwidth(x), 0.004, 0.25); return smoothstep(at - w, at + w, x); }
 // (the cloth's own drawing stays: how light it is against the middle of its kind)
-vec3 dyed(vec3 pic, vec4 to, float middle, float much) {
-	return mix(pic, to.rgb * min(pow(dot(pic, vec3(0.333)) / middle, 0.50), 1.6), to.a * much);
+// (from a softer copy of the picture: what is near black there would be a rash of specks in a light colour)
+vec3 dyed(vec3 pic, float soft, vec4 to, float middle, float much) {
+	return mix(pic, to.rgb * min(sqrt((soft + 0.35 * middle) / (1.35 * middle)), 1.5), to.a * much);
 }
 void cut(inout vec3 c, vec4 w, vec3 dir) {
 	if (w.w <= 0.0) { return; }
@@ -58,10 +60,12 @@ void fragment() {
 	vec3 v = normalize(CAMERA_POSITION_WORLD - wp);
 	vec3 pic = texture(tex, UV).rgb;
 	vec4 is = texture(wear, UV);
-	pic = dyed(pic, coat, 0.0095, is.r);
-	pic = dyed(pic, lining, 0.026, is.g);
-	pic = dyed(pic, vest, 0.0060, is.b);
-	pic = dyed(pic, hair, 0.020, 1.0 - is.a);
+	float soft = dot(mix(pic, texture(tex, UV, 2.0).rgb, 0.75), vec3(0.333));
+	pic = dyed(pic, soft, coat, middles.x, is.r);
+	pic = dyed(pic, soft, lining, middles.y, is.g);
+	pic = dyed(pic, soft, vest, middles.z, is.b);
+	float strands = dot(texture(tex, UV).rgb, vec3(0.333)) / middles.w; // (hair keeps every line)
+	pic = mix(pic, hair.rgb * clamp(sqrt(strands), 0.16, 1.6), hair.a * (1.0 - is.a));
 	pic *= mix(skin, vec3(1.0), clamp(is.r + is.g + is.b + 1.0 - is.a, 0.0, 1.0));
 	vec3 face = texture(face_tex, UV).rgb;
 	float burns = front * smoothstep(0.18, 0.40, face.r - max(face.g, face.b) * 1.1); // (only his eyes are so red)

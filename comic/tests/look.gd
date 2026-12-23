@@ -2,10 +2,10 @@ extends SceneTree
 ## Pictures of a script of button presses, played in the real scene at 60 frames a second.
 ##   godot --path comic --rendering-driver opengl3 --fixed-fps 60 -s res://tests/look.gd -- out=/tmp/x size=1280x720 do="0.2:attack 0.5:kick" at="0.3,0.6" view=game|front|side|back [film=1] [from=x,z] [touch=1]
 ## Buttons: attack kick gun jump rage (tapped), heavy (held 0.5 s), aim (held 0.8 s), dash; walk/run/sprint/stop, left/right/back turn the stick; look=<yaw>;
-## scene=fight wave=0|1|2 plays against vampires; still=1 leaves them standing; bot=1 (or rows of buttons: attack_kick_gun,...) plays him; man=x,z,yaw puts the first one there, who=man looks at him, who=both at the two of them, look=n is his clothes;
-## v_claw v_left v_leap v_slip v_wake v_walk v_run v_stop v_front v_side v_back v_shot v_head v_kick v_kill v_die are done by him or to him.
+## scene=fight wave=0|1|2 plays against vampires (crew=woman, or crew=mixed wave=0|1); still=1 leaves them standing; bot=1 (or rows of buttons: attack_kick_gun,...) plays him; man=x,z,yaw puts the first one there, who=man looks at him, who=both at the two of them, look=n is his clothes;
+## v_claw v_left v_leap v_bite v_slow v_slip v_wake v_walk v_run v_stop v_front v_side v_back v_shot v_head v_kick v_kill v_die are done by him or to him.
 ## front_hit back_hit left_hit right_hit thrown dead held bind fury, or the name of a move.
-var o := {"out": "/tmp/look", "size": "1280x720", "do": "", "at": "", "view": "game", "film": "", "from": "", "touch": "", "hud": "", "dist": "", "to": "3.0", "yaw": "", "scene": "main", "wave": "0", "still": "", "man": "", "who": "", "looks": "", "high": "0.95", "fov": "30", "bot": "", "seed": "5", "every": "1"}
+var o := {"out": "/tmp/look", "size": "1280x720", "do": "", "at": "", "view": "game", "film": "", "from": "", "touch": "", "hud": "", "dist": "", "to": "3.0", "yaw": "", "scene": "main", "wave": "0", "still": "", "man": "", "who": "", "crew": "men", "looks": "", "high": "0.95", "fov": "30", "bot": "", "seed": "5", "every": "1"}
 var main: Node
 var eye: Camera3D
 
@@ -54,13 +54,14 @@ func _run() -> void:
 	var bot = load("res://tests/bot.gd").new(main) if o.bot != "" else null
 	if o.bot.contains(","):
 		bot.rows = Array(o.bot.replace("_", " ").split(","))
-	if o.film != "":
+	if o.film != "" or o.hud != "":
 		main._say("", 0.0) # (no hints in a film)
 		main.toast.modulate.a = 0.0
 	var t := 0.0
 	var ups := []
 	var n := 0
 	var i := 0
+	var most := [0, 0]
 	while t <= last + 0.001:
 		for u in ups.duplicate():
 			if t >= u[0]:
@@ -116,6 +117,8 @@ func _run() -> void:
 		if bot != null:
 			bot.tick(1.0 / 60.0)
 		await process_frame
+		most[0] = maxi(most[0], RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME))
+		most[1] = maxi(most[1], RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME))
 		if eye != null:
 			var seen: Node3D = main.vampires[0].model if o.who == "man" else h
 			var faces: float = main.vampires[0].model.rotation.y if o.who == "man" else h.heading
@@ -136,26 +139,26 @@ func _run() -> void:
 			if o.film == "":
 				shots.pop_front()
 		t += 1.0 / 60.0
-	print("calls ", RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME), " tris ", RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME))
+	print("calls at most ", most[0], " tris ", most[1])
 	quit()
 
 
 func _vampires() -> void:
+	if o.crew != "men":
+		main.begin("fight", int(o.wave), o.crew)
 	main._again(int(o.wave))
 	if o.man != "":
 		var p: PackedFloat64Array = o.man.split_floats(",")
 		var v = main.vampires[0]
 		if o.looks != "":
-			v.free()
-			v = main.Vampire.new()
-			main.add_child(v)
-			v.setup("Man9", "man", Vector3.ZERO, 0.0, int(o.looks), main.HP)
-			v.hero = main.hero
-			v.returns = false
+			v.leave()
+			v = main._one("Look9", "man" if o.crew == "men" else "woman", int(o.looks))
 			v.pack = main.pack
 			v.mind.pack = main.pack
-			v.ashes.connect(main.effects.burn)
 			main.vampires[0] = v
+			main._men[0] = v
+			if o.crew == "woman":
+				main._women[0] = v
 		v.home = Vector3(p[0], main.street.ground_y(p[0], p[1]), p[1])
 		v.home_yaw = p[2]
 		v.reset()
@@ -171,14 +174,15 @@ func _him(w: String) -> void:
 	var from: Vector3 = v.global_position + ahead * 1.2
 	v.mind.awake = true
 	match w:
-		"claw", "left", "leap":
-			var n: String = {"claw": "ref_claw", "left": "ref_claw_left", "leap": "ref_pounce"}[w]
+		"claw", "left", "bite", "leap", "slow":
+			var ways: Dictionary = v.mind.w
+			var n: String = {"claw": ways.quick[0], "left": ways.quick[1], "bite": ways.bite, "leap": ways.get("leap", ways.bite), "slow": ways.get("slow", ways.quick[0])}[w]
 			v.strike(n, v.Hunter.BLOWS[n])
 		"slip": v.slip(true)
-		"wake": v._act("ref_wake_man", v.WAKE, v.model.rotation.y, 1.0)
+		"wake": v._act(v.OWN[v.kin].wake[0], v.WAKE, v.model.rotation.y, 1.0)
 		"walk", "run":
 			var way := ahead
-			v.told = func(me, d): me.walk(way, 1.1 if w == "walk" else 3.3, d)
+			v.told = func(me, d): me.walk(way, me.mind.w.prowl if w == "walk" else me.mind.w.run, d)
 		"stop": v.told = Callable()
 		"front": v.hurt(1.0, true, at, Vector3.DOWN * 0.8, from)
 		"side": v.hurt(1.0, true, at, ahead.cross(Vector3.UP), from)

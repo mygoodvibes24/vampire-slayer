@@ -29,7 +29,8 @@ const BURN := 1.5
 const BURN_AFTER := 0.14 # seconds into his fall: he goes up as his knees give, and never reaches the ground whole
 ## clip -> [from, to (seconds of the clip), speed]; and what only one kind of them does
 const OWN := {
-	"man": {"wake": ["ref_wake_man", 0.88], "run": "ref_run_man", "prowl": "ref_prowl_man", "climb": "ref_climb"},
+	"man": {"wake": ["ref_wake_man", 0.88], "run": "ref_run_man", "prowl": "ref_prowl_man", "climb": "ref_climb", "bite": "ref_bite", "slip": ["ref_dodge", "ref_dodge_right"]},
+	"woman": {"wake": ["ref_wake_woman", 0.84], "run": "ref_run_woman", "prowl": "ref_prowl_woman", "climb": "ref_spring", "bite": "ref_bite_woman", "slip": ["ref_slip_woman", "ref_slip_woman_right"]},
 }
 const PLAY := {
 	"ref_reel_back": [0.0, 1.05, 1.1], "ref_reel_left": [0.0, 1.0, 1.1], "ref_reel_right": [0.0, 1.0, 1.1],
@@ -38,6 +39,8 @@ const PLAY := {
 	"ref_knocked": [0.0, 1.20, 1.0], "ref_grab_down": [0.0, 2.0, 1.0], "ref_grab_up": [0.0, 2.0, 1.0],
 	"ref_claw": [0.0, 1.28, 1.0], "ref_claw_left": [0.0, 1.28, 1.0], "ref_pounce": [0.0, 1.90, 1.0], "ref_bite": [0.0, 0.72, 1.0],
 	"ref_climb": [0.0, 1.15, 1.0], "ref_spring": [0.0, 0.95, 1.0], "ref_dodge": [0.0, 0.66, 1.0], "ref_dodge_right": [0.0, 0.66, 1.0],
+	"ref_rake": [0.0, 1.05, 1.0], "ref_rake_left": [0.0, 1.05, 1.0], "ref_whirl": [0.0, 1.30, 1.0], "ref_dive": [0.0, 1.50, 1.0], "ref_embrace": [0.0, 1.45, 1.0], "ref_bite_woman": [0.0, 0.72, 1.0],
+	"ref_slip_woman": [0.0, 0.68, 1.0], "ref_slip_woman_right": [0.0, 0.68, 1.0],
 }
 const KNEELS := [0.30, 2.05] # from when to when of that clip he is on his knees
 const FLINCH := 0.55 # seconds a light cut shows in him
@@ -136,6 +139,7 @@ var _ends := {} # clip -> its end, for those in OWN
 var _rate := 1.0
 var _blow := {} # the blow he strikes (hunter.gd BLOWS)
 var _landed_it := false
+var _struck_twice := false
 var _lashed := false
 var _k := 1.0
 var _extra := 0.0
@@ -176,10 +180,11 @@ func setup(n: String, w: String, at: Vector3, yaw: float, variant: int, hp: floa
 	model.name = n
 	model.scale = Vector3.ONE * wear.get("tall", 1.0)
 	add_child(model)
+	var other: bool = wear.get(c.other[0], false)
 	var short: bool = wear.get("short", false)
-	mesh = model.get_node("Skeleton3D/" + ("MeshShort" if short else "Mesh"))
-	model.get_node("Skeleton3D/" + ("Mesh" if short else "MeshShort")).free()
-	var inks := Characters.vamp(wear)
+	mesh = model.get_node("Skeleton3D/" + (c.other[1] if other else "Mesh"))
+	model.get_node("Skeleton3D/" + ("Mesh" if other else c.other[1])).free()
+	var inks := Characters.vamp(who, wear)
 	mat = inks[0]
 	burn_mat = inks[1]
 	mesh.extra_cull_margin = 1.0
@@ -191,9 +196,13 @@ func setup(n: String, w: String, at: Vector3, yaw: float, variant: int, hp: floa
 		if h.setup(model.get_node("Skeleton3D"), s):
 			h.pose(-0.2, 0.0, -0.7)
 			_hands.append(h)
-	var mine := ["ref_claw", "ref_claw_left", "ref_pounce", "ref_bite", "ref_dodge", "ref_dodge_right", OWN[kin].climb, OWN[kin].wake[0], OWN[kin].prowl]
+	var ways: Dictionary = Hunter.WAYS[kin]
+	var mine: Array = ways.quick + OWN[kin].slip + [ways.bite, OWN[kin].bite, OWN[kin].climb, OWN[kin].wake[0], OWN[kin].prowl]
 	if OWN[kin].run != OWN[kin].prowl:
 		mine.append(OWN[kin].run)
+	for k in ["slow", "leap"]:
+		if ways.has(k):
+			mine.append(ways[k])
 	_ends = {OWN[kin].wake[0]: OWN[kin].wake[1]}
 	anim.setup_clips(model, mine + [c.idle, "death", "ref_reel_back", "ref_reel_left", "ref_reel_right", "ref_leg_left", "ref_leg_right", "ref_kneel", "ref_die_back", "ref_die_knees", "ref_die_headless", "ref_knocked", "ref_grab_down", "ref_grab_up"])
 	for p in PLAY:
@@ -354,7 +363,7 @@ func hurt(damage: float, heavy: bool, point: Vector3, along: Vector3, from: Vect
 		# a quick cut comes too late once his arm is on its way (kick, heavy, bullet or dash, then), and who is only
 		# cut and cut again strikes back
 		var light := how == "blade" and not heavy and shove <= 0.0 and health > 0.0 and not tough
-		var late: bool = light and state == ATTACK and _blow.how != "bite" and _clip_t() > _blow.hit[0] - COMMITTED
+		var late: bool = light and state == ATTACK and _blow.how != "bite" and _clip_t() > _blow.hit[0] - COMMITTED * pack.firm
 		if not late and (not tough or (heavy and shove <= 0.0)):
 			mind.broken(0.9 if tough else 0.36)
 			if light:
@@ -855,6 +864,11 @@ func _step_aside(from: Vector3, delta: float) -> void:
 		var along := to.dot(line.normalized())
 		if along < line.length() - 0.25 and along > -0.5 and (to - line.normalized() * along).length() < 0.62 * bulk:
 			want = 0.8
+		# and right before the lens he is hardly there at all: nobody fills the picture with his back
+		var lens := get_viewport().get_camera_3d()
+		var ahead := -lens.global_basis.z
+		if pack != null and lens == pack.cam and to.normalized().dot((ahead * Vector3(1, 0, 1)).normalized()) > 0.2:
+			want = maxf(want, smoothstep(1.45, 0.90, to.length()) * 0.92)
 	var was := _veil
 	_veil = move_toward(_veil, want, delta * 5.0)
 	if _veil != was:
@@ -1015,13 +1029,14 @@ func strike(n: String, b: Dictionary) -> void:
 	_rate = mind.w.pace * pack.quick
 	_blow = b
 	_landed_it = false
+	_struck_twice = false
 	_lashed = false
 	_gait_speed = 0.0
 	_extra = 0.0
 	_k = 1.0
 	var own := _root(lerpf(b.hit[0], b.hit[1], 0.5)).y * model.scale.x
-	if b.how == "bite":
-		_k = clampf((to.length() - 0.5) / own, 0.6, 1.45)
+	if b.has("near"):
+		_k = clampf((to.length() - b.get("stop", 0.5)) / own, 0.6, 1.45)
 	else:
 		var need: float = to.length() - b.ideal
 		_extra = clampf(need - own, 0.0, b.extra)
@@ -1045,13 +1060,20 @@ func _blow_goes(delta: float) -> void:
 	if t >= _blow.hit[0] - 0.04 and not _lashed:
 		_lashed = true
 		lashed.emit(self, _blow.how)
-	if t >= _blow.hit[0] and t <= _blow.hit[1] and not _landed_it and _reaches():
+	var second: bool = _blow.has("again") and t >= _blow.again[0]
+	if second and was < _blow.again[0]: # (the other hand finds him too, unless he got clear of the first and stays so)
+		_struck_twice = _landed_it
+		_landed_it = false
+		if _struck_twice and hero.reeling():
+			hero.safe_t = 0.0
+		lashed.emit(self, _blow.how)
+	if (t >= _blow.hit[0] and t <= _blow.hit[1] or second and t <= _blow.again[1]) and not _landed_it and _reaches():
 		if _blow.how == "bite":
 			if hero.seized(self):
 				_landed_it = true
 				_bite_way = (global_position - hero.global_position) * Vector3(1, 0, 1)
 				_bite_way = _bite_way.normalized() if _bite_way.length() > 0.05 else Vector3.BACK
-				_act("ref_bite", BITE, atan2(-_bite_way.x, -_bite_way.z), 1.0)
+				_act(OWN[kin].bite, BITE, atan2(-_bite_way.x, -_bite_way.z), 1.0)
 				return
 		else:
 			_landed_it = hero.struck_by(_blow.damage, global_position, _blow.how)
@@ -1059,7 +1081,7 @@ func _blow_goes(delta: float) -> void:
 		state = STAND
 		_t = 0.0
 		anim.ease_from_here(0.3)
-		mind.struck(_landed_it)
+		mind.struck(_landed_it or _struck_twice)
 
 
 ## The hero is where this blow goes.
@@ -1077,8 +1099,9 @@ func _worries(delta: float) -> void:
 		state = STAND
 		_t = 0.0
 		return
-	if _t > anim.clips.ref_bite.len:
-		_t -= anim.clips.ref_bite.len
+	var once: float = anim.clips[OWN[kin].bite].len
+	if _t > once:
+		_t -= once
 	var at := hero.global_position + _bite_way * (0.23 + 0.06 * bulk)
 	global_position = global_position.lerp(Vector3(at.x, hero.global_position.y, at.z), 1.0 - exp(-18.0 * delta))
 	model.rotation.y = lerp_angle(model.rotation.y, atan2(-_bite_way.x, -_bite_way.z), 1.0 - exp(-16.0 * delta))
@@ -1099,7 +1122,7 @@ func off_him(shove: float) -> void:
 
 ## Out from under a blow that is on its way, to his `left` or his right (pack.gd says when).
 func slip(left: bool) -> void:
-	_act("ref_dodge" if left else "ref_dodge_right", DODGE, model.rotation.y, 1.0)
+	_act(OWN[kin].slip[0 if left else 1], DODGE, model.rotation.y, 1.0)
 	_gait_speed = 0.0
 	slipped.emit(self)
 

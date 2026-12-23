@@ -30,6 +30,9 @@ const ALL := {
 		"height": 1.78,
 		"bulk": 1.1,
 		"idle": "ref_idle_man",
+		"pics": "res://assets/vampire/man", # .jpg, _face.jpg and _wear.png
+		"middles": Vector4(0.0095, 0.026, 0.0060, 0.020), # how light coat, lining, waistcoat and hair are in it (make/vampire/paint.py)
+		"other": ["short", "MeshShort"], # the second mesh, and what one who wears it has in `wear`
 		"claws": 0.34,
 		"hit": [["body", "Hips", "Spine01", 0.20], ["body", "Spine01", "Spine", 0.18], ["head", "neck", "Head", 0.10, 0.10], ["left arm", "LeftArm", "LeftForeArm", 0.06], ["right arm", "RightArm", "RightForeArm", 0.06],
 			["left arm", "LeftForeArm", "LeftHand", 0.05], ["right arm", "RightForeArm", "RightHand", 0.05], ["left leg", "LeftUpLeg", "LeftLeg", 0.09], ["right leg", "RightUpLeg", "RightLeg", 0.09], ["left leg", "LeftLeg", "LeftFoot", 0.065], ["right leg", "RightLeg", "RightFoot", 0.065]],
@@ -40,6 +43,30 @@ const ALL := {
 			{"tall": 0.97, "coat": Color(0.13, 0.19, 0.29, 1.0), "lining": Color(0.20, 0.24, 0.31, 1.0), "vest": Color(0.23, 0.21, 0.20, 1.0), "hair": Color(0.36, 0.17, 0.10, 1.0), "skin": Color(0.98, 0.93, 0.88)},
 			{"tall": 1.05, "coat": Color(0.46, 0.44, 0.45, 1.0), "lining": Color(0.27, 0.11, 0.12, 1.0), "skin": Color(0.88, 0.92, 0.93)},
 			{"short": true, "tall": 0.96, "coat": Color(0.22, 0.24, 0.17, 1.0), "lining": Color(0.19, 0.16, 0.13, 1.0), "vest": Color(0.34, 0.31, 0.29, 1.0), "hair": Color(0.52, 0.41, 0.24, 1.0)}],
+	},
+	# lighter and quicker than he is, and she can take less
+	"woman": {
+		"scene": "res://assets/woman/woman.glb",
+		"clips": "res://assets/woman/clips.res",
+		"moves": "res://assets/woman/moves.res",
+		"rig": "vampire",
+		"height": 1.68,
+		"bulk": 0.92,
+		"health": 26.0,
+		"idle": "ref_idle_woman",
+		"pics": "res://assets/woman/woman",
+		"middles": Vector4(0.038, 0.026, 0.0030, 0.020),
+		"other": ["up", "MeshUp"],
+		"claws": 0.40,
+		"hit": [["body", "Hips", "Spine01", 0.18], ["body", "Spine01", "Spine", 0.16], ["head", "neck", "Head", 0.10, 0.10], ["left arm", "LeftArm", "LeftForeArm", 0.055], ["right arm", "RightArm", "RightForeArm", 0.055],
+			["left arm", "LeftForeArm", "LeftHand", 0.045], ["right arm", "RightForeArm", "RightHand", 0.045], ["left leg", "LeftUpLeg", "LeftLeg", 0.085], ["right leg", "RightUpLeg", "RightLeg", 0.085], ["left leg", "LeftLeg", "LeftFoot", 0.06], ["right leg", "RightLeg", "RightFoot", 0.06]],
+		# the first is she herself, the woman in red: nobody else has that coat with that hair. `up` is the hair in a knot;
+		# `lining` is the belt, `vest` all that is black on her
+		"wear": [{},
+			{"up": true, "tall": 1.02, "coat": Color(0.20, 0.21, 0.24, 1.0), "lining": Color(0.42, 0.10, 0.11, 1.0), "vest": Color(0.30, 0.12, 0.14, 0.8), "hair": Color(0.72, 0.64, 0.50, 1.0), "skin": Color(0.96, 0.94, 0.95)},
+			{"tall": 0.98, "coat": Color(0.15, 0.32, 0.33, 1.0), "lining": Color(0.13, 0.14, 0.16, 1.0), "hair": Color(0.50, 0.17, 0.09, 1.0), "skin": Color(1.0, 0.95, 0.91)},
+			{"up": true, "tall": 1.0, "coat": Color(0.60, 0.55, 0.47, 1.0), "lining": Color(0.24, 0.17, 0.14, 1.0), "skin": Color(0.90, 0.93, 0.95)},
+			{"tall": 1.03, "coat": Color(0.31, 0.20, 0.36, 1.0), "lining": Color(0.15, 0.13, 0.17, 1.0), "hair": Color(0.72, 0.73, 0.79, 1.0)}],
 	},
 }
 
@@ -113,14 +140,14 @@ static func dress(model: Node3D) -> Array[ShaderMaterial]:
 
 
 ## A vampire's ink, one pair for each of them: as he is, and burning (or seen through).
-static func vamp(wear: Dictionary) -> Array[ShaderMaterial]:
+static func vamp(who: String, wear: Dictionary) -> Array[ShaderMaterial]:
 	var out: Array[ShaderMaterial] = []
 	for burns in [false, true]:
 		var m := ShaderMaterial.new()
 		m.shader = load("res://shaders/vamp_burn.gdshader" if burns else "res://shaders/vamp.gdshader")
-		m.set_shader_parameter("tex", load("res://assets/vampire/man.jpg"))
-		m.set_shader_parameter("face_tex", load("res://assets/vampire/man_face.jpg"))
-		m.set_shader_parameter("wear", load("res://assets/vampire/man_wear.png"))
+		for k in [["tex", ".jpg"], ["face_tex", "_face.jpg"], ["wear", "_wear.png"]]:
+			m.set_shader_parameter(k[0], load(ALL[who].pics + k[1]))
+		m.set_shader_parameter("middles", ALL[who].middles)
 		for k in ["coat", "lining", "vest", "hair", "skin"]:
 			if wear.has(k):
 				m.set_shader_parameter(k, (wear[k] as Color).srgb_to_linear())

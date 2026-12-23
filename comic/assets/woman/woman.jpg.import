@@ -2,26 +2,26 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://c5v4atoyvv2nd"
-path="res://.godot/imported/sky.jpg-54a4f35421c7d14ab9141088d14ba440.ctex"
+uid="uid://bpgaiioojxqqw"
+path="res://.godot/imported/woman.jpg-d6b82e4eed0ca697c79564307456b29a.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/sky.jpg"
-dest_files=["res://.godot/imported/sky.jpg-54a4f35421c7d14ab9141088d14ba440.ctex"]
+source_file="res://assets/woman/woman.jpg"
+dest_files=["res://.godot/imported/woman.jpg-d6b82e4eed0ca697c79564307456b29a.ctex"]
 
 [params]
 
 compress/mode=1
 compress/high_quality=false
-compress/lossy_quality=0.7
+compress/lossy_quality=0.88
 compress/hdr_compression=1
 compress/normal_map=0
 compress/channel_pack=0
-mipmaps/generate=false
+mipmaps/generate=true
 mipmaps/limit=-1
 roughness/mode=0
 roughness/src_normal=""

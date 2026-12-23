@@ -12,6 +12,7 @@ const GunHud = preload("res://scripts/gun_hud.gd")
 const Effects = preload("res://scripts/effects.gd")
 const Sound = preload("res://scripts/sound.gd")
 const Rage = preload("res://scripts/rage.gd")
+const Characters = preload("res://scripts/characters.gd")
 const Vampire = preload("res://scripts/vampire.gd")
 const Pack = preload("res://scripts/pack.gd")
 const HealthBars = preload("res://scripts/health_bars.gd")
@@ -23,13 +24,25 @@ const START := Vector3(0, 0, -6)
 const DUMMIES := [Vector3(0.5, 0, 0.8), Vector3(-1.9, 0, 2.6), Vector3(2.6, 0, 3.2)]
 const WAVES := [1, 3, 4] # how many come at a time
 const HP := 34.0 # what each of them can take, as in the present game
+## Who comes, lot after lot: [which man or woman (their place in `_men`, `_women`), ...]. The first of the women is the
+## woman in red, and she comes alone.
+const LOTS := {
+	"woman": [["w0"]],
+	"mixed": [["m1", "w1", "w2", "m2"], ["w3", "m0", "m3", "w4"]],
+}
+## How hard they press him, by how many there are: how many come in on him at a time, seconds between two turns, how
+## quick their blows are. Of the men only one strikes at once, the next waits at arm's length (pack.gd queue). Still only ever one bite, and a blow nobody can see coming is heard first (hunter.gd).
+const PRESS := {1: [1, 1.0, 1.0], 3: [2, 0.40, 1.10], 4: [2, 0.25, 1.15], "mixed": [2, 0.55, 1.08]}
 const NEXT := 3.4 # seconds from the last one's death to the next ones
 const DEAD_FOR := 1.1 # seconds he lies there before a press of anything begins again
 const CLOSE_BY := 2.3 # metres: this near one of them the fight camera comes in
 
 @export_enum("dummies", "fight") var stage := "dummies"
 var wave := 0
-var vampires: Array = []
+var vampires: Array = [] # those of this fight
+var crew := "men" # or "woman", "mixed" (LOTS)
+var _men: Array = []
+var _women: Array = []
 var pack: Pack
 var folk: Array = [] # whom he can hit now
 var bars: HealthBars
@@ -120,6 +133,7 @@ func _ready() -> void:
 	_layout()
 	if stage == "fight":
 		_vampires()
+		vampires = _men
 	begin(stage)
 	_say("ATTACK, KICK and GUN run on into each other" if Settings.phone_mode else "Click: sword (hold: heavy)    F or right click: kick    G: gun    Space: jump    Shift: run, tap to dash    C: camera", 5.0)
 	effects.warm(cam.global_position - cam.global_basis.z * 3.0)
@@ -135,46 +149,67 @@ func _ready() -> void:
 
 
 # ---------------------------------------------------------------- the fight
-## Four of them, made once, each in his own clothes; pack.gd says whose turn it is.
+## Four men, made once, each in his own clothes, and the women when they are first asked for; pack.gd says whose turn it is.
 func _vampires() -> void:
 	if pack != null:
 		return
 	for i in WAVES.max():
-		var v := Vampire.new()
-		add_child(v)
-		v.setup("Man%d" % i, "man", Vector3(0, 0, 8), PI, i, HP)
-		v.hero = hero
-		v.returns = false
-		v.fell.connect(func(w): sound.play("hiss", w.global_position + Vector3.UP, 4.0, 0.8))
-		v.landed.connect(func(w):
-			sound.play("fall", w.global_position)
-			effects.puff(w.global_position + Vector3.UP * 0.08))
-		v.ashes.connect(func(w):
-			effects.burn(w)
-			sound.play("burn", w.global_position))
-		v.winding.connect(func(w, how): sound.play("hiss", w.global_position + Vector3.UP * 1.6, 6.0 if how == "bite" else 1.0, 0.95 if how == "bite" else 1.3))
-		v.lashed.connect(func(w, how): sound.play("swing_heavy" if how == "bite" else "swing", w.global_position + Vector3.UP * 1.3, 4.0, 0.9))
-		v.slipped.connect(func(w): sound.play("cloth", w.global_position + Vector3.UP, 5.0, 1.2))
-		vampires.append(v)
+		_men.append(_one("Man%d" % i, "man", i))
 	pack = Pack.new()
 	add_child(pack)
 	pack.cam = cam
-	pack.setup(street, hero, vampires)
-	for v in vampires:
+	pack.setup(street, hero, _men)
+	for v in _men:
 		v.pack = pack
 		v.mind.pack = pack
-	pack.woke.connect(func(v): sound.play("growl", v.global_position + Vector3.UP * 1.6, 1.0, 1.15))
+	pack.woke.connect(func(v): sound.play("growl", v.global_position + Vector3.UP * 1.6, 1.0, 1.15 if v.kin == "man" else 1.45))
 	pack.warned.connect(func(v):
 		sound.play("hiss", v.global_position + Vector3.UP * 1.6, 5.0, 0.9)
 		hero_hud.warn(v))
 
 
-## From the start: "dummies", or "fight" with the first, second or third lot of vampires.
-func begin(what: String, first := 0) -> void:
+func _ladies() -> void:
+	while _women.size() < Characters.ALL.woman.wear.size():
+		var v := _one("Woman%d" % _women.size(), "woman", _women.size())
+		v.pack = pack
+		v.mind.pack = pack
+		_women.append(v)
+
+
+func _one(n: String, who: String, look: int) -> Vampire:
+	var v := Vampire.new()
+	add_child(v)
+	v.setup(n, who, Vector3(0, 0, 8), PI, look, Characters.ALL[who].get("health", HP))
+	v.hero = hero
+	v.returns = false
+	var high := 1.0 if who == "man" else 1.22 # (her voice)
+	v.fell.connect(func(w): sound.play("hiss", w.global_position + Vector3.UP, 4.0, 0.8 * high))
+	v.landed.connect(func(w):
+		sound.play("fall", w.global_position)
+		effects.puff(w.global_position + Vector3.UP * 0.08))
+	v.ashes.connect(func(w):
+		effects.burn(w)
+		sound.play("burn", w.global_position))
+	v.winding.connect(func(w, how): sound.play("hiss", w.global_position + Vector3.UP * 1.6, 6.0 if how == "bite" else 1.0, (0.95 if how == "bite" else 1.3) * high))
+	v.lashed.connect(func(w, how): sound.play("swing_heavy" if how != "claw" else "swing", w.global_position + Vector3.UP * 1.3, 4.0, 0.9 * high))
+	v.slipped.connect(func(w): sound.play("cloth", w.global_position + Vector3.UP, 5.0, 1.2))
+	return v
+
+
+## From the start: "dummies", or "fight" with the first, second or third lot of vampires: the
+## men, "woman" or "mixed".
+func begin(what: String, first := 0, who := "men") -> void:
 	stage = what
 	var hunt := what == "fight"
 	if hunt:
 		_vampires()
+		crew = who
+		if who != "men":
+			_ladies()
+		for v in _men + _women:
+			v.leave()
+		vampires = _men if who == "men" else [_women[0]] if who == "woman" else _men + _women.slice(1)
+		pack.folk = vampires
 	folk = vampires if hunt else dummies
 	hero.folk = folk
 	bars.folk = vampires
@@ -209,15 +244,23 @@ func _come(n: int, far: float) -> void:
 	wave = n
 	_won = -1.0
 	pack.reset()
-	var many: int = WAVES[n]
+	var lot := _lot(n)
+	var many := lot.size()
+	var press: Array = PRESS.get(crew, PRESS.get(many, PRESS[1]))
+	pack.most = press[0]
+	pack.gap = press[1]
+	pack.quick = press[2]
+	pack.queue = crew == "men"
+	pack.firm = 1.0 if many == 1 else 1.7
+	pack.close = 1.0 if many == 1 else 0.86
 	var d := Vector3(sin(hero.heading), 0, cos(hero.heading))
 	if absf(hero.global_position.z + d.z * far) > 34.0 or absf(hero.global_position.x + d.x * far) > 9.0: # (out of the street: down it, whichever way is longer)
 		d = Vector3(0, 0, -signf(hero.global_position.z))
-	for i in vampires.size():
-		var v = vampires[i]
-		if i >= many:
+	for v in vampires:
+		if not v in lot:
 			v.leave()
-			continue
+	for i in many:
+		var v = lot[i]
 		var beside := 1.5 if many == 1 else (i - (many - 1) * 0.5) * 2.3 # (one alone: not hidden behind Dominic's back)
 		var at: Vector3 = hero.global_position + d * (far + 1.1 * absf(i - (many - 1) * 0.5)) + d.cross(Vector3.UP) * beside
 		at.x = clampf(at.x, -11.5, 11.5)
@@ -225,6 +268,13 @@ func _come(n: int, far: float) -> void:
 		v.home_yaw = atan2(-d.x, -d.z)
 		v.reset()
 	hero_hud.reset()
+
+
+## Those of the n-th lot, side by side as they come.
+func _lot(n: int) -> Array:
+	if crew == "men":
+		return _men.slice(0, WAVES[n])
+	return LOTS[crew][n].map(func(k: String): return (_men if k[0] == "m" else _women)[int(k.substr(1))])
 
 
 func _fight(delta: float) -> void:
@@ -237,11 +287,11 @@ func _fight(delta: float) -> void:
 	elif not vampires.any(func(v): return v.alive()):
 		_won = maxf(_won, 0.0) + delta
 		if _won > NEXT:
-			var n := (wave + 1) % WAVES.size()
+			var n: int = (wave + 1) % (WAVES.size() if crew == "men" else LOTS[crew].size())
 			hero.health = hero.HEALTH
 			hero.bandages = 2
 			_come(n, 11.0)
-			_say("%s of them" % ["One", "", "Three", "Four"][WAVES[n] - 1], 1.8)
+			_say("She is back" if crew == "woman" else "%s of them" % ["One", "Two", "Three", "Four"][_lot(n).size() - 1], 1.8)
 
 
 ## He lies dead: any button at all, and the same fight begins anew.
@@ -263,15 +313,15 @@ func _pause_menu() -> void:
 	_menu.add_theme_constant_override("separation", 14)
 	_menu.visible = false
 	hud.add_child(_menu)
-	for k in [["Go on", "", 0], ["Fight one vampire", "fight", 0], ["Fight a group", "fight", 1], ["Practice dummies", "dummies", 0]]:
+	for k in [["Go on", "", 0], ["Fight one vampire", "fight", 0], ["Fight a group", "fight", 1], ["The woman in red", "fight", 0, "woman"], ["Two men, two women", "fight", 0, "mixed"], ["Practice dummies", "dummies", 0]]:
 		var b := Button.new()
 		b.text = k[0]
-		b.custom_minimum_size = Vector2(340, 74)
+		b.custom_minimum_size = Vector2(360, 66)
 		b.add_theme_font_size_override("font_size", 26)
 		b.pressed.connect(func():
 			_pause()
 			if k[1] != "":
-				begin(k[1], k[2]))
+				begin(k[1], k[2], k[3] if k.size() > 3 else "men"))
 		_menu.add_child(b)
 
 
@@ -569,7 +619,7 @@ func _process(delta: float) -> void:
 			_pause()
 	var p := hero.global_position
 	var l := [Vector4(p.x, street.ground_y(p.x, p.z), p.z, clampf(1.0 - (p.y - street.ground_y(p.x, p.z)) * 0.8, 0.25, 1.0))]
-	for v in folk:
+	for v in folk.filter(func(o): return o.visible and (not o in vampires or o.model.visible)):
 		var q: Vector3 = v.global_position
 		l.append(Vector4(q.x, q.y, q.z, 0.7 if v.alive() and not v.lying() else 0.0))
 	l.resize(5)

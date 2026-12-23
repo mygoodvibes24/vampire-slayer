@@ -30,6 +30,7 @@ jobs:
           - { suite: scale }
           - { suite: comic hero, comic: checks }
           - { suite: comic vampire, comic: vamp_checks }
+          - { suite: comic woman, comic: woman_checks }
           - { suite: combat }
           - { suite: hunt }
           - { suite: traffic }

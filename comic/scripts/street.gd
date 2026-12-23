@@ -29,8 +29,9 @@ func build() -> void:
 	var e := WorldEnvironment.new()
 	e.environment = Environment.new()
 	e.environment.background_mode = Environment.BG_SKY
-	var pan := PanoramaSkyMaterial.new()
-	pan.panorama = load("res://assets/sky.jpg")
+	var pan := ShaderMaterial.new()
+	pan.shader = load("res://shaders/sky.gdshader")
+	pan.set_shader_parameter("hills", load("res://assets/sky.png"))
 	e.environment.sky = Sky.new()
 	e.environment.sky.sky_material = pan
 	e.environment.sky.radiance_size = Sky.RADIANCE_SIZE_32

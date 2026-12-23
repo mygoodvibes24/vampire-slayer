@@ -11,6 +11,7 @@ const SHOT_HEARD := 20.0 # metres
 const FIGHT_HEARD := 8.0
 const TELLS := 7.0 # one who wakes wakes those this near
 const APART := 0.95 # radians between two who circle
+const LENS := 0.75 # radians to either side of the camera that they keep clear while they wait
 const SLIP := 0.30 # how often the one a blow is meant for dodges it
 const SLIP_EVERY := [5.0, 2.6] # seconds, the same one and any of them
 
@@ -24,6 +25,9 @@ var most := 1 # how many strike at the same time
 var gap := 1.0 # seconds from one blow to the next one's turn
 var quick := 1.0 # how fast their blows come (the later groups)
 var bites := true
+var queue := false # those whose turn it is strike one after the other, never together
+var firm := 1.0 # how early in a blow a quick cut no longer stops it, times their own (vampire.gd COMMITTED)
+var close := 1.0 # how near they wait, a share of their own way (hunter.gd WAYS "ring")
 var crowd := 0 # how many there are at all
 var turns: Array = [] # those whose turn it is
 var since := 9.0 # seconds since the last of them struck out
@@ -79,6 +83,8 @@ func tick(delta: float) -> void:
 		if d > 6.5:
 			continue
 		var score: float = d + (0.0 if seen(v) else 2.0) - v.mind.waited * 0.6
+		if v == hero.target and hero.attacking() and all.size() > 1: # (not the one who is just being cut down: his friends)
+			score += 2.5
 		if score < least:
 			least = score
 			best = v
@@ -114,6 +120,11 @@ func _blow(move: Dictionary) -> void:
 			return
 
 
+## Another one's blow is on its way, and `v` must let him finish.
+func busy(v: Node3D) -> bool:
+	return queue and folk.any(func(o): return o != v and o.alive() and o.state in [o.ATTACK, o.BITE])
+
+
 func may_bite() -> bool:
 	return bites and _bite_wait <= 0.0
 
@@ -136,6 +147,15 @@ func _ring(all: Array, delta: float) -> void:
 				var push := (APART - absf(off)) * (1.0 if off >= 0.0 else -1.0) * minf(delta * 3.0, 0.5)
 				all[i].mind.side -= push
 				all[j].mind.side += push
+	if cam == null or not cam.is_inside_tree():
+		return
+	var back := cam.global_position - hero.global_position # (and nobody waits where the camera stands)
+	for v in all:
+		var off := wrapf(v.mind.side - atan2(back.x, back.z), -PI, PI)
+		if absf(off) < LENS:
+			var way := 1.0 if off >= 0.0 else -1.0
+			v.mind.side += way * (LENS - absf(off)) * minf(delta * 5.0, 0.6)
+			v.mind.drift = absf(v.mind.drift) * way
 
 
 ## In his picture now: he can see it coming.
