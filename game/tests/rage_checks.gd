@@ -514,6 +514,12 @@ func _human() -> void:
 	r.look = 1.0
 	r.state = Rage.RAGE
 	check("  his eyes do not burn", r.eyes(), 0, 0)
+	m.mode.scene = false
+	m.mode.lines.hush()
+	m.mode._heard_him = false
+	r.broke.emit()
+	check("  Tess knows the sound", m.mode.lines._next.filter(func(l): return l.who == "TESS").size(), 1, 1)
+	m.mode.lines.hush()
 	m._rage(dt)
 	check("  nor his veins", m._burns, 0, 0)
 	check("  and he is a little less strong", r.hard(), 1.1, 1.0 + Rage.HARD[0] - 0.05)

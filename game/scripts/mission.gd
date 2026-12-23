@@ -97,11 +97,10 @@ func setup(m: Node) -> void:
 			_heard())
 	h.dashed.connect(func(): _knows("dash"))
 	h.bound.connect(func(): _knows("heal"))
-	h.rage.broke.connect(func(): _knows("rage"))
-	h.rage.over.connect(func():
-		if _on() and not scene and not main.inside and not _heard_him: # (she knows that sound)
-			_heard_him = true
-			lines.say([["TESS", "Dom. That was you. Breathe, like we practised.", 0.6]], 6.0))
+	h.rage.broke.connect(func():
+		_knows("rage")
+		if _on() and not scene and not main.inside and not _heard_him: # (the first time the radio hears it, between other words)
+			lines.say([["TESS", "Dom? I know that sound. Breathe, like we practised.", 1.5]], 5.0, func(): _heard_him = true))
 	for v in m.vampires:
 		v.winding.connect(func(w, how):
 			if _on():
