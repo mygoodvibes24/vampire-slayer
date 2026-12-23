@@ -204,9 +204,6 @@ func _set_out(n: int) -> void:
 	phone.visible = false
 	Street.lamps(NIGHT, 999.0, 1.0, 0.9)
 	main.go_inside(n >= 2)
-	if n < 2:
-		main.traffic.ways = [pack.way]
-		main.traffic.stand(main.traffic.LEFT) # (as in part 1)
 	var d := _door()
 	pack.on = true
 	match n:
@@ -215,6 +212,7 @@ func _set_out(n: int) -> void:
 			START = l.pos + l.normal * 1.7
 			START_YAW = atan2(l.normal.x, l.normal.z)
 			_doorman_waits()
+			flow([0, 1, 2, 3])
 			if straight or again:
 				_to_door()
 			else:
@@ -327,15 +325,17 @@ func _beat(delta: float) -> void:
 	match beat:
 		"street":
 			var d := _door()
+			flow([0, 1, 2, 3] if main.hero.global_position.distance_to(d.pos) > 22.0 else []) # (none by the Doorman)
 			if main.hero.global_position.distance_to(doorman.global_position) < 7.0 or doorman.since_hit < 1.0 or not doorman.alive():
 				if doorman.since_hit < 1.0 or not doorman.alive():
 					_fight_him()
 				else:
 					_at_the_door(d)
 		"doorman":
+			flow([])
 			_boss_beat(delta)
 		"open":
-			pass
+			flow([2, 3])
 		"hall":
 			_hall_beat(delta)
 		"floor":

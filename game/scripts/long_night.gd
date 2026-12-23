@@ -112,6 +112,7 @@ func _lay_out() -> void:
 	t.tube(Vector3(0, 0, -0.14), Vector3(0, 0, 1.01), 0.024, 0.024, 7, Color(0.34, 0.33, 0.31), Kit.PAINT, 0.6, true)
 	var hold := Node3D.new()
 	t.commit(hold, "Pole", main.street.mats.city, main.street.mats.glow, main.street.mats.cards)
+	(hold.get_node("PoleSolid") as MeshInstance3D).layers = 2 # (too thin to be missed in the road's mirror)
 	pipe = hold.get_child(0)
 	hold.remove_child(pipe)
 	hold.free()
@@ -229,8 +230,6 @@ func _set_out(n: int) -> void:
 	START_YAW = 0.0
 	_dark_to = [NIGHTFALL, -27.0, -27.0, 1.0][n]
 	pack.on = true
-	main.traffic.ways = [pack.way]
-	main.traffic.stand(main.traffic.LEFT) # what was driving when it began still stands there
 	for i in 2:
 		main.street.gate(i, n > 0)
 	match n:
@@ -454,16 +453,24 @@ func _beat(delta: float) -> void:
 			_laundry(delta)
 
 
-## Two that are still driving, one on either side of the road, each while there is only walking to do. Neither stops for
-## anybody. They come and go through the barriers at the ends, which are opened where he does not see it.
+## Whoever still has a car is leaving the city, along the outer lanes; he walks between them. None where he has to
+## fight: they thin out as he comes to the bus and to the laundry, and are back afterwards. Two of them come faster
+## than the rest, one on either side of the bus.
 func _cars() -> void:
 	var h: Vector3 = main.hero.global_position
 	var t: Node3D = main.traffic
-	if h.z > -60.0:
-		for i in 2:
-			if not main.street._gates[i].open and not sees(Vector3(0, 1, [Street.PLAY_MIN, Street.PLAY_MAX][i]), 90.0, 0.3):
-				main.street.gate(i, true)
-	if beat == "walk" and h.z > -41.0 and h.z < -28.0 and _did.has("ran") and main.hero.ground_speed < 2.6 and main.street._gates[0].open and once("flees"):
+	match beat:
+		"walk":
+			flow([0, 3])
+		"bus":
+			flow([0] if h.z < 2.0 else [])
+		"lantern":
+			flow([0])
+		"knock":
+			flow([0] if h.distance_to(_door().pos) > 34.0 else [])
+		_:
+			flow([])
+	if beat == "walk" and h.z > -41.0 and h.z < -28.0 and _did.has("ran") and main.hero.ground_speed < 2.6 and once("flees"):
 		_flees = t.send(1, 13.0, "sedan", Color(0.36, 0.35, 0.32)) # (not for one who runs: he would be at the bus with it)
 	elif beat == "lantern" and _t > 1.0 and _t < 6.0 and h.z < 32.0 and not sees(Vector3(0, 1, h.z - 70.0), 200.0, 0.1) and once("flees"):
 		_flees = t.send(2, 13.0, "pickup", Color(0.03, 0.11, 0.11)) # (from close behind him, so that it is gone before the laundry)
@@ -475,7 +482,7 @@ func _cars() -> void:
 		if not _flees.on:
 			_flees = null
 		elif beat == "walk" and to_go < 75.0 and to_go > 0.0 and not lines.busy() and once("fled"):
-			talk([["DOMINIC", "Headlights. Coming fast."], ["TESS", "Then let them by."]], 3.0)
+			talk([["DOMINIC", "This one's in a hurry."], ["TESS", "Then let him by."]], 3.0)
 		elif beat == "lantern" and to_go < 0.0 and to_go > -30.0 and not lines.busy() and once("fled"):
 			talk([["DOMINIC", "Somebody got out."], ["TESS", "Nobody's got out yet, Dom."]], 3.0)
 
@@ -515,7 +522,7 @@ func _walking(delta: float) -> void:
 	if h.z > -47.0 and once("run"):
 		teach("run", 8.0)
 	if h.z > -46.0 and h.z < -36.0 and absf(h.x) < 9.0 and not lines.busy() and once("car"):
-		talk([["DOMINIC", "Car with its lights on. Nobody in it."], ["TESS", "Don't go looking for them."]], 5.0)
+		talk([["DOMINIC", "Everybody with a car is getting out."], ["TESS", "Good. That's one less to worry about. Keep walking."]], 5.0)
 	# she runs across Canal before him
 	if h.z > -44.0 and (not lines.busy() or h.z > -37.0) and once("runner"):
 		if h.z < -30.0:
@@ -797,6 +804,7 @@ func _blow(who: Node, how: String) -> void:
 func _ending() -> void:
 	beat = "end"
 	pack.on = false
+	flow([0, 1]) # (over there, behind it all)
 	var h: Node3D = main.hero
 	var d := _door()
 	var n: Vector3 = d.normal

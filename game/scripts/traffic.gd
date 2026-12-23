@@ -38,6 +38,7 @@ const DAMAGE := [8.0, 24.0] # to him, at HURTS and at 10 m/s
 const SPARES := 5.0 # what he is always left with
 const DAMAGE_THEM := 24.0
 const MOST := 8
+const FULL := [30.0, 7.0] # metres from the camera: farther off a car is the light model (the second: Phone Mode)
 const END_WITH_HIM := 80.0 # with him on its roof a car goes no further than this
 
 ## The model's own metres (the lenses, the wheels) and what it is scaled to.
@@ -46,7 +47,7 @@ const MODELS := {
 	"pickup": {"file": "pickup70", "size": WS.PICKUP, "wheels": Vector4(1.71, -1.32, 0.37, 2.6), "r": 0.37, "out": 0.95, "head": Vector4(0.70, 0.70, 0.80, 0.105), "tail": Vector4(0.80, 0.90, 0.69, 1.02)},
 }
 const PAINTS := [Color(0.20, 0.025, 0.02), Color(0.025, 0.04, 0.09), Color(0.16, 0.16, 0.16), Color(0.24, 0.19, 0.12), Color(0.03, 0.03, 0.034), Color(0.03, 0.11, 0.11), Color(0.36, 0.35, 0.32)]
-## Left in the lanes with their lamps on: the street of the blackout. [pickup?, x, z, way, turn, paint]
+## Six standing in the lanes: only for the checks that want a street where nothing moves (`held`). [pickup?, x, z, way, turn, paint]
 const LEFT := [
 	[false, 4.95, 24.0, -1.0, 0.0, Color(0.025, 0.025, 0.028)], [false, 1.75, 6.5, -1.0, 0.03, Color(0.16, 0.16, 0.16)],
 	[true, 4.8, -37.0, -1.0, -0.02, Color(0.20, 0.025, 0.02)], [false, 1.7, -58.0, -1.0, 0.0, Color(0.025, 0.04, 0.09)],
@@ -110,7 +111,8 @@ var cars: Array[Car] = []
 var _shown := {} # MultiMesh: the node that shows it
 var _many := 0
 var _lanes: Array = [0, 1, 2, 3]
-var _bodies := {} # kind -> MultiMesh
+var _bodies := {} # kind, and kind + " far" -> MultiMesh
+var _box := {} # kind -> the size of its model
 var _road := MultiMesh.new()
 var _glow := MultiMesh.new()
 var _stood := 0.0 # seconds he has been on the road without getting anywhere
@@ -151,7 +153,10 @@ func setup(s: Node3D, h: CharacterBody3D, f: Array) -> void:
 				c.solids[k].append(n)
 		cars.append(c)
 	for k in MODELS:
-		_bodies[k] = _mm(_model(k), _stuff(k), 1)
+		var paint := _stuff(k)
+		_bodies[k] = _mm(_model(k), paint, 1)
+		_box[k] = _bodies[k].mesh.get_aabb()
+		_bodies[k + " far"] = _mm(_model(k, true), paint, 1)
 	var flat := PlaneMesh.new() # (x -0.5 to 0.5, z 0 to 1: car_road.gdshader makes it as long as it has to be)
 	flat.size = Vector2.ONE
 	flat.center_offset = Vector3(0, 0, 0.5)
@@ -194,46 +199,55 @@ func _stuff(k: String) -> ShaderMaterial:
 	return m
 
 
-## The parked cars' model with wheels that turn in place of its own (UV2.x: 1 front, 2 rear; the shader turns and
-## paints them), and somebody at the wheel of the one with open windows (3).
-func _model(k: String) -> ArrayMesh:
-	var o: Dictionary = MODELS[k]
-	var a: Array = (load("res://assets/vehicles/%s.res" % o.file) as Mesh).surface_get_arrays(0)
+## A car's triangles but for its wheels.
+static func no_wheels(o: Dictionary, a: Array) -> PackedInt32Array:
 	var v: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
-	var n: PackedVector3Array = a[Mesh.ARRAY_NORMAL]
-	var t: PackedFloat32Array = a[Mesh.ARRAY_TANGENT]
-	var uv: PackedVector2Array = a[Mesh.ARRAY_TEX_UV]
 	var was: PackedInt32Array = a[Mesh.ARRAY_INDEX]
 	var ix := PackedInt32Array()
-	var part := PackedVector2Array()
-	part.resize(v.size())
-	var r: float = o.r
-	for i in range(0, was.size(), 3): # (all but its wheels)
+	for i in range(0, was.size(), 3):
 		var on := false
 		for w in 2:
 			var far := 0.0
 			for j in 3:
 				var p := v[was[i + j]]
 				far = maxf(far, Vector2(p.z - o.wheels[w], p.y - o.wheels.z).length() if absf(p.x) > 0.5 else 9.0)
-			on = on or far < r * 1.09
+			on = on or far < o.r * 1.09
 		if not on:
 			ix.append_array([was[i], was[i + 1], was[i + 2]])
+	return ix
+
+
+## The parked cars' model with wheels that turn in place of its own (UV2.x: 1 front, 2 rear; the shader turns and
+## paints them), and somebody at the wheel of the one with open windows (3).
+## `far`: the light one (tools/make_far_cars.gd), with wheels of a few triangles and nobody in it.
+func _model(k: String, far := false) -> ArrayMesh:
+	var o: Dictionary = MODELS[k]
+	var a: Array = (load("res://assets/vehicles/%s%s.res" % [o.file, "_far" if far else ""]) as Mesh).surface_get_arrays(0)
+	var v: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
+	var n: PackedVector3Array = a[Mesh.ARRAY_NORMAL]
+	var t: PackedFloat32Array = a[Mesh.ARRAY_TANGENT]
+	var uv: PackedVector2Array = a[Mesh.ARRAY_TEX_UV]
+	var ix: PackedInt32Array = a[Mesh.ARRAY_INDEX] if far else no_wheels(o, a)
+	var part := PackedVector2Array()
+	part.resize(v.size())
+	var r: float = o.r
 	var put := func(p: Vector3, d: Vector3, what: int) -> void:
 		v.append(p)
 		n.append(d)
 		uv.append(Vector2(float(what < 3 and absf(p.x) < o.out - 0.2), 0)) # (1: the side of the wheel nobody polishes)
 		t.append_array([0, 0, 1, 1])
 		part.append(Vector2(what, 0))
-	const ROUND := 12
+	var ROUND := 8 if far else 12
+	var rings: Array = [[o.out - 0.22, 1.0, 0.0], [o.out, 1.0, 0.0], [o.out, 1.0, 1.0], [o.out, 0.0, 1.0]] if far else [[o.out - 0.22, 0.0, -1.0], [o.out - 0.22, 1.0, -1.0], [o.out - 0.22, 1.0, 0.0], [o.out - 0.03, 1.0, 0.0], [o.out - 0.03, 1.0, 0.75], [o.out, 0.90, 1.0], [o.out - 0.01, 0.64, 1.0], [o.out - 0.045, 0.56, 1.0], [o.out - 0.03, 0.22, 1.0], [o.out + 0.005, 0.12, 1.0], [o.out + 0.005, 0.0, 1.0]]
 	for w in 2:
 		for s in [-1.0, 1.0]:
 			# rings from inside the arch out over the tread and in to the hub: [x, radius, how far its normal looks out]
-			for q in [[o.out - 0.22, 0.0, -1.0], [o.out - 0.22, 1.0, -1.0], [o.out - 0.22, 1.0, 0.0], [o.out - 0.03, 1.0, 0.0], [o.out - 0.03, 1.0, 0.75], [o.out, 0.90, 1.0], [o.out - 0.01, 0.64, 1.0], [o.out - 0.045, 0.56, 1.0], [o.out - 0.03, 0.22, 1.0], [o.out + 0.005, 0.12, 1.0], [o.out + 0.005, 0.0, 1.0]]:
+			for q in rings:
 				for j in ROUND + 1:
 					var d := Vector3(0, cos(TAU * j / ROUND), sin(TAU * j / ROUND))
 					put.call(Vector3(s * q[0], o.wheels.z, o.wheels[w]) + d * q[1] * r, (d * (1.0 - absf(q[2])) + Vector3(s * q[2], 0, 0)).normalized(), w + 1)
-			var first := v.size() - 11 * (ROUND + 1)
-			for i in 10:
+			var first := v.size() - rings.size() * (ROUND + 1)
+			for i in rings.size() - 1:
 				for j in ROUND:
 					if i != 1 and i != 3:
 						var q := first + i * (ROUND + 1) + j
@@ -241,7 +255,7 @@ func _model(k: String) -> ArrayMesh:
 						if s > 0.0:
 							l.reverse()
 						ix.append_array(l)
-	if o.has("man"):
+	if o.has("man") and not far:
 		for ball in [[o.man, Vector3(0.10, 0.145, 0.115)], [o.man + Vector3(0, -0.36, -0.05), Vector3(0.25, 0.25, 0.13)], [o.man + Vector3(0, -0.24, 0.24), Vector3(0.24, 0.05, 0.16)]]:
 			var first := v.size()
 			for i in 5:
@@ -306,6 +320,14 @@ func send(lane: int, speed := 9.0, kind := "sedan", paint := Color(0.16, 0.16, 0
 	c.v = speed
 	c.once = true
 	return c
+
+
+## No more come, and those still hidden in the haze stay there. Who is out drives on: the street is empty soon after.
+func ebb() -> void:
+	_many = 0
+	for c in cars:
+		if c.on and not c.stands and not c.once and c.z * c.way < -HAZE[1] + 14.0:
+			_away(c)
 
 
 ## Cars left standing, see LEFT.
@@ -439,8 +461,11 @@ func _process(delta: float) -> void:
 		if c.on and not c.stands:
 			going += 1
 			_steer(c, delta, c == on)
+	var many := _many
+	if Settings.phone_mode and many > 2 and folk.filter(func(f): return f.model.visible and f.alive() and f.global_position.distance_to(hero.global_position) < 25.0).size() >= 4:
+		many = 2 # (a phone has enough to draw then)
 	for c in cars:
-		if not c.on and going < _many:
+		if not c.on and going < many:
 			c.due -= delta
 			if c.due <= 0.0:
 				_try(c)
@@ -686,7 +711,9 @@ func _people(c: Car, delta: float, on: Car) -> void:
 			continue
 		var before := l.z > c.half.y - 1.1
 		var side := signf(l.x) if absf(l.x) > 0.1 else (1.0 if _rng.randf() < 0.5 else -1.0)
-		if before and c.v > HURTS and c.struck.get(f, 9.0) > 1.6 and f.state != f.KNOCKED:
+		if before and f.told.is_valid() and not f.mind.awake: # (one a mission leads about: it stops dead rather than touch her)
+			c.v = 0.0
+		elif before and c.v > HURTS and c.struck.get(f, 9.0) > 1.6 and f.state != f.KNOCKED:
 			c.struck[f] = 0.0
 			c.shy = 1.2
 			seen.knocked += 1
@@ -725,16 +752,18 @@ func _draw() -> void:
 	for k in _bodies:
 		n[k] = 0
 	var many := 0
+	var near: float = FULL[1 if Settings.phone_mode else 0]
 	var cam := get_viewport().get_camera_3d() if is_inside_tree() else null
 	for c in cars:
 		if not c.on or cam != null and (c.at.origin - cam.global_position).dot(-cam.global_basis.z) < -21.0: # (behind it, and its light too)
 			continue
 		var o: Dictionary = MODELS[c.kind]
 		var s: Vector3 = o.size
-		var m: MultiMesh = _bodies[c.kind]
-		var i: int = n[c.kind]
-		n[c.kind] = i + 1
-		var box: AABB = m.mesh.get_aabb()
+		var k: String = c.kind if cam == null or c.at.origin.distance_to(cam.global_position) < near else c.kind + " far"
+		var m: MultiMesh = _bodies[k]
+		var i: int = n[k]
+		n[k] = i + 1
+		var box: AABB = _box[c.kind]
 		var gone := smoothstep(HAZE[0], HAZE[1], absf(c.z))
 		var scl := Vector3(s.y / box.size.x, s.z / box.size.y, s.x / box.size.z)
 		m.set_instance_transform(i, c.at * Transform3D(Basis.from_scale(scl), Vector3.ZERO))
