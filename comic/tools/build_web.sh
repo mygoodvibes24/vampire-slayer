@@ -31,4 +31,11 @@ find . \( -name index.wasm -o -name index.pck -o -name index.png \) -delete
 parts=$(ls engine?.wasm | sed 's/.*/"&"/' | paste -sd,)
 sed -i "s|\$VS_WASM_PARTS|[$parts]|" index.html
 cp ../../comic/web/loading.jpg .
+# WEB_VERSION=<commit> stamps the files, as for the live game, so that no browser mixes an old engine with new data.
+if [ -n "${WEB_VERSION:-}" ]; then
+	sed -i -E "s/\"(engine[0-9]\.wasm|loading\.jpg|index\.js)\"/\"\1?v=$WEB_VERSION\"/g; s/'game-data\.json'/'game-data.json?v=$WEB_VERSION'/" index.html
+	for f in engine0.wasm engine1.wasm loading.jpg index.js game-data.json; do
+		grep -qF "$f?v=$WEB_VERSION" index.html || { echo "$f was not stamped with the version" >&2; exit 1; }
+	done
+fi
 ls -l | awk 'NR>1{print $5, $9; t+=$5} END {printf "%.1f MB in all\n", t/1048576}'
