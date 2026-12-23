@@ -100,7 +100,7 @@ func setup(m: Node) -> void:
 	h.rage.broke.connect(func():
 		_knows("rage")
 		if _on() and not scene and not main.inside and not _heard_him: # (the first time the radio hears it, between other words)
-			lines.say([["TESS", "Dom? I know that sound. Breathe, like we practised.", 1.5]], 5.0, func(): _heard_him = true))
+			lines.say([["TESS", "Dom? I know that sound. Breathe, like we practised.", 1.0]], 10.0, func(): _heard_him = true))
 	for v in m.vampires:
 		v.winding.connect(func(w, how):
 			if _on():
