@@ -51,3 +51,6 @@ Nothing from outside but surfaces and letters already listed above. The motorcyc
 
 ## His rage
 Nothing from outside. The two roars and the breaths before and after (`rage_*`) are made from noise and sine waves by `tools/make_rage_sounds.py`; nobody was recorded. The poses are in `tools/ref_moves.gd`; the blood on the ground and on him is drawn by the shaders.
+
+## Loading screen, 2026-12
+`web/loading.jpg`: Dominic as a comic book cover, generated with Higgsfield image models (Nano Banana 3, Seedream 5.5) from two pictures of our own model, on the owner's credits and at the owner's wish.
