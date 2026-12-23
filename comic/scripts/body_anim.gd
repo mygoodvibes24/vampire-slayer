@@ -422,6 +422,23 @@ func ankle_to(side: String, to: Vector3, foot = null) -> void:
 	q[bf] = (lq.inverse() * fq).normalized()
 
 
+## How far his hips are down for a boot out of reach: they go there and come back in about a tenth of a second, never
+## from one picture to the next (till then the boot hangs back a little).
+const SINK_MOST := 0.20
+var _sunk := 0.0
+var _sunk_v := 0.0
+
+
+func _sinks_to(want: float) -> float:
+	var left := _dt if _dt > 0.0 else 0.0
+	while left > 0.0:
+		var h := minf(left, 0.005)
+		left -= h
+		_sunk_v += ((want - _sunk) * 784.0 - _sunk_v * 56.0) * h
+		_sunk += _sunk_v * h
+	return maxf(_sunk, 0.0)
+
+
 ## Puts the balls of the feet where they belong (skeleton space; side -> place). A heel comes up when its
 ## leg is too short for that, and past that the hips sink.
 func balls_to(places: Dictionary) -> void:
@@ -455,7 +472,7 @@ func balls_to(places: Dictionary) -> void:
 				sink = maxf(sink, -d.y - sqrt(maxf(most * most - d.x * d.x - d.z * d.z, 0.0)))
 		else:
 			how[s] = [ankle, foot.basis.get_rotation_quaternion(), toe.basis.get_rotation_quaternion()]
-	hips.y -= minf(sink, 0.25)
+	hips.y -= _sinks_to(minf(sink, SINK_MOST))
 	for s in how:
 		ankle_to(s, how[s][0], how[s][1])
 		var t := joint(s + "ToeBase")

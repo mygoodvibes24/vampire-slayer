@@ -231,6 +231,31 @@ func limb(names: Array, a0: Vector3, to: Vector3, pole: Vector3) -> Array:
 	return [u, f]
 
 
+## Metres the hips sink at `t`: as far as the standing legs need.
+func sinks(m: Dictionary, t: float) -> float:
+	t = clampf(t, 0.0, m["len"])
+	var hip := track(m, "hip", t)
+	var pel := track(m, "pel", t)
+	a.hips = Vector3(hip[0] * unit, rest("Hips").origin.y + hip[1] * unit, hip[2] * unit)
+	var all := 0.0
+	for pass_ in 4:
+		put("Hips", turn(pel) * rest("Hips").basis)
+		var sink := 0.0
+		for s in ["Left", "Right"]:
+			var l: Dictionary = foot(m, s, t)
+			if l.on:
+				var most := leg_len(s) * 0.99
+				var d: Vector3 = l.ankle - a.bone_at(s + "UpLeg").origin
+				if d.length() > most:
+					sink = maxf(sink, -d.y - sqrt(maxf(most * most - d.x * d.x - d.z * d.z, 0.0)))
+		if sink < 0.001:
+			break
+		all += sink
+		a.hips.y -= sink
+	return all
+
+
+
 # ---------------------------------------------------------------- one moment
 func solve(m: Dictionary, t: float) -> Dictionary:
 	var lag: float = m.get("lag", 0.015)
@@ -238,25 +263,17 @@ func solve(m: Dictionary, t: float) -> Dictionary:
 	var pel := track(m, "pel", t)
 	var chest := track(m, "chest", t - lag)
 	var look := track(m, "look", t)
-	a.hips = Vector3(hip[0] * unit, rest("Hips").origin.y + hip[1] * unit, hip[2] * unit)
+	var sink := 0.0
+	for i in range(-6, 7): # (they start on their way down before it is needed, and come up again after: no drop from one picture to the next)
+		sink = maxf(sink, sinks(m, t + i / 60.0) * smoothstep(0.0, 1.0, 1.0 - absf(i) / 7.0))
+	a.hips = Vector3(hip[0] * unit, rest("Hips").origin.y + hip[1] * unit - sink, hip[2] * unit)
+	worst.sink = maxf(worst.get("sink", 0.0), sink)
+	put("Hips", turn(pel) * rest("Hips").basis)
 	var out := {"root": Vector2(a.hips.x, a.hips.z)}
 	var legs := {}
-	# the hips sink as far as the standing legs need
-	for pass_ in 4:
-		put("Hips", turn(pel) * rest("Hips").basis)
-		var sink := 0.0
-		for s in ["Left", "Right"]:
-			legs[s] = foot(m, s, t)
-			out[s] = legs[s].ball
-			if legs[s].on:
-				var most := leg_len(s) * 0.99
-				var d: Vector3 = legs[s].ankle - a.bone_at(s + "UpLeg").origin
-				if d.length() > most:
-					sink = maxf(sink, -d.y - sqrt(maxf(most * most - d.x * d.x - d.z * d.z, 0.0)))
-		if sink < 0.001:
-			break
-		worst.sink = maxf(worst.get("sink", 0.0), sink)
-		a.hips.y -= sink
+	for s in ["Left", "Right"]:
+		legs[s] = foot(m, s, t)
+		out[s] = legs[s].ball
 	var part := func(f: float) -> Basis:
 		return turn(range(mini(pel.size(), chest.size())).map(func(i): return lerpf(pel[i], chest[i], f)))
 	put("Spine02", part.call(0.3) * rest("Spine02").basis)

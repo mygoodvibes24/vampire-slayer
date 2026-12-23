@@ -24,8 +24,8 @@ const THUMBS := 1.5 # on a phone the buttons lie from here on, to the right: thi
 const HEED_IN := 0.74 # of the way from the middle to the edge: so far in it brings somebody who was out of the picture
 const HEED_EDGE := 0.96
 const PUSH := 65.0 # radians a second, each second: the most it hurries when it goes round by itself
-const SINK := 1.05 # of the way his head goes down in a deep cut the camera goes down with it
-const AWAY := 1.5 # and metres back for each metre of that: the whole of the lunge is to be seen
+const SINK := 0.6 # of the way his head goes down in a deep cut the camera goes down with it
+const AWAY := 1.9 # and metres back for each metre of that: the whole of the lunge is to be seen
 const THUMB := 0.45 # seconds after the last look that the picture still belongs to the thumb
 
 var hero: Node3D
@@ -63,6 +63,10 @@ var side_now := 0.0
 var narrow := 1.0 # the picture ends so much sooner on that side for a moment: he rages, and the nearest one is to be seen (pack.gd)
 var _low := 0.0 # metres his head is down in a cut, eased
 var _low_v := 0.0
+const UNDER := 0.13 # metres lower it stays through a whole row of blows, so that it has less to bob
+var _under := 0.0
+var _under_v := 0.0
+var _blows := 9.0 # seconds since the last one
 var pivot := Vector3.ZERO
 var _up := 0.0 # the height it follows him at
 var _up_v := 0.0
@@ -139,6 +143,9 @@ func snap_behind(heading: float) -> void:
 	_dip = 0.0
 	_low = 0.0
 	_low_v = 0.0
+	_under = 0.0
+	_under_v = 0.0
+	_blows = 9.0
 	_knock = Vector3.ZERO
 	_knock_v = Vector3.ZERO
 	update_view(0.0)
@@ -194,7 +201,7 @@ func update_view(delta: float) -> void:
 	_past = lerpf(_past, past_to, 1.0 - exp(-delta * 3.0))
 	_dip = lerpf(_dip, dip_to, 1.0 - exp(-delta * (7.0 if dip_to != 0.0 else 2.6)))
 	var b := Basis.from_euler(Vector3(maxf(pitch + _dip, minf(pitch, -0.75)), yaw + _round, 0))
-	var centre := pivot + Vector3.UP * (aim_height(dist - _low * AWAY) + _dip * 1.9 - _low * SINK)
+	var centre := pivot + Vector3.UP * (aim_height(dist - _low * AWAY) + _dip * 1.9 - _low * SINK - _under)
 	var side := lerpf(lerpf(SIDE, AIM_SIDE, aim), GUN_SIDE, smoothstep(0.0, 1.0, gun_in)) * h + 0.05 * h * _past * (1.0 - gun_in)
 	# out to the shoulder, then back; a wall stops either part, but never so near that he would fill the picture
 	side_now = side * maxf(_free(centre, b.x * side), 0.6)
@@ -323,11 +330,17 @@ func _come_round(delta: float) -> void:
 ## A deep lunge would take him out of the foot of the picture: it goes down with him, softly, and back a little.
 func _sinks(delta: float) -> void:
 	var to: float = hero.low() * (1.0 - gun_in)
+	_blows = 0.0 if hero.state == hero.SWING and hero.anim.cuts(hero.swing) else _blows + delta
+	var under := UNDER * (1.0 - gun_in) if _blows < 1.0 else 0.0
 	var left := delta
 	while left > 0.0:
 		var h := minf(left, 0.01)
 		left -= h
-		_low_v += ((to - _low) * 324.0 - _low_v * 36.0) * h
+		var slow := 7.0 if under > _under else 3.0
+		_under_v += ((under - _under) * slow * slow - _under_v * 2.0 * slow) * h
+		_under += _under_v * h
+		var pace := 9.0 if to > _low else 4.0 # (down with him gently; up again only when the row of blows is over)
+		_low_v += ((to - _low) * pace * pace - _low_v * 2.0 * pace) * h
 		_low += _low_v * h
 
 

@@ -72,6 +72,7 @@ var _run_leap := 0.0 # how much of a running jump it is
 var _lead_left := true
 var _crouch := -1.0 # seconds since JUMP went down
 var _crouch_len := 0.1
+var _crouch_deep := 1.0
 var _landing := -1.0 # seconds into it, standing
 var _hard := 0.0
 var binding := false
@@ -224,7 +225,7 @@ func update(delta: float, v: float) -> void:
 			mix(l, _landing, w2, PackedFloat32Array(), true)
 	if _crouch >= 0.0:
 		_crouch += delta
-		mix(clips.ref_crouch, 0.0, smoothstep(0.0, 1.0, minf(_crouch / _crouch_len, 1.0)) * (1.0 - smoothstep(0.3, 1.5, v)), PackedFloat32Array(), true)
+		mix(clips.ref_crouch, 0.0, _crouch_deep * smoothstep(0.0, 1.0, minf(_crouch / _crouch_len, 1.0)) * (1.0 - smoothstep(0.3, 1.5, v)), PackedFloat32Array(), true)
 	bind = move_toward(bind, 1.0 if binding else 0.0, delta * 5.0)
 	if bind > 0.0:
 		mix(clips.ref_bind, fposmod(t * (1.0 / 0.3 if sheath.armed() else 1.0), clips.ref_bind.len), smoothstep(0.0, 1.0, bind), upper)
@@ -288,6 +289,7 @@ func ride(delta: float, on: Node3D, k: float) -> void:
 	sheath.update(delta)
 	pistol.arm(delta)
 	show_pose()
+	_shown_x = model.global_transform
 	sheath.place(delta)
 	pistol.place(delta)
 	pistol._fist.pose(on.close, 0.0, on.close * 0.9)
@@ -299,6 +301,7 @@ func ride(delta: float, on: Node3D, k: float) -> void:
 func crouch(secs: float, running: bool) -> void:
 	_crouch = 0.0
 	_crouch_len = secs
+	_crouch_deep = 0.25 if _fade > 0.0 else 0.5 # (straight out of a move there is no time for more)
 	_landing = -1.0
 	if running:
 		_weight_v.z += 1.6
@@ -351,7 +354,7 @@ func land(hard: float, v: float, left: bool) -> void:
 		ease_from_here(0.16)
 	else:
 		_landing = 0.0
-		ease_from_here(0.08)
+		ease_from_here(0.14)
 
 
 ## His boots on whatever is under them, a sloping bonnet or a roof's edge, and never in it; his body follows a
@@ -432,9 +435,69 @@ func _finish(delta: float) -> void:
 	sheath.update(delta)
 	pistol.arm(delta)
 	_choke(delta)
+	_no_leap(delta)
+	_blow = _cutting
+	_cutting = false
 	show_pose()
+	_shown_x = model.global_transform
 	sheath.place(delta)
 	pistol.place(delta)
+
+
+## An arm never leaps either, whatever has just taken it over (sword, gun, sheath, a throat): where a joint is suddenly
+## meant to be elsewhere, it goes on from where it is and is over there in a tenth of a second.
+const ARM_LEAP := 1.0 # radians between two pictures of 1/60 s more, or less, than it was turning, in a blow; and out of one
+const ARM_IN := 0.11
+var _blow := false # the last picture was of one
+var _cutting := false # in a blow, when arms are fast by themselves
+var _arm := {} # joint -> [meant, how it was turning (axis * radians a second), offset's axis, what is left of it, its age,
+# whether how it turns is known]
+
+
+func in_blow() -> bool:
+	return _blow and throat == null
+
+
+func _no_leap(delta: float) -> void:
+	if delta <= 0.0 or _shown.size() != q.size():
+		return
+	for side in ["Left", "Right"]:
+		var l := chain(side + "Hand")
+		for i in l.slice(l.size() - 3):
+			var a: Array = _arm.get_or_add(i, [q[i], Vector3.ZERO, Vector3.UP, null, 0.0, true])
+			var turned := _turned(a[0], q[i]) / delta
+			var by := (turned - (a[1] as Vector3)).length() * delta
+			if a[5] and by > (ARM_LEAP if _cutting else ARM_LEAP * 0.17) * maxf(delta * 60.0, 0.5):
+				if by > 0.8: # (somewhere else altogether: how it turns there is not known yet)
+					turned = a[1]
+					a[5] = false
+				var off := _turned(q[i], _shown[i])
+				a[3] = null
+				if off.length() > 0.02:
+					a[2] = off.normalized()
+					var going := (_turned(_shown_was[i], _shown[i]) / maxf(_shown_dt, 0.001) if _shown_was.size() == q.size() else Vector3.ZERO)
+					a[3] = _die(off.length(), (going - turned).dot(a[2]), ARM_IN)
+					a[4] = 0.0
+			else:
+				a[5] = true
+			a[0] = q[i]
+			a[1] = turned
+			if a[3] != null:
+				a[4] += delta
+				var left := _left(a[3], a[4])
+				if absf(left) < 0.001 and a[4] > 0.02:
+					a[3] = null
+				else:
+					q[i] = (Quaternion(a[2], left) * q[i]).normalized()
+
+
+## The turn from one pose of a joint to another, as axis * radians.
+static func _turned(from: Quaternion, to: Quaternion) -> Vector3:
+	var d := (to * from.inverse()).normalized()
+	if d.w < 0.0:
+		d = -d
+	var by := d.get_angle()
+	return Vector3.ZERO if by < 0.0005 else d.get_axis().normalized() * by
 
 
 ## His open left hand on a throat: the palm on it, the fingers up round it.
@@ -533,6 +596,7 @@ func swing(n: String, time: float, k: float, extra: float, gone: float, way: flo
 	var kx: float = k if m.has("dash") else 1.0
 	mix(clips[n], time, 1.0, PackedFloat32Array(), true)
 	fade_in(delta)
+	_cutting = true
 	_swing_t += delta
 	var st: Dictionary = moves[n].st
 	var r := at(st.root, time)
@@ -547,8 +611,12 @@ func swing(n: String, time: float, k: float, extra: float, gone: float, way: flo
 		var here := Vector3((p.x - r.x) * kx, 0, (p.y - r.y) * k) # where the clip has the ball of this foot
 		var pose := bone_at(s + "ToeBase").origin
 		if not _boots.has(s):
-			var now := _ball_shown(s)
-			_boots[s] = {"lock": x * Vector3(now.x, 0, now.z), "down": true, "off": Vector3.ZERO, "t": time, "high": now.y - floor_y}
+			var was: Transform3D = _shown_x if _shown_x.origin.distance_squared_to(x.origin) < 0.25 else x # (he may have turned since)
+			var on: Vector3 = was * _ball_shown(s)
+			var now := inv * on
+			var high := now.y - floor_y # (one still up from a kick does not stand where it is: it comes down under him)
+			_boots[s] = {"lock": Vector3(on.x, x.origin.y, on.z) if high < 0.12 else x * here, "down": true, "off": Vector3.ZERO, "t": time, "high": maxf(high, 0.0) if high < 0.12 else 0.0,
+				"at": on, "v": Vector3.ZERO, "want": on, "shown_v": Vector3.ZERO, "err": Vector3.ZERO, "err_v": Vector3.ZERO, "err_t": 9.0, "err_len": 0.1}
 		var b: Dictionary = _boots[s]
 		var down := false
 		var land := -1.0 # when it next comes down
@@ -588,8 +656,36 @@ func swing(n: String, time: float, k: float, extra: float, gone: float, way: flo
 				y = floor_y + sin(PI * _swing_t / hop_time(extra)) * (0.05 + 0.07 * absf(extra))
 			b.high = y - floor_y
 		places[s].y = y
+		places[s] = inv * _boot_goes(b, x * (places[s] as Vector3), delta)
 	balls_to(places)
 	_finish(delta)
+
+
+## A boot never leaps: where the place it is meant to be is suddenly another one (the next blow plants it, or has it
+## elsewhere), it swings over there in a tenth of a second from where it is, and as fast as it was going.
+const LEAPS := 0.11 # metres between two pictures of 1/60 s more than it was going
+
+func _boot_goes(b: Dictionary, want: Vector3, delta: float) -> Vector3:
+	if delta <= 0.0:
+		return b.at
+	var v: Vector3 = (want - b.want) / delta
+	b.want = want
+	b.err_t += delta
+	if (v - (b.v as Vector3)).length() * delta > LEAPS * maxf(delta * 60.0, 0.5):
+		b.err = (b.at as Vector3) + (b.shown_v as Vector3) * delta - want
+		b.err_v = (b.shown_v as Vector3) - v
+		b.err_t = 0.0
+		b.err_len = clampf(0.05 + 0.09 * (b.err as Vector3).length() + 0.08 * (b.err_v as Vector3).length() / 60.0, 0.06, 0.14)
+	b.v = v
+	var f := clampf(b.err_t / b.err_len, 0.0, 1.0)
+	var at: Vector3 = want + (b.err as Vector3) * (1.0 + f * f * (2.0 * f - 3.0)) + (b.err_v as Vector3) * (b.err_len * f * (1.0 - f) * (1.0 - f))
+	at.y = maxf(at.y, minf(want.y, (b.at as Vector3).y)) # (and never through the street)
+	b.shown_v = (at - (b.at as Vector3)) / delta
+	b.at = at
+	return at
+
+
+var _shown_x := Transform3D() # where his body was in the last picture
 
 
 ## Where the ball of a foot is in the pose now on screen.
@@ -607,6 +703,8 @@ func _ball_shown(side: String) -> Vector3:
 func begin(secs: float) -> void:
 	ease_from_here(secs)
 	_boots.clear()
+	_sunk = 0.0
+	_sunk_v = 0.0
 	_swing_t = 0.0
 
 

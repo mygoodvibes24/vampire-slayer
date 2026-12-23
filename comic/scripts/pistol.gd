@@ -65,6 +65,7 @@ var off := 0.0 # how far his hand is from the grip while it goes from one to the
 var strain := 0.0 # radians the barrel is off the line to `point` (the checks)
 var _holster: Transform3D # the gun in it, in the thigh bone's space
 var _hold: Transform3D # the same, skeleton space at rest
+var _half := 0.0
 var _fist := Hands.new()
 var _close := 0.0
 var _kick := 0.0 # recoil: radians the muzzle is thrown up, a spring
@@ -245,11 +246,18 @@ func twist(delta: float) -> void:
 		turn = now - BLADED
 	else: # as little as lets the arm get there
 		turn = now - clampf(now, 0.10, 1.35)
-	turn = clampf(turn, -1.35, 1.35) * share
+	turn = clampf(turn, -1.35, 1.35)
+	# (from the hip to his eyes, or over to another one, his chest comes round; it does not click over)
+	_round = Vector2(turn, turn) if _fresh else Vector2(lerpf(_round.x, turn, 1.0 - exp(-45.0 * delta)), _round.y)
+	_round.y = lerpf(_round.y, _round.x, 1.0 - exp(-45.0 * delta))
+	turn = _round.y * share
 	for b in ["Spine02", "Spine01", "Spine"]:
 		anim.over(b, Quaternion(Vector3.UP, turn / 3.0))
 	if absf(_kick) > 0.001: # the shot goes through his shoulder into his back
 		anim.over("Spine01", Quaternion(Vector3.UP, _kick * 0.22) * Quaternion(Vector3.RIGHT, -_kick * 0.20))
+
+
+var _round := Vector2.ZERO # how far his chest is turned to it, smoothed twice
 
 
 ## From his chest to the point, in his own space.
@@ -368,4 +376,5 @@ func place(_delta: float) -> void:
 			z = -OUT * (1.0 - smoothstep(STOW_T * 0.55, STOW_T, clock))
 		gun.transform = ((anim.bone_at("LeftUpLeg") as Transform3D) * _holster).translated_local(Vector3(0, 0, z))
 	slide.position.z = -0.030 * _slide
-	_fist.pose(smoothstep(0.0, 1.0, _close), 0.45)
+	_half = move_toward(_half, 1.0 if anim.in_blow() else 0.0, _delta * 8.0) # (in a blow his free hand is half shut)
+	_fist.pose(maxf(smoothstep(0.0, 1.0, _close), 0.52 * _half), 0.45 * smoothstep(0.0, 1.0, _close))

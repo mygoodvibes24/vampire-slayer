@@ -724,11 +724,12 @@ func _leave_ground(delta: float) -> void:
 		var way := velocity if state == MOVE else Vector3.ZERO
 		if state == HURT:
 			state = MOVE
+			anim.ease_from_here(0.14)
 		if state == SWING:
 			if Swings.ALL[swing].has("dash"):
 				way = Vector3(sin(_dash_way), 0, cos(_dash_way)) * 4.6
 				pace = 4.6 if stick.length() > 0.3 and absf(wrapf(_dash_way - heading, -PI, PI)) < 0.8 else 0.0
-			_stop_swing(0.14)
+			_stop_swing(0.20)
 		leap.flat = way
 		_after.clear()
 		leap.crouch(way.length())
@@ -869,7 +870,7 @@ func _fly_move(m: Dictionary, delta: float) -> void:
 	if down:
 		landed.emit(leap.hard)
 		if swing_t < m.land: # sooner than he thought
-			anim.ease_from_here(0.08)
+			anim.ease_from_here(0.20)
 			swing_r += m.land - swing_t
 			swing_t = m.land
 
@@ -959,7 +960,7 @@ func _choose() -> String:
 			_row = 0
 			return "ref_lunge"
 	if what == "heavy":
-		_row = 0
+		_row = 1 # (it ends low at his left: a cut straight after it comes up from there)
 		if _crowd(Swings.CROWD) >= 2:
 			return "ref_spin"
 		target = find_target(flowing)
@@ -1493,7 +1494,8 @@ func _begin(n: String) -> void:
 	began.emit(m)
 	_fly_was = []
 	_gone = 0.0
-	anim.begin(0.15 if m.heavy else 0.12)
+	var ease := 0.22 if m.has("fire") else 0.17 if m.has("limb") and _kicks > 1 else 0.15 if m.heavy else 0.12
+	anim.begin(ease * (1.35 if rage.on() else 1.0)) # (his rage makes the moves faster: from one to the next he has as long)
 	anim.raise = 0.0
 	var scl := model.scale.x
 	_dir = m.get("dir", 1.0)
@@ -1560,6 +1562,9 @@ func _root_z(n: String, time: float) -> float:
 	return HeroAnim.at(anim.moves[n].st.root, time).y
 
 
+const SPIN := 15.0 # radians a second: the most he comes round in a blow
+
+
 func _swing(delta: float) -> void:
 	if _near_one != null and (_near_one != target or not Swings.ALL[swing].has("grab")):
 		_closer(null)
@@ -1584,10 +1589,11 @@ func _swing(delta: float) -> void:
 	# turn to them until the blade comes round
 	if target != null and target.alive() and swing_t < m.hit[0]:
 		_aim()
+	var gets_going := clampf(_real / 0.05, 0.2, 1.0) # (he does not whip round from one picture to the next)
 	if swing_t < m.hit[1]:
-		heading = lerp_angle(heading, _aim_yaw, 1.0 - exp(-24.0 * delta))
+		heading = wrapf(heading + clampf(wrapf(_aim_yaw - heading, -PI, PI) * (1.0 - exp(-24.0 * gets_going * delta)), -SPIN * delta, SPIN * delta), -PI, PI)
 	elif m.has("dash") and swing_t < 0.25:
-		heading = lerp_angle(heading, _aim_yaw, 1.0 - exp(-22.0 * delta))
+		heading = lerp_angle(heading, _aim_yaw, 1.0 - exp(-22.0 * gets_going * delta))
 	model.rotation.y = heading
 	# the ground this moment of the swing covers
 	var scl := model.scale.x

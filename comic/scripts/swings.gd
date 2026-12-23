@@ -59,7 +59,7 @@ const ALL := {
 	"ref_cut_long": {"play": [[0.0, 0.0], [1.25, 1.25]], "hit": [0.145, 0.30], "chain": 0.44, "cancel": 0.50,
 		"ideal": 1.06, "extra": 0.95, "less": -0.6, "damage": 13.0, "heavy": false, "stop": 0.08, "kick": 0.9},
 	# the first one out of a run, in his stride
-	"ref_cut_run": {"play": [[0.0, 0.0], [1.02, 1.02]], "hit": [0.155, 0.28], "chain": 0.30, "cancel": 0.36,
+	"ref_cut_run": {"round": 0.42, "play": [[0.0, 0.0], [1.02, 1.02]], "hit": [0.155, 0.28], "chain": 0.30, "cancel": 0.36,
 		"ideal": 1.05, "extra": 0.95, "less": -0.8, "damage": 10.0, "heavy": false, "stop": 0.05, "kick": 0.6},
 	# in a rage: from over his shoulder down across them, torn back up the other way, once round himself with the blade out,
 	# and a leap down on what is left
@@ -80,7 +80,7 @@ const ALL := {
 		"pre": [0.24, 0.0], "hit": [0.355, 0.50], "chain": 0.47, "cancel": 0.54, "ideal": 1.05,
 		"extra": 0.75, "less": -0.6, "damage": 27.0, "heavy": true, "stop": 0.10, "drag": 0.12, "kick": 1.4},
 	# one on his knees loses his head
-	"ref_behead": {"play": [[0.0, 0.0], [1.40, 1.40]], "hit": [0.19, 0.32], "chain": 0.52, "shot": 0.40, "cancel": 0.60, "ideal": 1.02,
+	"ref_behead": {"play": [[0.0, 0.0], [1.40, 1.40]], "hit": [0.19, 0.32], "chain": 0.52, "shot": 0.40, "cancel": 0.60, "ideal": 1.08,
 		"extra": 1.0, "less": -0.6, "damage": 40.0, "heavy": true, "stop": 0.12, "drag": 0.14, "kick": 1.2},
 	"ref_stab_pin": {"play": [[0.0, 0.0], [1.02, 1.02]], "hit": [0.19, 0.30], "chain": 0.56, "cancel": 0.60, "ideal": 0.56, "boot": 0.26, "down": true, "dip": -0.26, "round": 0.3,
 		"extra": 1.5, "less": -0.8, "damage": 40.0, "heavy": true, "stop": 0.12, "kick": 1.0},
