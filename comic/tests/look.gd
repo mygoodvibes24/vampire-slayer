@@ -1,0 +1,145 @@
+extends SceneTree
+## Pictures of a script of button presses, played in the real scene at 60 frames a second.
+##   godot --path comic --rendering-driver opengl3 --fixed-fps 60 -s res://tests/look.gd -- out=/tmp/x size=1280x720 do="0.2:attack 0.5:kick" at="0.3,0.6" view=game|front|side|back [film=1] [from=x,z] [touch=1]
+## Buttons: attack kick gun jump rage (tapped), heavy (held 0.5 s), aim (held 0.8 s), dash; walk/run/sprint/stop, left/right/back turn the stick; look=<yaw>;
+## front_hit back_hit left_hit right_hit thrown dead held bind fury, or the name of a move.
+var o := {"out": "/tmp/look", "size": "1280x720", "do": "", "at": "", "view": "game", "film": "", "from": "", "touch": "", "hud": "", "dist": "", "to": "3.0", "yaw": ""}
+var main: Node
+var eye: Camera3D
+
+
+func _initialize() -> void:
+	for a in OS.get_cmdline_user_args():
+		var k := a.split("=", true, 1)
+		o[k[0]] = k[1]
+	_run.call_deferred()
+
+
+func _run() -> void:
+	seed(5)
+	var s: PackedStringArray = o.size.split("x")
+	root.size = Vector2i(int(s[0]), int(s[1]))
+	DisplayServer.window_set_size(root.size)
+	main = load("res://scenes/main.tscn").instantiate()
+	root.add_child(main)
+	await process_frame
+	root.scaling_3d_scale = 1.0
+	root.msaa_3d = Viewport.MSAA_4X
+	if o.touch != "":
+		root.get_node("Settings").phone_mode = true
+		main._layout()
+	main.hud.visible = o.hud != "" or o.touch != ""
+	var h: Node3D = main.hero
+	if o.from != "":
+		var p: PackedFloat64Array = o.from.split_floats(",")
+		h.place(Vector3(p[0], 0, p[1]), p[2] if p.size() > 2 else 0.0)
+		main.cam.snap_behind(h.heading)
+	if o.view != "game":
+		eye = Camera3D.new()
+		eye.fov = 30
+		root.add_child(eye)
+	var todo := []
+	for d in String(o.do).split(" ", false):
+		var k := d.split(":")
+		todo.append([float(k[0]), k[1]])
+	var shots := Array(String(o.at).split(",", false)).map(func(x): return float(x))
+	var last: float = float(o.to) if o.film != "" else shots.max()
+	DirAccess.make_dir_recursive_absolute(o.out)
+	for i in 20:
+		await process_frame
+	var t := 0.0
+	var ups := []
+	var n := 0
+	while t <= last + 0.001:
+		for u in ups.duplicate():
+			if t >= u[0]:
+				ups.erase(u)
+				_key(u[1], false)
+		while not todo.is_empty() and t >= todo[0][0] - 0.001:
+			var w: String = todo.pop_front()[1]
+			match w:
+				"walk", "run", "sprint", "stop", "left", "right", "back":
+					for k in ["forward", "left", "right", "back", "sprint"]:
+						if Input.is_action_pressed(k):
+							_key(k, false)
+							Input.action_release(k)
+					if w == "run":
+						_key("forward", true)
+						_key("sprint", true)
+					elif w == "walk":
+						_key("forward", true, 0.5)
+					elif w != "stop":
+						_key(w, true)
+				"heavy":
+					_key("attack", true)
+					ups.append([t + 0.5, "attack"])
+				"aim":
+					_key("gun", true)
+					ups.append([t + 1.0, "gun"])
+				"dash":
+					_key("sprint", true)
+					ups.append([t + 0.08, "sprint"])
+				"front_hit", "back_hit", "left_hit", "right_hit", "thrown", "dead": # (somebody strikes him)
+					var side: float = {"back_hit": PI, "left_hit": PI * 0.5, "right_hit": -PI * 0.5}.get(w, 0.0) + h.heading
+					h.safe_t = 0.0
+					h.struck_by(999.0 if w == "dead" else 5.0, h.global_position + Vector3(sin(side), 0, cos(side)), "leap" if w == "thrown" else "claw")
+				"held", "bind":
+					h._taken("ref_held") if w == "held" else _bind(h)
+				"fury":
+					h.rage._break()
+				_ when w.begins_with("ref_"): # (a finisher, with nobody there)
+					h.target = main.dummies[0] if "grab" in w else null
+					h._held_at = h.global_position + Vector3(sin(h.heading), 0, cos(h.heading)) * 0.7
+					h._held_yaw = h.heading
+					h._begin(w)
+				_:
+					if w.begins_with("look"):
+						main.cam.look(Vector2(-float(w.substr(4)), 0))
+					elif w == "stow":
+						h.calm = 99.0
+					else:
+						_key(w, true)
+						ups.append([t + 0.06, w])
+		await process_frame
+		if eye != null:
+			var a: float = {"front": 0.35, "side": 1.45, "back": 2.9}.get(o.view, 0.0) + (float(o.yaw) if o.yaw != "" else h.heading)
+			var c := h.global_position + Vector3.UP * 0.95
+			var far := float(o.dist) if o.dist != "" else 4.4
+			eye.global_position = c + Vector3(sin(a), 0.12, cos(a)) * far
+			eye.look_at(c)
+			eye.current = true
+		var take: bool = o.film != "" or (not shots.is_empty() and t >= shots[0] - 0.0001)
+		if take:
+			await RenderingServer.frame_post_draw
+			root.get_texture().get_image().save_jpg("%s/%04d.jpg" % [o.out, n], 0.93)
+			n += 1
+			if o.film == "":
+				shots.pop_front()
+		t += 1.0 / 60.0
+	print("calls ", RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME), " tris ", RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME))
+	quit()
+
+
+## (real keys, as a player presses them)
+func _key(n: String, down: bool, much := 1.0) -> void:
+	if much < 1.0: # half a stick has no key
+		if down:
+			Input.action_press(n, much)
+		return
+	if n == "attack":
+		var b := InputEventJoypadButton.new()
+		b.button_index = JOY_BUTTON_X
+		b.pressed = down
+		Input.parse_input_event(b)
+		return
+	var e := InputEventKey.new()
+	e.physical_keycode = {"forward": KEY_W, "back": KEY_S, "left": KEY_A, "right": KEY_D, "sprint": KEY_SHIFT, "kick": KEY_F, "gun": KEY_G, "jump": KEY_SPACE, "rage": KEY_Q, "reload": KEY_R, "cam": KEY_C}[n]
+	e.keycode = e.physical_keycode
+	e.pressed = down
+	Input.parse_input_event(e)
+
+
+func _bind(h: Node) -> void:
+	h.health = 30.0
+	h.bandages = 1
+	h.heal_down()
