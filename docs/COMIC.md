@@ -8,7 +8,7 @@ A new look from scratch: a dark inked comic book in real 3D. Story, voice, contr
 3. One thing at a time. So far: Dominic, his sword and pistol, the vampire in the long coat, the woman in red, others of both kinds, and Merrow Street with its cars. The other vampires and the places behind The Lantern's door come later.
 
 ## What is in `comic/`
-Its own Godot 4.3 project. The live game in `game/` does not know about it.
+The game: a Godot 4.3 project. The older game (`game/`, its `tools/`, checks and trailer) was deleted in December 2026 at the owner's wish; it is in the git history up to commit `d2e49fa`.
 - `assets/hero/`: Dominic (`dominic.glb`, one mesh, one picture), his gear, his moves
 - `assets/vampire/`: the vampire (`man.glb`: long coat and short jacket in one file), his pictures, his moves
 - `assets/woman/`: the woman in red (`woman.glb`: hair down and hair up in one file), her pictures, her moves
@@ -96,4 +96,4 @@ Needs Blender as a Python module (`bpy`). WORK is any empty folder with the gene
 4. `make/rig.py WORK dominic.glb`: 59 bones with the game's joint names, and weights
 5. `make/pose.py WORK bends.jpg clay`: bends him far in every joint, to look at
 6. `make/gear.py gear.glb gear.png`: sword, scabbard and pistol. `make/sky.py sky.png`: where the clouds lie (`shaders/sky.gdshader` paints them)
-7. `tools/retarget.gd` lays walk, run, sprint and the heavy cut on his bones (needs the older body as the source: `game/assets/characters/dominic/`), `tools/bake_moves.gd` bakes all other moves from `tools/ref_moves.gd`
+7. `tools/retarget.gd` lays walk, run, sprint and the heavy cut on his bones (needs the older body as the source: `game/assets/characters/dominic/` in commit `d2e49fa`), `tools/bake_moves.gd` bakes all other moves from `tools/ref_moves.gd`

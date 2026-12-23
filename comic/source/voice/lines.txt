@@ -1,0 +1,13 @@
+Dominic's narration for the ride from his lair to the city.
+
+intro_01: My name's Dominic Rourke. I kill vampires.
+intro_02: Twelve years back, I was twenty-two. Stayin' down under an old clock repair shop.
+intro_03: Had me a sword. A pistol. All the silver I could melt.
+intro_04: My big sister Tess led us. The Lamplighters. She'd already gone in ahead of me.
+intro_05: Harrow Point been dark two nights. Few old lamps. No police nowhere.
+intro_06: Somethin' had come up from under that city. And it was hungry.
+intro_07: Everybody with a car was gettin' out. I was goin' in.
+intro_08: She was the first one I ever seen. She smiled at me.
+intro_09: They was all comin' from one place. A nightclub on Merrow Street. The Lantern.
+intro_10: I was only human back then. Remember that.
+intro_11: That was the last quiet I ever had.
