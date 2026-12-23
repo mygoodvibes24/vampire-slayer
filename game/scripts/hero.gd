@@ -32,6 +32,7 @@ const Pistol = preload("res://scripts/pistol.gd")
 const Characters = preload("res://scripts/characters.gd")
 const Street = preload("res://scripts/street.gd")
 const Leap = preload("res://scripts/leap.gd")
+const Rage = preload("res://scripts/rage.gd")
 
 const ACCEL := [4.5, 9.0] # m/s/s off the mark (the first step is the slow one), and once he is going
 const STOP := [5.5, 2.6] # m/s/s, and that much more for every m/s he is doing
@@ -65,6 +66,10 @@ enum { MOVE, SWING, HURT, HELD, DEAD }
 var model: Node3D
 var anim := HeroAnim.new()
 var mats: Array[ShaderMaterial] = []
+var stuff := {} # and by the name of what is made of it
+var _eye_at := []
+var _open := false # his mouth, by the rage
+var _eye_way := Vector3.BACK
 var stick := Vector2.ZERO # x right, y forward, length 0..1
 var sprint := false
 var cam_yaw := 0.0
@@ -133,6 +138,7 @@ var _held_t := 0.0
 var _bite_t := 0.0
 var binding := -1.0 # seconds into putting on a bandage, -1: not
 var since_hurt := 99.0
+var rage := Rage.new() # his temper: rage.gd
 
 
 func _init() -> void:
@@ -150,6 +156,7 @@ func _init() -> void:
 	add_child(c)
 	shape = c
 	leap.h = self
+	rage.h = self
 
 
 func setup(spill: Texture2D) -> void:
@@ -157,6 +164,13 @@ func setup(spill: Texture2D) -> void:
 	add_child(model)
 	anim.setup(model, spill)
 	mats = Characters.dress(model, "hero", spill)
+	for mi: MeshInstance3D in model.find_children("*", "MeshInstance3D", true, false):
+		for i in mi.mesh.get_surface_count():
+			var of := mi.get_surface_override_material(i)
+			if of in mats:
+				stuff[mi.mesh.surface_get_material(i).resource_name] = of
+	if stuff.has("SwordBlade"):
+		stuff.SwordBlade.set_shader_parameter("gore_size", 0.35)
 	pistol = anim.pistol
 	anim.leap = leap
 	anim.sheath.drew.connect(func(): drew.emit())
@@ -325,12 +339,12 @@ func dead() -> bool:
 
 
 func reeling() -> bool:
-	return state == HURT and _act != "ref_break"
+	return state == HURT and not _act in ["ref_break", "ref_rage", "ref_rage_end"]
 
 
 ## Nothing touches him now: just struck, in the first half of a dash, or at an end he gives one of them.
 func safe() -> bool:
-	if safe_t > 0.0 or state == DEAD or state == HELD:
+	if safe_t > 0.0 or state == DEAD or state == HELD or rage.breaking():
 		return true
 	if state != SWING:
 		return false
@@ -344,12 +358,19 @@ func struck_by(damage: float, from: Vector3, how: String) -> bool:
 		return false
 	var to := (from - global_position) * Vector3(1, 0, 1)
 	var hard := how != "claw"
+	var scratch: bool = rage.shrugs(how)
+	if rage.on():
+		damage *= 0.7 if scratch else 0.85
 	health -= damage
 	since_hurt = 0.0
+	rage.hurt(damage)
 	safe_t = SAFE_AFTER + (0.6 if hard else 0.0)
 	hurt.emit(damage, from, how)
 	if health <= 0.0:
 		_die()
+		return true
+	if scratch: # he does not even look at it
+		safe_t = 0.55
 		return true
 	var off := wrapf(atan2(to.x, to.z) - heading, -PI, PI)
 	var n := "ref_hurt_front"
@@ -418,6 +439,7 @@ func seized(who: Node3D) -> bool:
 func _bitten(damage: float) -> void:
 	health -= damage
 	since_hurt = 0.0
+	rage.hurt(damage * 1.5)
 	hurt.emit(damage, held_by.global_position, "bite")
 	if health <= 0.0:
 		_die()
@@ -445,6 +467,7 @@ func _held(delta: float) -> void:
 		safe_t = SAFE_AFTER + 0.4
 		who.off_him(5.2)
 		freed.emit(who)
+		rage.torn_loose()
 	elif _bite_t >= BITES[0]:
 		_bite_t -= BITES[0]
 		_bitten(BITES[1])
@@ -476,6 +499,8 @@ func _die() -> void:
 
 ## Reeling, thrown, or on his way down for good.
 func _hurting(delta: float) -> void:
+	if _act == "ref_rage" and _act_t < Rage.ROAR and _act_t + delta >= Rage.ROAR:
+		_roars()
 	_act_t += delta
 	var len: float = anim.clips[_act].len
 	if leap.air:
@@ -493,11 +518,64 @@ func _hurting(delta: float) -> void:
 	if state == DEAD or leap.air:
 		return
 	# (up again as soon as he wants something: nobody is held still by being hurt)
-	var enough: float = {"ref_thrown": 0.80, "ref_break": 0.36}.get(_act, 0.34)
+	var enough: float = {"ref_thrown": 0.80, "ref_break": 0.36, "ref_rage": Rage.FREE, "ref_rage_end": 0.05}.get(_act, 0.34)
 	if _act_t >= len or (_act_t > enough and (stick.length() > 0.3 or not _queue.is_empty())):
 		state = MOVE
 		_act = ""
 		anim.ease_from_here(0.26)
+
+
+## It breaks out of him: he drops his shoulders, and roars. Those nearest are driven back a step.
+func rages() -> void:
+	var near: Array = rage.foes(9.0)
+	var best: Node3D = null
+	for v in near:
+		if best == null or _flat(v.global_position - global_position) < _flat(best.global_position - global_position):
+			best = v
+	_taken("ref_rage")
+	if best != null: # (to his face)
+		heading = atan2(best.global_position.x - global_position.x, best.global_position.z - global_position.z)
+
+
+## The roar itself (_hurting()).
+func _roars() -> void:
+	for v in rage.foes(9.0):
+		v.shaken(global_position)
+
+
+## It has left him: if he has a moment to himself he stands, and sees his hand.
+func spent() -> void:
+	if state == MOVE and not leap.air and stick.length() < 0.1 and _queue.is_empty() and _press < 0.0 and not _someone(5.0) and not aiming and binding < 0.0:
+		_taken("ref_rage_end")
+
+
+## Their blood on him, 0..1, and how his face burns (main.gd).
+func stained(gore: float, burns: float) -> void:
+	for n in stuff:
+		var m: ShaderMaterial = stuff[n]
+		if n == "Hair":
+			continue
+		m.set_shader_parameter("gore", gore)
+		if n == "Head":
+			m.set_shader_parameter("veins", burns)
+			m.set_shader_parameter("eyes_hot", burns)
+
+
+## His eyes for eyes.gd, as the vampires' (vampire.gd): only in the rage, and not while he was human.
+func eyes_burn() -> float:
+	return rage.eyes()
+
+
+func eyes_at() -> Array:
+	var sk := anim.skel
+	var h := sk.global_transform * sk.get_bone_global_pose(anim.joint("Head"))
+	if _eye_at.is_empty():
+		var r := sk.get_bone_global_rest(anim.joint("Head")).affine_inverse()
+		for n in ["LeftEye", "RightEye"]:
+			_eye_at.append(r * (sk.get_bone_global_rest(sk.find_bone(n)).origin + Vector3(0, 0, 0.012)))
+		_eye_way = r.basis * Vector3.BACK
+	var way := (h.basis * _eye_way).normalized()
+	return [[h * _eye_at[0], way], [h * _eye_at[1], way]]
 
 
 ## BANDAGE: one of those he carries goes round his arm. He can walk meanwhile; anything else he does, or that is done
@@ -543,12 +621,15 @@ func revive() -> void:
 	binding = -1.0
 	_act = ""
 	state = MOVE
+	rage.reset()
+	anim.hunch = 0.0
 	_closer(null)
 
 
 # ---------------------------------------------------------------- every frame
 func _process(delta: float) -> void:
 	delta = minf(delta, 0.05)
+	rage.tick(delta)
 	if posed.is_valid(): # (a scene has him: on the motorcycle, bike.gd)
 		posed.call(delta)
 		return
@@ -575,6 +656,13 @@ func _process(delta: float) -> void:
 			_hurting(delta)
 		return
 	_bind(delta)
+	if rage.breaking():
+		anim.say = 2.3 * smoothstep(0.34, 0.44, _act_t) * (1.0 - smoothstep(0.80, 1.0, _act_t))
+		_open = true
+	elif _open: # (his mouth stays open for the breath)
+		anim.say = 0.45 if rage.on() else 0.0
+		_open = rage.on()
+	anim.hunch = move_toward(anim.hunch, 1.0 if rage.on() else (0.35 if rage.state == Rage.COMING else 0.0), delta * 1.8)
 	anim.binding = binding >= 0.0
 	_leave_ground(delta)
 	if state == MOVE and not _queue.is_empty() and (_hip.is_empty() or _hip.done) and _air_ready():
@@ -856,13 +944,19 @@ func _choose() -> String:
 		target = find_target(true, Swings.ALL[n].reach)
 		return n
 	_kicks = 0
+	if rage.on() and what == "quick" and find_target(flowing) == null and _behind() == null: # nobody in reach: at the next one, wherever he stands
+		target = find_target(false, Swings.FURY_LUNGE, 1.2)
+		if target != null:
+			_row = 0
+			return "ref_lunge"
 	if what == "heavy":
 		_row = 0
 		if _crowd(Swings.CROWD) >= 2:
 			return "ref_spin"
 		target = find_target(flowing)
 		return "ref_heavy"
-	var n: String = Swings.QUICK[_row % Swings.QUICK.size()]
+	var row: Array = Swings.FURY if rage.on() else Swings.QUICK
+	var n: String = row[_row % row.size()]
 	_row += 1
 	var back := _behind()
 	if back != null:
@@ -1399,7 +1493,7 @@ func _begin(n: String) -> void:
 	elif target != null:
 		var need: float = _flat((_held_at if m.has("grab") else _under_boot() if m.has("boot") else target.global_position) - global_position) - m.ideal
 		_aim()
-		_extra = clampf(need - own, m.get("less", 0.0), m.extra)
+		_extra = clampf(need - own, m.get("less", 0.0), m.extra + (Swings.FURY_EXTRA if rage.on() and m.has("rush") else 0.0))
 		if need < own and _extra == 0.0:
 			_k = clampf(need / maxf(own, 0.05), 0.1, 1.0)
 	elif m.extra <= 0.0 or _dir < 0.0:
@@ -1455,6 +1549,8 @@ func _swing(delta: float) -> void:
 	if _near_one != null and (_near_one != target or not Swings.ALL[swing].has("grab")):
 		_closer(null)
 	var m: Dictionary = Swings.ALL[swing]
+	if not leap.air and not m.has("grab"):
+		delta *= rage.fast()
 	var was := swing_t
 	var at := Swings.strike(m)
 	swing_r += delta * (at / (at + _lead) if swing_r < at else 1.0)
@@ -1629,7 +1725,9 @@ func _touch(m: Dictionary, a: Vector3, b: Vector3, way: Vector3) -> void:
 			continue
 		hits[v] = true
 		var along: Vector3 = way.normalized()
-		v.hurt(m.damage, m.heavy, c[0], along, global_position, m.get("shove", 0.0), c[1], "head off" if swing == "ref_behead" else ("kick" if m.has("limb") else "blade"))
+		var hard: float = m.damage * rage.hard(v.tough)
+		rage.fed(hard)
+		v.hurt(hard, m.heavy, c[0], along, global_position, m.get("shove", 0.0) * rage.shove(), c[1], "head off" if swing == "ref_behead" else ("kick" if m.has("limb") else "blade"))
 		freeze = m.stop
 		_drag = m.get("drag", 0.07)
 		v.freeze = m.stop

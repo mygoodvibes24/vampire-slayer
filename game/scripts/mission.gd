@@ -27,6 +27,7 @@ const HOW := {
 	"kick": ["KICK: puts one on his back", "Right click or F: kick one on to his back", "B: kick one on to his back", "kick"],
 	"gun": ["GUN: shoot the one hanging back", "G: shoot the one hanging back", "LT: shoot the one hanging back", "gun"],
 	"use": ["USE: the hand button on the right", "E: use, read, open", "D-pad right: use, read, open", "use"],
+	"rage": ["So much blood. Stay on them!", "So much blood. Stay on them!", "So much blood. Stay on them!", ""],
 	"heal": ["Round button, top left: bandage", "H: bandage", "D-pad up: bandage", "heal"],
 }
 const REMIND := 24.0 # seconds without getting any nearer
@@ -49,6 +50,7 @@ var again := false # this is another try at it: what was said is not said again
 var out: Array = [] # those he has to do with now
 var bandages := 2
 var _did := {}
+static var _heard_him := false # Tess has: she speaks of his temper once
 var _t := 0.0 # seconds in this beat
 var straight := false # it goes on from the chapter before, without a word of what was
 var _taught := {}
@@ -91,6 +93,10 @@ func setup(m: Node) -> void:
 			_heard())
 	h.dashed.connect(func(): _knows("dash"))
 	h.bound.connect(func(): _knows("heal"))
+	h.rage.over.connect(func():
+		if _on() and not scene and not main.inside and not _heard_him: # (she knows that sound)
+			_heard_him = true
+			lines.say([["TESS", "Dom. That was you. Breathe, like we practised.", 0.6]], 6.0))
 	for v in m.vampires:
 		v.winding.connect(func(w, how):
 			if _on():

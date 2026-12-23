@@ -174,10 +174,12 @@ func show_page(p: String) -> void:
 			_slider(cols[0], "Look speed", "look_speed", 0.3, 2.5, w)
 			_flag(cols[0], "Invert look", "invert_y", false, w)
 			_flag(cols[0], "Screen shake", "shake", false, w)
+			_choice(cols[0], "Rage picture", "rage_look", ["Full", "Soft", "Off"], w)
 			_flag(cols[1], "Subtitles", "subtitles", false, w)
 			_choice(cols[1], "Subtitle size", "subtitle_size", ["Normal", "Large", "Largest"], w)
 			_flag(cols[1], "Story reminders", "reminders", false, w)
 			_flag(cols[1], "Practice: they attack", "passive", true, w)
+			_flag(cols[1], "Practice: rage ready", "rage_ready", false, w)
 			_slider(cols[2], "Sounds", "sound_volume", 0.0, 1.0, w)
 			_slider(cols[2], "Music", "music_volume", 0.0, 1.0, w)
 			_slider(cols[2], "Rain and city", "street_volume", 0.0, 1.0, w)
@@ -209,6 +211,7 @@ func show_page(p: String) -> void:
 				["Reload", "By itself when it is empty or quiet", "R  /  D-pad down"],
 				["Finish", "ATTACK one on his knees or on the ground", "The same"],
 				["By the throat", "Hold ATTACK on one on his knees, or ATTACK one reeling at a wall", "The same"],
+				["Rage", "By itself: vampire blood fills the red line over his health", "The same"],
 				["Use, read, open", "USE, when something is in reach", "E  /  D-pad right"],
 				["Bandage", "Round button, top left; it takes a moment", "H  /  D-pad up"],
 				["One has you", "Tap anything, fast", "Space or any of these  /  A"],

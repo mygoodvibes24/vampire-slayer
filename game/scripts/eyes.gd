@@ -4,6 +4,7 @@ extends MultiMeshInstance3D
 const MOST := 24
 
 var list := [] # the vampires (main.gd)
+var him: Node3D # and Dominic, when his do (rage.gd)
 
 
 func _ready() -> void:
@@ -27,7 +28,7 @@ func _ready() -> void:
 
 func _process(_delta: float) -> void:
 	var n := 0
-	for v in list:
+	for v in list + [him]:
 		if n + 2 > MOST:
 			break
 		if not is_instance_valid(v) or not v.is_visible_in_tree() or not v.model.is_visible_in_tree():

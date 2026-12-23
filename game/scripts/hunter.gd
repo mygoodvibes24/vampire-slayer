@@ -47,6 +47,7 @@ var _stuck := 0.0
 var _running := false
 var _next := ""
 var cuts := 0 # quick cuts he has had to take in a row
+var fear := 0.0 # seconds he keeps away from one who rages
 var _again := false # this is already his second blow of the same turn
 
 
@@ -71,6 +72,7 @@ func reset() -> void:
 	_stuck = 0.0
 	_next = ""
 	cuts = 0
+	fear = 0.0
 
 
 func away() -> float:
@@ -79,7 +81,7 @@ func away() -> float:
 
 ## He may be given a turn.
 func ready() -> bool:
-	return v.state == v.STAND and cool <= 0.0 and stun <= 0.0 and not v.falling()
+	return v.state == v.STAND and cool <= 0.0 and stun <= 0.0 and fear <= 0.0 and not v.falling()
 
 
 func rouse(after: float) -> void:
@@ -98,12 +100,26 @@ func broken(secs: float) -> void:
 		pack.done(v, true)
 
 
+## He has seen the other one's rage from `d` metres away. Some hang back for it, longer the nearer it was; one of them at
+## least never does.
+func daunted(d: float) -> void:
+	if v.tough or v.proud:
+		return
+	var brave: bool = pack.hunting().all(func(o): return o == v or o.mind.fear > 0.0)
+	if brave or randf() < 0.35:
+		return
+	fear = maxf(fear, randf_range(1.6, 3.6) * (1.0 if d < 5.0 else 0.6))
+	if turn > 0.0:
+		pack.done(v, true)
+
+
 ## A quick cut. After the second in a row he has had enough: he strikes back at once, whoever's turn it is.
 func cut_again() -> void:
 	cuts += 1
 	if cuts < 2 or v.hero.dead() or v.hero.held_by != null:
 		return
 	cuts = 0
+	fear = 0.0
 	stun = 0.10
 	cool = 0.0
 	turn = 1.6
@@ -122,6 +138,7 @@ func think(delta: float) -> void:
 	waited += delta
 	cool -= delta
 	stun -= delta
+	fear = maxf(fear - delta, 0.0)
 	var hero: Node3D = v.hero
 	var to: Vector3 = (hero.global_position - v.global_position) * Vector3(1, 0, 1)
 	var d := to.length()
@@ -153,11 +170,15 @@ func think(delta: float) -> void:
 	elif turn > 0.0:
 		_go(hero.global_position, 0.9, false, delta)
 	else:
-		var r: float = w.ring + 0.35 * sin(waited * 0.9 + v.get_index())
+		var r: float = w.ring + (1.7 if fear > 0.0 else 0.0) + 0.35 * sin(waited * 0.9 + v.get_index())
 		var spot := hero.global_position + Vector3(sin(side), 0, cos(side)) * r
 		if d < 9.0 and pack.way.solid(spot): # (a car stands there: round the other way)
 			side = wrapf(side + 1.1 * delta * signf(drift), -PI, PI)
 			spot = pack.way.room_near(spot)
+		if fear > 0.0 and d < r - 0.3: # backwards, his eyes on him
+			v.back_off(-to.normalized(), 1.5, w.turn, delta)
+			_speed = 0.0
+			return
 		_go(spot, 0.25, d < r + 1.4, delta)
 
 

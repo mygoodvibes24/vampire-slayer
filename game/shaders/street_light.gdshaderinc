@@ -17,6 +17,9 @@ uniform float lamp_power = 95.0;
 
 uniform float exposure = 1.0;
 
+// his rage (rage.gd, main.gd): how far every colour but red has gone out of the world
+global uniform float fury;
+
 // a shot going off: where, and how bright (0: none). One light for the whole street, put there by effects.gd
 global uniform vec4 flash;
 // which street lamps burn (street.gd lamps()): x: every one with less z is out; y, z: the pair at z = y burns at that
@@ -125,6 +128,11 @@ vec3 show(vec3 c) {
 	c = max(c, vec3(0.0)) * exposure;
 	c = c * (1.0 + c / 12.0) / (1.0 + c);
 	c = min(c, vec3(1.0));
+	if (fury > 0.0) {
+		float red = smoothstep(0.42, 0.80, (c.r - max(c.g, c.b)) / (c.r + 0.004));
+		float l = dot(c, vec3(0.34, 0.52, 0.14));
+		c = mix(c, vec3(l) * vec3(1.03, 0.97, 0.95), fury * (1.0 - red));
+	}
 	vec3 a = 0.682171111 + 0.305306011 * sqrt(c);
 	return (sqrt(vec3(0.000156822) + 4.0 * a * c) - 0.012522878) / (2.0 * a);
 }

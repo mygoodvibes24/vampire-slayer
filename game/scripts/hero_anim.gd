@@ -22,7 +22,7 @@ const CLIPS := [
 	["run", RUN, 2.95, 1.0, 0.088],
 	["sprint", SPRINT, 2.50, 1.0, 0.488],
 ]
-const HURTS := ["ref_hurt_front", "ref_hurt_back", "ref_hurt_left", "ref_hurt_right", "ref_thrown", "ref_held", "ref_break", "ref_dead"]
+const HURTS := ["ref_hurt_front", "ref_hurt_back", "ref_hurt_left", "ref_hurt_right", "ref_thrown", "ref_held", "ref_break", "ref_dead", "ref_rage", "ref_rage_end"]
 const BACK := 96 # samples of the planted boot's speed per clip
 const BLADE := [0.07, 0.875] # guard to tip along the grip, metres
 ## how much of the raised sword each bone takes while he still walks: trunk, arms and head, no legs
@@ -55,6 +55,7 @@ var face: MeshInstance3D
 var _lids := -1 # its blink shape
 var _blink := 2.0 # seconds to the next one
 var _breath := 0.0
+var hunch := 0.0 # 0..1: he rages: low, ahead of himself, his chest going
 var push := Vector2.ZERO # how hard he speeds up (+) or brakes, and turns to his left, m/s/s (hero.gd)
 var lead := 0.0 # radians to his left he means to turn: his eyes are there first
 var _weight := Vector3.ZERO # lean ahead, lean left, dip: springs, so he sways past and settles
@@ -188,6 +189,8 @@ func update(delta: float, v: float) -> void:
 	ready = move_toward(ready, 1.0 if sheath.armed() else 0.0, delta * 3.0)
 	if a == idle:
 		mix(clips.ref_stance, fposmod(t, clips.ref_stance.len), smoothstep(0.0, 1.0, ready))
+		if hunch > 0.0: # (low, his arms away from him, as the outbreak leaves him)
+			mix(clips.ref_rage, clips.ref_rage.len - 0.01, 0.85 * smoothstep(0.0, 1.0, hunch) * smoothstep(0.0, 1.0, ready), PackedFloat32Array(), true)
 		if pistol.up > 0.0:
 			mix(clips.ref_aim, fposmod(t, clips.ref_aim.len), smoothstep(0.0, 1.0, pistol.up))
 	mix(b, tb, w)
@@ -237,7 +240,7 @@ func _sway(delta: float, v: float) -> void:
 		_lag_v += ((clampf(-lead * 0.35, -0.3, 0.3) - _lag) * 110.0 - _lag_v * 15.0) * h
 		_lag += _lag_v * h
 	var stride := bone_at("LeftFoot").origin.z - bone_at("RightFoot").origin.z
-	weigh(Vector2(_weight.x, _weight.y), _lag + stride * 0.20 * smoothstep(0.2, 1.2, v), _weight.z)
+	weigh(Vector2(_weight.x + 0.13 * hunch, _weight.y), _lag + stride * 0.20 * smoothstep(0.2, 1.2, v), _weight.z + 0.030 * hunch)
 
 
 # ---------------------------------------------------------------- hurt
@@ -442,12 +445,12 @@ var _jaw := -1
 
 ## He breathes, faster after a run or a fight, and blinks.
 func _live(delta: float) -> void:
-	_breath += delta * TAU / (3.8 if sheath.on_back() and speed < 2.0 else 2.6)
+	_breath += delta * TAU / lerpf(3.8 if sheath.on_back() and speed < 2.0 else 2.6, 0.95, hunch)
 	var s := sin(_breath)
 	for j in [["Spine01", -0.011], ["Spine", -0.007], ["neck", 0.014]]:
 		var i := joint(j[0])
 		var g := bone_at(j[0]).basis.get_rotation_quaternion()
-		q[i] = (q[i] * g.inverse() * Quaternion(model_side(), j[1] * s) * g).normalized()
+		q[i] = (q[i] * g.inverse() * Quaternion(model_side(), j[1] * s * (1.0 + 1.4 * hunch)) * g).normalized()
 	_said = move_toward(_said, say, delta * 14.0)
 	if _jaw < 0:
 		_jaw = skel.find_bone("Jaw")

@@ -37,6 +37,10 @@ environment/defaults/default_clear_color=Color(0.02, 0.02, 0.022, 1)
 
 [shader_globals]
 
+fury={
+"type": "float",
+"value": 0.0
+}
 flash={
 "type": "vec4",
 "value": Vector4(0, 0, 0, 0)

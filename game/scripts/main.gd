@@ -19,16 +19,21 @@ const Sound = preload("res://scripts/sound.gd")
 const Traffic = preload("res://scripts/traffic.gd")
 const HealthBars = preload("res://scripts/health_bars.gd")
 const HeroHud = preload("res://scripts/hero_hud.gd")
+const Rage = preload("res://scripts/rage.gd")
 const GunHud = preload("res://scripts/gun_hud.gd")
 
 enum { TITLE, PLAY, PAUSE, OVER }
 
 const MODES := {"practice": preload("res://scripts/practice.gd"), "long_night": preload("res://scripts/long_night.gd"), "lantern": preload("res://scripts/lantern.gd")}
 const STORY := ["long_night", "lantern"] # its chapters, in order
+const HINT := "So much blood. Stay on them!"
 const MOUSE_LOOK := 0.0023
 const TOUCH_LOOK := 0.0042
 const PAD_LOOK := 2.4
 const HUNT_CLOSE := 4.2 # one who comes for him is seen past his shoulder from here on, not hidden by his back
+const DRAIN := [0.72, 0.48] # how far colour goes out of the world while he rages: burning, human (rage.gd)
+const DARK_EDGE := [1.0, 0.75] # and how dark its edges get
+const SHOWS := [1.0, 0.45, 0.0] # Options, "Rage picture": full, soft, off
 const CLOSE_BY := 2.3 # metres: a vampire this near brings the fight camera in
 
 var state := TITLE
@@ -57,6 +62,10 @@ var bars: HealthBars
 var gun_hud: GunHud
 var hero_hud: HeroHud
 var _heart := 0.0
+var _fury := -1.0 # what the shaders were last told
+var _gore := -1.0
+var _burns := -1.0
+var _roar_t := -1.0 # seconds to his roar
 var _dead_t := -1.0 # seconds since he died
 var _hid := 0.0 # seconds the picture still stays round to the side for somebody his back was hiding
 var _aimed := false
@@ -94,6 +103,7 @@ func _ready() -> void:
 	hero.place(mode.START, mode.START_YAW)
 	var eyes := Eyes.new()
 	eyes.list = vampires
+	eyes.him = hero
 	add_child(eyes)
 	effects = Effects.new()
 	effects.hero = hero
@@ -136,6 +146,23 @@ func _ready() -> void:
 	mode.pack.warned.connect(func(v):
 		sound.play("growl" if v.tough else "hiss", v.global_position + Vector3.UP * 1.6, 7.0, 1.25)
 		hero_hud.warn(v))
+	hero.rage.hush = func(): return state != PLAY and state != PAUSE or _scene()
+	hero.rage.coming.connect(func():
+		_heart = 0.0
+		sound.play("breath")
+		if not Settings.rage_seen: # (once and for all)
+			if mode == modes.practice:
+				_say(HINT, 4.5)
+			else:
+				mode.teach("rage", 6.0, true))
+	hero.rage.broke.connect(func():
+		Settings.rage_seen = true
+		Settings.save()
+		_roar_t = Rage.ROAR - 0.07)
+	hero.rage.over.connect(func():
+		sound.play("breath_out")
+		if state == PLAY and not _scene():
+			hero.spent())
 	hero.footstep.connect(func(loud): sound.play("step", null, linear_to_db(loud) * 0.5))
 	cam = FollowCamera.new()
 	cam.hero = hero
@@ -287,6 +314,7 @@ func _struck(who: Vampire, point: Vector3, along: Vector3, swing: Dictionary) ->
 		sound.play("hiss", point, -2.0, 0.85 if who.tough else 1.05)
 		return
 	effects.hit(point, along, back.normalized(), swing.heavy)
+	effects.bleed(point, along, 1.0 if swing.heavy else 0.45, not who.alive())
 	cam.knock(along, swing.kick)
 	sound.play("flesh", point, 2.0 if swing.heavy else 0.0)
 	sound.play("cut", point, 1.0 if swing.heavy else -3.0, 0.85 if swing.heavy else 1.0)
@@ -322,6 +350,7 @@ func _shot(from: Vector3, to: Vector3, who: Node, zone: String, normal: Vector3)
 	if who != null:
 		effects.hit(to, d * 0.7, -d, false)
 		effects.sizzle(to, who)
+		effects.bleed(to, d, 0.3, not who.alive())
 		sound.play("flesh", to, 2.0, 1.1)
 		sound.play("silver", to)
 		sound.play("hiss", to, 3.0 if zone == "head" else 0.0, 0.85 if who.tough else 1.05)
@@ -492,6 +521,7 @@ func _title() -> void:
 	get_tree().paused = false
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	mode.end()
+	effects.clear()
 	go_inside(false)
 	mode = modes.practice
 	hero.place(mode.START, mode.START_YAW)
@@ -510,6 +540,7 @@ func _title() -> void:
 
 func _play(anew := false) -> void:
 	state = PLAY
+	hero.rage.human = mode != modes.practice # (the story so far is of when he was one)
 	menu.visible = false
 	if mode == modes.practice:
 		mode.begin()
@@ -759,6 +790,7 @@ func _look(d: Vector2) -> void:
 
 func _process(delta: float) -> void:
 	delta = minf(delta, 0.05)
+	_rage(delta)
 	_toast_t -= delta
 	_quiet -= delta
 	toast.modulate.a = move_toward(toast.modulate.a, 1.0 if _toast_t > 0.0 and state == PLAY else 0.0, delta * 3.0)
@@ -768,7 +800,7 @@ func _process(delta: float) -> void:
 		touch.bandages = hero.bandages
 		touch.hurt = hero.health < hero.HEALTH
 		touch.queue_redraw()
-	if state == PLAY and mode.hunting and hero.health < 30.0 and not hero.dead():
+	if state == PLAY and mode.hunting and hero.health < 30.0 and not hero.dead() and not hero.rage.state in [Rage.COMING, Rage.RAGE]:
 		_heart -= delta
 		if _heart <= 0.0:
 			_heart = 0.95
@@ -822,6 +854,8 @@ func _process(delta: float) -> void:
 			cam.fight = near or hero.attacking()
 			var now: Dictionary = hero.Swings.ALL[hero.swing] if hero.state == hero.SWING and hero.swing_r < (1.35 if hero.Swings.ALL[hero.swing].has("grab") else 0.75) else {}
 			var round := maxf(0.36 * big, 0.25 if _hid > 0.0 else 0.0)
+			if hero.rage.breaking(): # (a little of his face)
+				round = 0.7
 			if hero.held_by != null: # (her face at his throat, not the back of his head)
 				round = 0.62
 			elif _hid > 0.0 and big < 1.0:
@@ -859,6 +893,45 @@ func _process(delta: float) -> void:
 	var up: float = hero.leap.ground - Street.ground_y(p.x, p.z)
 	RenderingServer.global_shader_parameter_set("on_top", Vector4(p.x, hero.leap.ground, p.z, clampf(1.0 - (p.y - hero.leap.ground) / 1.6, 0.0, 1.0) if up > 0.4 else 0.0))
 	street.mats.ground.set_shader_parameter("hero", Vector4(p.x, p.y if hero.leap.on_top() else Street.ground_y(p.x, p.z), p.z, WS.HERO_H * (clampf(1.0 - _dead_t, 0.12, 1.0) if _dead_t >= 0.0 else 1.0)))
+
+
+## His rage (rage.gd) to be seen and heard: colour goes out of the world, its edges darken, the city and the music fall
+## back behind his heart, the camera comes a hand's breadth nearer; round his roar time is slow. What it is told here
+## it is told every frame, so whatever stops the rage, all of it goes back by itself.
+func _rage(delta: float) -> void:
+	var r: Rage = hero.rage
+	var i := 1 if r.human else 0
+	var shows: float = SHOWS[Settings.rage_look]
+	var look: float = r.look if state == PLAY or state == PAUSE else 0.0
+	r.always = Settings.rage_ready and mode == modes.practice
+	Engine.time_scale = r.slow() if state == PLAY and not get_tree().paused else 1.0
+	var fury: float = snappedf(smoothstep(0.0, 1.0, look) * DRAIN[i] * shows, 0.004)
+	if fury != _fury:
+		_fury = fury
+		RenderingServer.global_shader_parameter_set("fury", fury)
+	hero_hud.rage = look * r.pulse() * DARK_EDGE[i] * shows
+	var gore := snappedf(r.gore, 0.01)
+	var burns := 0.0 if r.human else snappedf(smoothstep(0.25, 1.0, look), 0.02)
+	if gore != _gore or burns != _burns:
+		_gore = gore
+		_burns = burns
+		hero.stained(gore, burns)
+	cam.fury = look * (1.0 if r.state in [Rage.BREAK, Rage.RAGE] else 0.4) if r.state != Rage.COMING else 0.0
+	sound.muffle(smoothstep(0.1, 1.0, look))
+	if _roar_t >= 0.0:
+		_roar_t -= delta
+		if _roar_t < 0.0 and r.breaking():
+			sound.play("roar", null, -2.0 if r.human else 0.0, 1.08 if r.human else 0.94)
+			cam.knock(Vector3.UP, 0.9)
+	if state == PLAY and not _scene() and not hero.dead() and (r.state == Rage.COMING or r.on() or (r.state == Rage.CALM and r.anger > 0.72)):
+		_heart -= delta
+		if _heart <= 0.0:
+			_heart = {Rage.COMING: 0.48, Rage.RAGE: 0.62}.get(r.state, 1.1)
+			sound.play("heart", null, {Rage.COMING: 5.0, Rage.RAGE: 1.0}.get(r.state, -4.0), 1.1 if r.state != Rage.CALM else 1.0)
+
+
+func _exit_tree() -> void:
+	Engine.time_scale = 1.0
 
 
 ## The club's own lamps and doors, and the dark under everybody's feet.

@@ -151,6 +151,7 @@ var _extra := 0.0
 var _gait := "" # the clip his legs go by, or none
 var _gait_speed := 0.0
 var _phase := 0.0
+var _backs := false # they carry him backwards
 var _walked := false
 var _bite_way := Vector3.BACK # from the one he has hold of to himself
 
@@ -390,8 +391,14 @@ func hurt(damage: float, heavy: bool, point: Vector3, along: Vector3, from: Vect
 		return
 	if how == "head off" and (tough or not kneeling()):
 		how = "blade"
+	elif how == "blade" and not tough and not proud and health <= damage and hero != null and hero.rage.takes_heads(): # (he rages: rage.gd)
+		how = "head off"
+		zone = "head"
 	if how == "head off":
 		damage = health
+	if hero != null:
+		var lost := minf(damage, health)
+		hero.rage.spill(point, lost * (0.25 if shove > 0.0 else 1.0), damage >= health and not proud, how == "head off")
 	if how == "held":
 		_flinch_t = 9.0
 	health -= damage
@@ -466,6 +473,26 @@ func hurt(damage: float, heavy: bool, point: Vector3, along: Vector3, from: Vect
 		_flinch = _way_of(along)
 		_flinch_t = 0.0
 		_much = 0.85
+
+
+## His roar: a step back, all but a heavy one. Then each is as brave as he is (hunter.gd).
+func shaken(from: Vector3) -> void:
+	if not alive() or state == KNOCKED or state == KNEEL or state == HELD or state == BITE or state == CLIMB or told.is_valid():
+		return
+	var away := (global_position - from) * Vector3(1, 0, 1)
+	var d := away.length()
+	away = away.normalized() if d > 0.01 else Vector3.BACK
+	if pack != null and pack.on:
+		mind.broken(0.9 if tough else 0.7)
+		mind.daunted(d)
+		if state >= WAKE:
+			state = STAND
+			_t = 0.0
+			anim.ease_from_here(0.16)
+	_lean_v += Vector3.UP.cross(away) * (2.0 if tough else 3.0)
+	if d < 4.0 and not tough:
+		_reel(away)
+		_speed = away * lerpf(5.4, 2.2, d / 4.0)
 
 
 ## Which clip shows a blow going `along`: his front torn to his left or right, or thrown back.
@@ -817,6 +844,7 @@ func _process(delta: float) -> void:
 				anim.ease_from_here(0.45)
 		STAND:
 			_walked = false
+			_backs = false
 			if told.is_valid():
 				told.call(self, delta)
 			elif pack != null and pack.on:
@@ -1015,6 +1043,18 @@ func walk(dir: Vector3, speed: float, delta: float) -> void:
 	_go(Vector3(sin(model.rotation.y), 0, cos(model.rotation.y)) * speed * delta)
 	var made := ((global_position - was) * Vector3(1, 0, 1)).length() / maxf(delta, 0.0001)
 	_gait_speed = lerpf(_gait_speed, made, 1.0 - exp(-14.0 * delta))
+
+
+## Backwards that way, his face to where he came from.
+func back_off(dir: Vector3, speed: float, turn: float, delta: float) -> void:
+	_walked = true
+	_backs = true
+	_shuffle = 0.0
+	_round_to(-dir, turn, delta)
+	var was := global_position
+	_go(dir * speed * delta)
+	var made := ((global_position - was) * Vector3(1, 0, 1)).length() / maxf(delta, 0.0001)
+	_gait_speed = lerpf(_gait_speed, minf(made, mind.w.prowl), 1.0 - exp(-14.0 * delta))
 
 
 ## Into another stance ("": his own), softly.
@@ -1381,7 +1421,7 @@ func _legs(delta: float) -> void:
 		return
 	var r: PackedVector2Array = _roots[n]
 	var was := _phase
-	_phase = fposmod(_phase + _gait_speed * delta / ((r[-1].y - r[0].y) * model.scale.x), 1.0)
+	_phase = fposmod(_phase + _gait_speed * delta * (-1.0 if _backs else 1.0) / ((r[-1].y - r[0].y) * model.scale.x), 1.0)
 	if tough and int(was * 2.0) != int(_phase * 2.0):
 		stomped.emit(self)
 	anim.mix(anim.clips[n], _phase * anim.clips[n].len, 1.0, PackedFloat32Array(), true)

@@ -23,6 +23,8 @@ var hero: Node3D
 var view := 1
 var aim := 0.0
 var fight := false
+var fury := 0.0 # 0..1: he rages (rage.gd): a little nearer, and never quite still
+var _shiver := 0.0
 var gun := false # he aims his pistol: close over the shoulder
 var gun_in := 0.0
 var round_to := 0.0 # radians he is seen round from the side (to his right is +): so that a leg shows, or what is behind him
@@ -125,6 +127,7 @@ func update_view(delta: float) -> void:
 	aim = lerpf(aim, most if fight else 0.0, 1.0 - exp(-delta * (3.6 if fight else 1.7)))
 	var want: float = lerpf(VIEWS[view][1], WS.CAM_CLOSE, aim)
 	gun_in = move_toward(gun_in, 1.0 if gun else 0.0, delta * (5.5 if gun else 3.2))
+	want -= 0.16 * fury
 	want = lerpf(want, GUN_DIST, smoothstep(0.0, 1.0, gun_in))
 	dist = lerpf(dist, want, 1.0 - exp(-delta * (7.0 + 9.0 * gun_in)))
 	var h := frame_height(dist)
@@ -154,7 +157,11 @@ func update_view(delta: float) -> void:
 		left -= h2
 		_knock_v += (-_knock * 420.0 - _knock_v * 26.0) * h2
 		_knock += _knock_v * h2
-	global_transform = Transform3D(b * Basis.from_euler(_knock), p)
+	var live := Vector3.ZERO
+	if fury > 0.0 and Settings.shake:
+		_shiver += delta
+		live = Vector3(sin(_shiver * 7.3) + 0.6 * sin(_shiver * 12.1), sin(_shiver * 6.1 + 1.0) + 0.6 * sin(_shiver * 10.7), sin(_shiver * 4.3)) * 0.0021 * fury * (1.0 - 0.7 * gun_in)
+	global_transform = Transform3D(b * Basis.from_euler(_knock + live), p)
 	hero.visible = arm > 0.6
 
 

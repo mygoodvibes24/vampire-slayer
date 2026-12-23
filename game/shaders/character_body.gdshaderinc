@@ -43,6 +43,8 @@ uniform vec3 burn_from = vec3(0.0);
 uniform float burn = 0.0; // 0 whole .. 1.15 gone
 uniform float veil = 0.0; // share of him left out, because he stands between the camera and the hero
 
+#endif
+#if defined(BURNING) || defined(GORE)
 float grain(vec2 p) {
 	vec2 i = floor(p);
 	vec2 f = p - i;
@@ -56,8 +58,17 @@ float grain(vec2 p) {
 	return mix(mix(h.x, h.y, f.x), mix(h.z, h.w, f.x), f.y);
 }
 #endif
+#ifdef GORE
+uniform float gore = 0.0; // how much of their blood is on him (rage.gd), 0..1
+uniform float gore_size = 1.0; // finer on small things
+uniform float veins = 0.0; // his face and hands in the rage
+uniform float eyes_hot = 0.0;
+#endif
 uniform float wind = 0.0; // on the motorcycle: how far the wind shakes the back and the hem of his jacket, metres
 varying vec3 wp;
+#ifdef GORE
+varying float floor_at; // where his boots are
+#endif
 
 void vertex() {
 	if (wind > 0.0) {
@@ -65,6 +76,9 @@ void vertex() {
 		VERTEX += NORMAL * wind * cloth * (sin(VERTEX.y * 34.0 - TIME * 31.0) + 0.7 * sin(VERTEX.x * 29.0 + VERTEX.y * 19.0 - TIME * 43.0) + 0.5);
 	}
 	wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+#ifdef GORE
+	floor_at = MODEL_MATRIX[3].y;
+#endif
 }
 
 void fragment() {
@@ -104,12 +118,29 @@ void fragment() {
 	alb *= mix(vec3(1.0), eye_tint, smoothstep(0.94, 0.98, texture(orm_tex, UV).b));
 #endif
 	vec3 orm = texture(orm_tex, UV).rgb;
+#ifdef GORE
+	float wet = 0.0;
+	if (gore > 0.0) { // thrown on: drops first, then more of them, thickest above
+		float g1 = grain(UV * 74.0 * gore_size);
+		float g2 = grain(UV * 210.0 * gore_size + 7.0);
+		float much = gore * mix(0.55, 1.0, smoothstep(0.35, 1.25, wp.y - floor_at));
+		wet = smoothstep(0.0, 0.05, g1 * 0.52 + g2 * 0.48 - mix(0.86, 0.60, much));
+		alb = mix(alb, vec3(0.066, 0.0030, 0.0028), wet * 0.92);
+	}
+	if (veins > 0.0) {
+		float w = abs(grain(UV * 21.0 + grain(UV * 9.0) * 1.6) - 0.5);
+		alb *= 1.0 - veins * 0.62 * (1.0 - smoothstep(0.012, 0.050, w)) * vec3(0.80, 1.0, 0.92);
+	}
+#endif
 #ifdef PARTS
 	vec4 is = 1.0 - smoothstep(vec4(0.035), vec4(0.06), abs(orm.bbbb - vec4(0.25, 0.5, 0.75, 0.875)));
 	alb *= mix(vec3(1.0), skin_tint.rgb, is.x) * mix(vec3(1.0), cloth1_tint.rgb, is.y) * mix(vec3(1.0), cloth2_tint.rgb, is.z) * mix(vec3(1.0), hair_tint.rgb, is.w);
 #endif
 	float ao = mix(1.0, orm.r, has_orm);
 	float g = clamp(mix(gloss, 1.0 - orm.g, has_orm * 0.6) + 0.10, 0.05, 0.62);
+#ifdef GORE
+	g = mix(g, 0.62, wet * 0.8);
+#endif
 	vec3 diff;
 	vec3 spec;
 	float low = smoothstep(-0.1, 0.9, wp.y);
@@ -151,6 +182,9 @@ void fragment() {
 		col += (club ? mean * 0.30 + 0.012 : haze_color(vec3(0.0, 0.10, 1.0)) * 0.5 + LAMP_COL * 0.035) * lift * (e * e * (0.45 + 0.55 * n.y) * 1.0 + 0.010) * mix(0.4, 1.0, ao) * step(0.0, nv);
 	}
 	float mt = metal < 0.0 ? orm.b : metal;
+#ifdef GORE
+	mt *= 1.0 - wet * 0.85;
+#endif
 	if (mt > 0.0) {
 		vec3 r = reflect(-v, n);
 		float edge = 0.55 + 0.45 * f;
@@ -158,6 +192,12 @@ void fragment() {
 		vec3 sheen = club ? mean * mix(0.5, 2.2, smoothstep(-0.35, 0.75, r.y)) + 0.02 : haze_color(r) * mix(0.9, 8.0, smoothstep(-0.35, 0.55, r.y)) + sp.rgb * 0.45 + ambient(r) * 1.2 + LAMP_COL * 0.35 * smoothstep(0.35, 0.95, r.y);
 		col = mix(col, (alb * 0.75 + 0.10) * (sheen + diff * 0.10 + spec * 0.55) * edge * mix(0.7, 1.0, ao), mt);
 	}
+#ifdef GORE
+	if (eyes_hot > 0.0) { // (where the picture has the iris)
+		float ir = length(UV - vec2(0.4378, 0.1033));
+		col += vec3(1.6, 0.10, 0.02) * eyes_hot * (1.0 - smoothstep(0.022, 0.034, ir)) * smoothstep(0.006, 0.014, ir);
+	}
+#endif
 #ifdef PARTS
 	col += alb * vec3(3.4, 2.4, 2.4) * eyes * smoothstep(0.94, 0.98, orm.b);
 #endif

@@ -14,6 +14,9 @@ const CLIPS := {
 	"cloth": [["cloth"], -9.0],
 	"heart": [["heartbeat"], -8.0],
 	"fall": [["body_fall"], -5.0],
+	"roar": [["rage_roar_1", "rage_roar_2"], -1.0],
+	"breath": [["rage_breath"], -7.0],
+	"breath_out": [["rage_out"], -8.0],
 	"burn": [["vamp_burn"], -9.0],
 	"step": [["step_wet_1", "step_wet_2"], -17.0],
 	"draw": [["sword_draw"], -11.0],
@@ -80,6 +83,8 @@ const UNDER := 0.38 # what is left of the music and of what runs on (LOOPS) whil
 var told := false # it is being told (lines.gd)
 var dip := 1.0 # and so much is left of them now
 var _dipped := 1.0
+var _muffled := 0.0
+static var _dull: Array = [] # what takes the treble off the city and the music (a browser plays its sounds past it)
 var _in := false # indoors: no rain, no street
 
 
@@ -93,6 +98,12 @@ func _ready() -> void:
 		if AudioServer.get_bus_index(b) < 0:
 			AudioServer.add_bus()
 			AudioServer.set_bus_name(AudioServer.bus_count - 1, b)
+	if _dull.is_empty() and not OS.has_feature("web"):
+		for b in ["Street", "Music"]:
+			var f := AudioEffectLowPassFilter.new()
+			f.cutoff_hz = 20000.0
+			AudioServer.add_bus_effect(AudioServer.get_bus_index(b), f)
+			_dull.append(f)
 	for n in CLIPS:
 		for c in CLIPS[n][0]:
 			_streams[c] = load(DIR + c + ".ogg")
@@ -135,10 +146,21 @@ func _ready() -> void:
 	apply()
 
 
+## The city and the music fall back (0..1) behind his heart while he rages (main.gd). What he strikes stays as loud as it is.
+func muffle(much: float) -> void:
+	much = snappedf(much, 0.02)
+	if much == _muffled:
+		return
+	_muffled = much
+	for f in _dull:
+		f.cutoff_hz = 20000.0 * pow(0.035, much)
+	apply()
+
+
 func apply() -> void:
 	for b in [["Sounds", Settings.sound_volume], ["Street", Settings.street_volume], ["Music", Settings.music_volume]]:
 		var i := AudioServer.get_bus_index(b[0])
-		AudioServer.set_bus_volume_db(i, linear_to_db(maxf(b[1], 0.001)))
+		AudioServer.set_bus_volume_db(i, linear_to_db(maxf(b[1], 0.001)) - (0.0 if b[0] == "Sounds" else (9.0 if b[0] == "Street" else 6.5)) * _muffled)
 		AudioServer.set_bus_mute(i, b[1] < 0.01)
 
 

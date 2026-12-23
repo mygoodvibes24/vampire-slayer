@@ -111,6 +111,12 @@ func _run() -> void:
 				"fire": h.gun_up()
 				"reload": h.reload_down()
 				"heal": h.heal_down()
+				"anger": h.rage.anger = float(c[1])
+				"gore": h.rage.gore = float(c[1])
+				"rage": # at once, whatever they have left
+					h.rage.left = 99.0 if c.size() > 1 else 9.0
+					h.rage.state = h.rage.RAGE
+				"human": h.rage.human = true
 				"health": h.health = float(c[1])
 				"strike": # which, clip
 					h.folk.filter(func(f): return f.alive())[int(c[1])].strike(c[2], h.folk[0].Hunter.BLOWS[c[2]])

@@ -12,6 +12,7 @@ var cam: Camera3D
 var margins := Vector4.ZERO
 var phone := false
 var pad := false # the last thing pressed was a gamepad
+var rage := 0.0 # how dark the edges are with it (main.gd)
 var night := 0.0 # 0..1: he is dead, the picture goes dark
 var _shown := 100.0
 var _seen := 0.0
@@ -78,7 +79,9 @@ func _draw() -> void:
 	var red := maxf(_flash * 0.55, low * (0.42 + 0.14 * sin(_beat * 5.5)))
 	if hero.held_by != null:
 		red = maxf(red, 0.45)
-	if red > 0.01:
+	if rage > red: # (one picture for whichever is stronger)
+		draw_texture_rect(_edge, Rect2(Vector2.ZERO, size), false, Color(0.15, 0.0, 0.0, rage * 0.66))
+	elif red > 0.01:
 		draw_texture_rect(_edge, Rect2(Vector2.ZERO, size), false, Color(0.30, 0.0, 0.0, red))
 	if night > 0.0:
 		draw_rect(Rect2(Vector2.ZERO, size), Color(0.02, 0.0, 0.0, night))
@@ -98,6 +101,18 @@ func _line() -> void:
 	draw_rect(Rect2(at, Vector2(wide * _shown / hero.HEALTH, 8)), Color(BLOOD.lightened(0.35), 0.55 * a))
 	var col: Color = BONE if hero.health > LOW else BLOOD.lightened(0.12)
 	draw_rect(Rect2(at, Vector2(wide * hero.health / hero.HEALTH, 8)), Color(col, 0.92 * a))
+	# his temper, a thin line on top of it: it fills with blood, and in the rage it runs out
+	var r: RefCounted = hero.rage
+	var full: float = r.anger
+	if r.on():
+		full = clampf(r.left / r.LASTS[1 if r.human else 0], 0.0, 1.0)
+	elif r.breaking():
+		full = 1.0
+	if full > 0.02:
+		var hot: float = 1.0 if r.on() or r.breaking() else (0.55 + 0.45 * r.pulse() if r.state == r.COMING else 0.30 + 0.35 * full)
+		var thick := 6.0 if hot > 0.9 else 4.0
+		draw_rect(Rect2(at + Vector2(-3, -9 - thick), Vector2(wide + 6, thick + 6)), Color(0, 0, 0, 0.40))
+		draw_rect(Rect2(at + Vector2(0, -6 - thick), Vector2(wide * full, thick)), Color(BLOOD.lerp(Color(1.0, 0.16, 0.07), hot), 0.65 + 0.35 * hot))
 	if hero.binding >= 0.0:
 		draw_rect(Rect2(at + Vector2(0, 13), Vector2(wide * hero.binding / hero.BIND, 4)), Color(0.55, 0.75, 0.55, 0.9))
 	for i in hero.BANDAGES:

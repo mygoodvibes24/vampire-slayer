@@ -8,6 +8,8 @@ signal rang(at: Vector3) # a spent case on the street
 const HeroAnim = preload("res://scripts/hero_anim.gd")
 const Street = preload("res://scripts/street.gd")
 const TRAIL := 9 # pieces of the blade's streak
+const STAINS := 72 # at a time
+const STAIN_STAYS := 75.0 # seconds
 const TRAIL_TIME := 0.075 # seconds of the swing it covers
 
 var hero: Node3D
@@ -35,6 +37,10 @@ var gunsmoke: Array[CPUParticles3D] = []
 var grit: Array[CPUParticles3D] = []
 var _next_smoke := 0
 var _next_grit := 0
+var stains := MultiMeshInstance3D.new() # blood on the ground
+var _stain_mat := ShaderMaterial.new()
+var _stain_n := 0
+var _now := 100.0
 var _things: Array = [] # thrown about: {node, v, w, t, life, rang}
 var _burns: Array = [] # silver at work: [pool, who, place in his chest's space, seconds]
 
@@ -47,12 +53,12 @@ func _init() -> void:
 func _ready() -> void:
 	var soft := _dot()
 	for i in 3:
-		var b := _pool(blood, 22, 0.55)
+		var b := _pool(blood, 34, 0.62)
 		b.mesh = _drop()
 		b.material_override = _mat(Color(0.20, 0.006, 0.008), null, false)
 		b.particle_flag_align_y = true
 		b.gravity = Vector3(0, -9.0, 0)
-		b.spread = 30.0
+		b.spread = 34.0
 		b.initial_velocity_min = 1.0
 		b.initial_velocity_max = 4.4
 		b.scale_amount_min = 0.5
@@ -166,6 +172,23 @@ func _ready() -> void:
 		g.scale_amount_min = 0.4
 		g.scale_amount_max = 1.1
 		g.scale_amount_curve = _curve([[0, 1], [1, 0]])
+	var flat := QuadMesh.new()
+	flat.orientation = PlaneMesh.FACE_Y
+	flat.size = Vector2(1, 1)
+	_stain_mat.shader = load("res://shaders/stain.gdshader")
+	_stain_mat.render_priority = -1
+	flat.material = _stain_mat
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.use_custom_data = true
+	mm.mesh = flat
+	mm.instance_count = STAINS
+	mm.visible_instance_count = 0
+	stains.multimesh = mm
+	stains.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	stains.layers = 2
+	stains.custom_aabb = AABB(Vector3(-200, -20, -200), Vector3(400, 60, 700))
+	add_child(stains)
 	_blaze.mesh = _star()
 	_blaze_mat = _mat(Color(1.0, 0.74, 0.40), null, true)
 	_blaze_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
@@ -308,6 +331,32 @@ func hit(point: Vector3, along: Vector3, back: Vector3, heavy: bool) -> void:
 	blood[i].initial_velocity_max = 5.6 if heavy else 4.4
 
 
+## What bleeds there falls on the ground: a few splashes the way the blow went, a pool where he goes down.
+func bleed(point: Vector3, along: Vector3, much: float, pool := false) -> void:
+	var way := along * Vector3(1, 0, 1)
+	way = way.normalized() if way.length() > 0.05 else Vector3(randf() - 0.5, 0, randf() - 0.5).normalized()
+	var low := Street.ground_y(point.x, point.z)
+	if pool:
+		_stain(Vector3(point.x, low, point.z), way, randf_range(0.75, 1.0), 1.0)
+	for i in 2 + int(much * 2.2):
+		var far := randf_range(0.05, 0.35 + 0.75 * much) * (1.0 if randf() < 0.8 else -0.6)
+		var at := point + way * far + way.cross(Vector3.UP) * randf_range(-0.30, 0.30)
+		_stain(Vector3(at.x, low, at.z), way, randf_range(0.20, 0.42) * (0.8 + 0.5 * much), 1.0 + 1.3 * absf(far))
+
+
+func _stain(at: Vector3, way: Vector3, size: float, long: float) -> void:
+	var y := Street.ground_y(at.x, at.z)
+	for d in [Vector3(size, 0, 0), Vector3(-size, 0, 0), Vector3(0, 0, size), Vector3(0, 0, -size)]: # (not over a kerb)
+		if absf(Street.ground_y(at.x + d.x * 0.5, at.z + d.z * 0.5) - y) > 0.012:
+			return
+	var i := _stain_n % STAINS
+	_stain_n += 1
+	stains.multimesh.visible_instance_count = mini(_stain_n, STAINS)
+	var b := Basis(way.cross(Vector3.UP) * size, Vector3.UP, way * size * minf(long, 2.2))
+	stains.multimesh.set_instance_transform(i, Transform3D(b, Vector3(at.x, y + 0.006 + 0.00025 * i, at.z)))
+	stains.multimesh.set_instance_custom_data(i, Color(_now, STAIN_STAYS * randf_range(0.8, 1.1), randf(), randf_range(0.8, 1.0)))
+
+
 ## The pistol goes off: fire at the muzzle lights the street for a moment, smoke hangs after it.
 func shot(from: Vector3, d: Vector3, to: Vector3, port: Vector3, side: Vector3) -> void:
 	_flash_t = 0.0
@@ -431,6 +480,7 @@ func _feed(f: Array) -> void:
 ## is still up).
 func warm(at: Vector3) -> void:
 	hit(at, Vector3.UP, Vector3.UP, false)
+	_stain(at, Vector3.BACK, 0.01, 1.0)
 	puff(at, 0.1)
 	shot(at, Vector3.UP, at + Vector3.UP * 0.02, at, Vector3.UP)
 	_blaze.scale = Vector3.ONE * 0.01
@@ -445,6 +495,8 @@ func warm(at: Vector3) -> void:
 
 func clear() -> void:
 	_flash_t = 9.0
+	_stain_n = 0
+	stains.multimesh.visible_instance_count = 0
 	for o in _things:
 		o.node.visible = false
 	for l in [blood, mist, sparks, ash, embers, smoke, dust, gunsmoke, grit]:
@@ -455,6 +507,8 @@ func clear() -> void:
 
 
 func _process(d: float) -> void:
+	_now += d
+	_stain_mat.set_shader_parameter("now", _now)
 	_flash_t += d
 	var glow := exp(-_flash_t * 34.0) * 5.5 if _flash_t < 0.16 else 0.0
 	RenderingServer.global_shader_parameter_set("flash", Vector4(_flash_at.x, _flash_at.y, _flash_at.z, glow))

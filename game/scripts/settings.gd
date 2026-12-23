@@ -13,6 +13,9 @@ var look_speed := 1.0
 var invert_y := false
 var show_fps := false
 var passive := false # practise in peace: the vampires only stand there
+var rage_look := 0 # how much of his rage is in the picture: 0 full, 1 soft, 2 none (main.gd SHOWS)
+var rage_ready := false # Practice: every fight begins with it full (rage.gd)
+var rage_seen := false # it has been explained once
 var shake := true # the camera is knocked when the sword lands
 var sound_volume := 0.8
 var street_volume := 0.7
@@ -61,6 +64,9 @@ func _load() -> void:
 	show_fps = bool(c.get_value("play", "show_fps", false))
 	passive = bool(c.get_value("play", "peace", false))
 	shake = bool(c.get_value("play", "shake", true))
+	rage_look = clampi(int(c.get_value("play", "rage_look", 0)), 0, 2)
+	rage_ready = bool(c.get_value("play", "rage_ready", false))
+	rage_seen = bool(c.get_value("play", "rage_seen", false))
 	sound_volume = clampf(float(c.get_value("play", "sound_volume", sound_volume)), 0.0, 1.0)
 	music_volume = clampf(float(c.get_value("play", "music_volume", music_volume)), 0.0, 1.0)
 	subtitles = bool(c.get_value("play", "subtitles", true))
@@ -95,6 +101,9 @@ func save() -> void:
 	c.set_value("play", "show_fps", show_fps)
 	c.set_value("play", "peace", passive) # (a new name, Dec 22: an "off" from the first days is forgotten, so that they fight)
 	c.set_value("play", "shake", shake)
+	c.set_value("play", "rage_look", rage_look)
+	c.set_value("play", "rage_ready", rage_ready)
+	c.set_value("play", "rage_seen", rage_seen)
 	c.set_value("play", "sound_volume", sound_volume)
 	c.set_value("play", "street_volume", street_volume)
 	c.set_value("play", "music_volume", music_volume)

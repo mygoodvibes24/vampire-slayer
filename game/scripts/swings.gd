@@ -30,6 +30,9 @@ const LUNGE := 4.0 # metres: ATTACK out of a dash reaches this far
 const SPRINT_KICK := 3.0 # m/s and more: KICK leaves the ground
 
 const QUICK := ["ref_cut_down", "ref_cut_low", "ref_cut_rise"]
+const FURY := ["ref_hack", "ref_rip", "ref_hew"] # and while he rages (rage.gd)
+const FURY_LUNGE := 5.2 # then ATTACK goes for the next one from this far
+const FURY_EXTRA := 1.3
 const NECK := 2.5 # metres: one on his knees this near loses his head to the next cut
 const PIN := 2.4 # and one on the ground gets the boot
 const WALL := 2.0 # metres of wall behind a reeling or kneeling one: he is driven up against it
@@ -51,6 +54,13 @@ const ALL := {
 	# from low behind him up through them, and he comes up with it
 	"ref_cut_rise": {"play": [[0.0, 0.0], [1.12, 1.12]], "hit": [0.115, 0.26], "chain": 0.42, "cancel": 0.46,
 		"ideal": 1.02, "extra": 0.95, "damage": 14.0, "heavy": false, "stop": 0.07, "kick": 0.8},
+	# in a rage: from over his shoulder down across them, torn back up the other way, and both hands down on what is left
+	"ref_hack": {"play": [[0.0, 0.0], [0.70, 0.70]], "hit": [0.155, 0.27], "chain": 0.31, "cancel": 0.38,
+		"ideal": 1.02, "extra": 1.25, "damage": 13.0, "heavy": false, "stop": 0.06, "kick": 0.9},
+	"ref_rip": {"play": [[0.0, 0.0], [0.66, 0.66]], "hit": [0.105, 0.24], "chain": 0.29, "cancel": 0.36,
+		"ideal": 1.02, "extra": 1.15, "damage": 13.0, "heavy": false, "stop": 0.06, "kick": 0.9},
+	"ref_hew": {"play": [[0.0, 0.0], [0.80, 0.80]], "hit": [0.19, 0.29], "chain": 0.40, "cancel": 0.46,
+		"ideal": 1.05, "extra": 1.1, "damage": 21.0, "heavy": true, "stop": 0.10, "drag": 0.08, "kick": 1.5},
 	"ref_stab_back": {"round": -1.4, "play": [[0.0, 0.0], [0.84, 0.84]], "hit": [0.16, 0.30], "chain": 0.38, "cancel": 0.46,
 		"ideal": 0.92, "extra": 1.0, "dir": -1.0, "damage": 12.0, "heavy": false, "stop": 0.08, "kick": 0.7},
 	"ref_spin": {"play": [[0.0, 0.0], [1.12, 1.12]], "hit": [0.17, 0.56], "chain": 0.64, "cancel": 0.66,
