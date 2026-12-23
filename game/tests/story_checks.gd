@@ -148,7 +148,7 @@ func _whole() -> void:
 				last += "\n          %s: %s" % l
 			print("      what was said:", last)
 	check("played from start to end", won, 6, 6, "of 6")
-	check("  scenes watched, at the most", watched.max(), 60, 150, "s")
+	check("  scenes watched, at the most", watched.max(), 60, 160, "s") # (150 before Dominic spoke his lines of the ride)
 	check("  the quickest took", times.min(), 90, 420, "s")
 	check("  the slowest took", times.max(), 150, 480, "s")
 	check("  deaths in all six", struck, 0, 4)
@@ -229,6 +229,9 @@ func _words() -> void:
 	var rows := 0
 	var worst := ""
 	var said := {}
+	var spoken := {} # words -> the name of their voice
+	for r in load("res://scripts/ride_film.gd").TELLS:
+		spoken[r[1]] = r[0]
 	for at in 4:
 		await from(at, 5)
 		if at == 0:
@@ -253,7 +256,7 @@ func _words() -> void:
 					rows = r
 					worst = t
 				if k == 0:
-					least = minf(least, n.lines.time_for(t) / (t.split(" ").size() / 3.2 + 0.5))
+					least = minf(least, n.lines.lasts(t, spoken.get(t, "")) / (t.split(" ").size() / 3.2 + 0.5)) # (one with a voice stays as long as the voice)
 	s.subtitle_size = 0
 	n.hud.size = Vector2(1280, 720)
 	print("      %d different lines; most rows: %s" % [said.size(), worst])
