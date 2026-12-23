@@ -110,6 +110,7 @@ func tick(delta: float, folk: Array) -> void:
 		var up: Vector3 = (head - s.head) * JOINS
 		move += Vector3.UP * up.y + right * (up.dot(right))
 		move += ahead * maxf((head - s.head - move).dot(ahead) + BEHIND, 0.0) # (nor before his face when he leans in)
+		move += ahead * maxf(BEHIND * 0.6 - (s.from.origin + move - hero.global_position).dot(ahead), 0.0) # (his boots hold where they are while he goes on: then his bones are a little behind him)
 		s.sk.global_transform = Transform3D(s.from.basis, s.from.origin + move)
 		s.mat.set_shader_parameter("left", (1.0 - age) * s.much)
 		s.mat.set_shader_parameter("folk", f)
