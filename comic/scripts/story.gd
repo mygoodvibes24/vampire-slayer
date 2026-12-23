@@ -221,7 +221,7 @@ func tick(delta: float) -> void:
 			v.mind.rouse(randf_range(0.1, 0.8))
 	# where the cars keep away from: the middle of it, and the place of one that is about to begin
 	if not live.is_empty() and (running or live.any(func(v): return p.distance_to(v.global_position) < 31.0)):
-		var lo: float = p.z if running else live[0].global_position.z # (before it: where they wait)
+		var lo: float = p.z # (before it, too: else its middle jumps when it begins, and those just past it must back through it)
 		var hi := lo
 		for v in live:
 			var z: float = v.global_position.z

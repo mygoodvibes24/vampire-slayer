@@ -29,7 +29,7 @@ const PULL := 2.3
 const KEEP := 3.0 # metres it leaves before people
 const NEVER := 0.55 # and nearer than this to them it never comes
 const FIGHT := 17.0 # metres from the middle of a fight
-const AWAY := 2.4 # m/s backwards
+const AWAY := [2.4, 5.0] # m/s backwards: out of its edge, out of the midst of it
 const MOST := 8
 ## width, height, length; front axle, rear axle, wheel; headlamps: out, height
 const KINDS := {
@@ -309,6 +309,7 @@ func _go(c: Car, delta: float, who: Array) -> void:
 			c.why = "car"
 			most = maxf(most, clampf(c.v * c.v / (2.0 * maxf(r[0] - 0.8, 0.2)), GENTLE, HARD))
 	# a fight
+	var deep := 0.0
 	var back: bool = cars.any(func(o): return o.on and o.flees and o.lane == c.lane and (o.z - c.z) * c.way > 0.0) and r[0] < 4.0 # (the one before it does)
 	if fight != null:
 		var to: float = (fight.z - c.z) * c.way
@@ -320,13 +321,14 @@ func _go(c: Car, delta: float, who: Array) -> void:
 				c.why = "fight"
 				most = maxf(most, clampf(c.v * c.v / (2.0 * maxf(free, 0.5)), GENTLE, HARD))
 			back = back or free < -1.5
+			deep = clampf(-free / 8.0, 0.0, 1.0)
 	c.flees = back
 	if back and c.v < 0.05 and to_end(c) > 6.0:
-		want = -AWAY
+		want = -lerpf(AWAY[0], AWAY[1], deep)
 	elif back:
 		want = 0.0
 	var was := c.v
-	c.v = move_toward(c.v, want, (most if want < c.v and c.v > 0.0 else PULL) * delta)
+	c.v = move_toward(c.v, want, (most if want < c.v and c.v > 0.0 else lerpf(PULL, 6.0, deep)) * delta)
 	# and never further than there is room, whatever happened
 	var step_ := c.v * delta
 	var hard := room(c, 1.0 if step_ >= 0.0 else -1.0, who, false)
