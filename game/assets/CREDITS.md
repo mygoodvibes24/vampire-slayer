@@ -45,3 +45,6 @@ Nothing from outside but surfaces already listed above. The rooms, furniture, si
 
 ## The motorcycle and the ride in, 2026-12
 Nothing from outside but surfaces and letters already listed above. The motorcycle (`ride/bike*`) is modelled and baked in Blender by `tools/ride/bike.py` after no real maker's; the cellar, its papers, map and photographs (`ride/lair*`, `ride/papers.jpg`) by `tools/ride/lair.py` and `papers.py`. The road, bridge and city are built by `scripts/ride.gd`. The sounds and the music (`bike_*`, `lair_*`, `ride_music`) are made from noise and sine waves by `tools/ride/sounds.py`.
+
+## Dominic's voice, 2026-12
+`voice/intro_01` to `intro_11`: generated with Seed Audio 1.0 (Higgsfield) from a written description of an invented man, no real person's voice; paid from the owner's credits.

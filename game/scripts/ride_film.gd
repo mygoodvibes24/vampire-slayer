@@ -6,17 +6,17 @@ extends RefCounted
 const Ride = preload("res://scripts/ride.gd")
 
 const TELLS := [ # voice file, words
-	["intro_01", "My name is Dominic Rourke. I kill vampires."],
-	["intro_02", "Twelve years ago I was twenty-two. I lived under a clock repair shop."],
-	["intro_03", "A sword. A pistol. All the silver I could melt."],
-	["intro_04", "Tess, my big sister, led us. The Lamplighters. She had gone in ahead of me."],
-	["intro_05", "Harrow Point had been dark for two nights. A few old lamps. No police."],
-	["intro_06", "Something had come up from under the city, and it was hungry."],
-	["intro_07", "Everyone with a car was driving out. I was going in."],
-	["intro_08", "She was the first one I ever saw. She smiled."],
-	["intro_09", "They all came from one place. A nightclub on Merrow Street, called The Lantern."],
-	["intro_10", "I was only human then. Remember that."],
-	["intro_11", "It was the last quiet I ever had."],
+	["intro_01", "My name's Dominic Rourke. I kill vampires."],
+	["intro_02", "Twelve years back, I was twenty-two. Stayin' down under an old clock repair shop."],
+	["intro_03", "Had me a sword. A pistol. All the silver I could melt."],
+	["intro_04", "My big sister Tess led us. The Lamplighters. She'd already gone in ahead of me."],
+	["intro_05", "Harrow Point been dark two nights. Few old lamps. No police nowhere."],
+	["intro_06", "Somethin' had come up from under that city. And it was hungry."],
+	["intro_07", "Everybody with a car was gettin' out. I was goin' in."],
+	["intro_08", "She was the first one I ever seen. She smiled at me."],
+	["intro_09", "They was all comin' from one place. A nightclub on Merrow Street. The Lantern."],
+	["intro_10", "I was only human back then. Remember that."],
+	["intro_11", "That was the last quiet I ever had."],
 ]
 
 var ride: Ride

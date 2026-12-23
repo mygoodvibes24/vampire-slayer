@@ -128,8 +128,9 @@ func _all() -> void:
 			play[0] = t[0]
 		return not n.scene)
 	yes("the shop, the cellar, the road, Merrow Street", ["yard", "lair", "road", "street"].all(func(q): return places.has(q)))
-	check("the cellar and the ride took", play[0], 45, 74, "s")
-	check("all of it, before he can play", t[0], 60, 93, "s")
+	# (six seconds more than when it was only read: he speaks it now)
+	check("the cellar and the ride took", play[0], 45, 80, "s")
+	check("all of it, before he can play", t[0], 60, 100, "s")
 	check("his hands and boots off the motorcycle, at the most", slip, 0.0, 0.02, "m")
 	check("a wheel off the road, at the most", under, 0.0, 0.02, "m")
 	check("the motorcycle jumped, at the most", sudden, 0.0, 0.12, "m")
