@@ -19,9 +19,22 @@ env:
   GODOT_VERSION: "4.3"
 
 jobs:
-  build:
+  # Every suite on a machine of its own, side by side: nothing is published unless all of them pass.
+  checks:
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 50
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { suite: scale }
+          - { suite: combat }
+          - { suite: hunt }
+          - { suite: traffic }
+          - { suite: ride, strict: "yes" }
+          - { suite: story, args: "-- --rate=30", strict: "yes" }
+          - { suite: club, args: "-- --rate=30", strict: "yes" }
+    name: checks (${{ matrix.suite }})
     steps:
       - uses: actions/checkout@v4
       - name: Cache Godot and its web templates
@@ -48,29 +61,41 @@ jobs:
       - run: echo "$HOME/godot" >> "$GITHUB_PATH"
       - name: Import
         run: godot --headless --path game --import
-      - name: Scale checks
-        run: timeout 600 godot --headless --fixed-fps 2000 --path game -s res://tests/scale_checks.gd
-      - name: Combat checks
-        run: timeout 600 godot --headless --fixed-fps 2000 --path game -s res://tests/combat_checks.gd
-      - name: Hunt checks
-        run: timeout 900 godot --headless --fixed-fps 2000 --path game -s res://tests/hunt_checks.gd
-      - name: Traffic checks
-        run: timeout 900 godot --headless --fixed-fps 2000 --path game -s res://tests/traffic_checks.gd
-      - name: Checks of the opening
+      - name: Checks
         run: |
           set -o pipefail
-          timeout 1500 godot --headless --fixed-fps 2000 --path game -s res://tests/ride_checks.gd 2>&1 | tee ride.txt
-          ! grep "SCRIPT ERROR" ride.txt
-      - name: Story checks
+          timeout 2400 godot --headless --fixed-fps 2000 --path game -s res://tests/${{ matrix.suite }}_checks.gd ${{ matrix.args }} 2>&1 | tee out.txt
+          if [ -n "${{ matrix.strict }}" ]; then ! grep "SCRIPT ERROR" out.txt; fi
+
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Cache Godot and its web templates
+        id: godot-cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/godot
+            ~/.local/share/godot/export_templates
+          key: godot-${{ env.GODOT_VERSION }}-web-nothreads
+      - name: Install Godot and its web templates
+        if: steps.godot-cache.outputs.cache-hit != 'true'
         run: |
-          set -o pipefail
-          timeout 900 godot --headless --fixed-fps 2000 --path game -s res://tests/story_checks.gd -- --rate=30 2>&1 | tee story.txt
-          ! grep "SCRIPT ERROR" story.txt
-      - name: Club checks
-        run: |
-          set -o pipefail
-          timeout 2400 godot --headless --fixed-fps 2000 --path game -s res://tests/club_checks.gd -- --rate=30 2>&1 | tee club.txt
-          ! grep "SCRIPT ERROR" club.txt
+          base=https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}-stable
+          mkdir -p ~/godot
+          wget -q $base/Godot_v${GODOT_VERSION}-stable_linux.x86_64.zip
+          unzip -q Godot_v${GODOT_VERSION}-stable_linux.x86_64.zip -d ~/godot
+          mv ~/godot/Godot_v${GODOT_VERSION}-stable_linux.x86_64 ~/godot/godot
+          wget -q $base/Godot_v${GODOT_VERSION}-stable_export_templates.tpz
+          dest=~/.local/share/godot/export_templates/${GODOT_VERSION}.stable
+          mkdir -p $dest
+          unzip -qj Godot_v${GODOT_VERSION}-stable_export_templates.tpz 'templates/web_nothreads_*' 'templates/version.txt' -d $dest
+          rm Godot_v${GODOT_VERSION}-stable_*
+      - run: echo "$HOME/godot" >> "$GITHUB_PATH"
+      - name: Import
+        run: godot --headless --path game --import
       - name: Build
         run: WEB_VERSION=${GITHUB_SHA::10} tools/build_web.sh
       - uses: actions/upload-pages-artifact@v3
@@ -79,7 +104,7 @@ jobs:
 
   # Needs Pages on, with GitHub Actions as its source (Settings, Pages).
   deploy:
-    needs: build
+    needs: [checks, build]
     runs-on: ubuntu-latest
     environment:
       name: github-pages
