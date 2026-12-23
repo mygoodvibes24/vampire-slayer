@@ -106,12 +106,23 @@ func ready_to_play(what: String) -> void:
 		"he moves by himself": not h.posed.is_valid() and h.global_basis.is_equal_approx(Basis()) and absf(h.model.rotation.x) + absf(h.model.rotation.z) < 0.001 and absf(h.model.position.y) < 0.02,
 		"his sword is on his back": h.anim.sheath.mode == h.anim.sheath.BACK, "his pistol is full, in its holster": h.pistol.mode == h.pistol.HOLSTER and h.pistol.rounds == h.Pistol.ROUNDS,
 		"the street is there": st.visible and m.traffic.visible, "the way there is gone": n.ride == null and m.find_children("Ride*", "", false, false).all(func(q): return q.is_queued_for_deletion()),
-		"the barrier is shut": not st._gates[0].open, "the motorcycle is parked": n.bike.is_visible_in_tree() and n.bike.global_position.is_equal_approx(Ride.PARK) and n.bike.down == 1.0 and n.bike.lit == 0.0,
+		"he cannot leave the way he came": _shut_in(), "the motorcycle is parked": n.bike.is_visible_in_tree() and n.bike.global_position.is_equal_approx(Ride.PARK) and n.bike.down == 1.0 and n.bike.lit == 0.0,
 		"the camera is the game's": is_equal_approx(m.cam.far, 900.0) and is_equal_approx(m.mirror.cam.far, 900.0), "the mirror runs": m.mirror.render_target_update_mode == SubViewport.UPDATE_ALWAYS,
 		"no dark over the picture": n.hud.dark == 0.0 and n.hud.caption_in == 0.0, "nobody of the film is about": not n.watcher.model.visible and not n.runner.model.visible,
 		"the wind is out of his jacket": h.mats.all(func(q): return float(q.get_shader_parameter("wind") if q.get_shader_parameter("wind") != null else 0.0) == 0.0), "he is whole": h.health == h.HEALTH, "no music": m.sound.music_now == ""}
 	var off: Array = bits.keys().filter(func(q): return not bits[q])
 	yes("%s: ready to play%s" % [what, "" if off.is_empty() else ", but not: " + ", ".join(off)], off.is_empty())
+
+
+## Nothing gets him past the north end, anywhere across the road, on foot or in a jump. (The middle of the barrier is open
+## for the cars that leave the city: they start with the first step he can take. The fence behind it is for him.)
+func _shut_in() -> bool:
+	var space: PhysicsDirectSpaceState3D = h.get_world_3d().direct_space_state
+	for x in range(-7, 8):
+		for y in [0.6, 2.4]:
+			if space.intersect_ray(PhysicsRayQueryParameters3D.create(Vector3(x, y, -97.0), Vector3(x, y, -106.0), h.collision_mask)).is_empty():
+				return false
+	return true
 
 
 # ----------------------------------------------------------------
