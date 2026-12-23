@@ -112,6 +112,7 @@ func _lay_out() -> void:
 	t.tube(Vector3(0, 0, -0.14), Vector3(0, 0, 1.01), 0.024, 0.024, 7, Color(0.34, 0.33, 0.31), Kit.PAINT, 0.6, true)
 	var hold := Node3D.new()
 	t.commit(hold, "Pole", main.street.mats.city, main.street.mats.glow, main.street.mats.cards)
+	(hold.get_node("PoleSolid") as MeshInstance3D).layers = 2 # (too thin to be missed in the road's mirror)
 	pipe = hold.get_child(0)
 	hold.remove_child(pipe)
 	hold.free()
