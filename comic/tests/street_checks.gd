@@ -52,6 +52,7 @@ func _run() -> void:
 	ok(gone == 0, "in all those fights he was never lost from sight (%d frames)" % gone)
 	ok(cuts >= 25 and cuts_seen >= cuts * 0.8, "one sees whom he cuts: %d of %d times (at least four in five)" % [cuts_seen, cuts])
 	await _see()
+	await _told()
 	_budget()
 	await _menu()
 	print("\n%d ok, %d failed" % [good, bad])
@@ -309,6 +310,53 @@ func _see() -> void:
 		await step()
 		off = maxf(off, absf(wrapf(main.cam.yaw - y, -PI, PI)))
 	ok(off < 0.02, "but never against the thumb (%.3f radians)" % off)
+	for o in main.vampires:
+		o.reset()
+
+
+## What he can do besides is told him once, when it matters, in the words of what he plays with.
+func _told() -> void:
+	print("WHAT HE IS TOLD")
+	var s = main.story
+	for thumb in [true, false]:
+		root.get_node("Settings").phone_mode = thumb
+		main.begin("street", 1)
+		main.traffic.clear()
+		s.known.clear()
+		s._hint_t = 0.0
+		s._hurts = 0
+		s._quick = 0
+		h.rage.anger = 0.0
+		for i in 330: # (what the street says first)
+			await step()
+		s.running = true
+		var said := []
+		for n in ["rage", "dash", "heavy"]:
+			match n:
+				"rage": h.rage.anger = 1.0
+				"dash":
+					h.rage.anger = 0.0
+					s._hurts = 2
+					var v = main.vampires[0]
+					v.mind.awake = true
+					h.safe_t = 9.0
+					v.global_position = h.global_position + Vector3(0, 0, 2.4)
+					v.strike("ref_claw", v.mind.BLOWS["ref_claw"])
+				"heavy": s._quick = 5
+			await step()
+			await step()
+			said.append(main.toast.text if main.toast_busy() and s.known.has(n) else "nothing")
+			main._say("", 0.0)
+			await step()
+			s._hint_t = 0.0
+			for i in 90:
+				h.safe_t = 9.0
+				await step()
+				if main.toast.text == said[-1]:
+					said[-1] = "twice"
+		ok(said[0].contains("full") and said[1].contains("RUN" if thumb else "Shift") and said[2].contains("Hold") and said[2].contains("ATTACK") == thumb, "%s: %s" % ["with a thumb" if thumb else "with keys", "; ".join(said)])
+	h.rage.anger = 0.0
+	s.known = {"rage": true, "dash": true, "heavy": true}
 	for o in main.vampires:
 		o.reset()
 

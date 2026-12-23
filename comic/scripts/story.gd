@@ -23,6 +23,13 @@ const SMILES := 8.5 # metres from her
 const SMILE := 2.6 # seconds one sees her face
 const LOST := 24.0 # metres: one who hunts him and has fallen so far behind for LOST_FOR seconds is fetched
 const LOST_FOR := 5.0
+## What he can do besides, told once each, at the moment it matters, if he has not found it out himself: [with a thumb, with keys].
+const HINTS := {
+	"rage": ["RAGE is full: tap it", "Your rage is full: Q lets it out"],
+	"dash": ["Tap RUN as they strike: you dash clear", "Tap Shift as they strike: you dash clear"],
+	"heavy": ["Hold ATTACK for a heavy cut", "Hold the button for a heavy cut"],
+}
+const HINT := 4.0 # seconds one stands there
 const CARS := [7, 5] # how many drive (the second: Phone Mode)
 
 var main: Node
@@ -37,6 +44,10 @@ var _t := 0.0
 var _remind := 0.0
 var _won := -1.0
 var _behind := {}
+var known := {} # of HINTS: told, or done without being told
+var _hint_t := 0.0
+var _hurts := 0
+var _quick := 0
 var _eye: Camera3D
 var _cut := -1.0 # seconds into her smile, -1: not
 var _frame: Control
@@ -60,6 +71,45 @@ func setup(m: Node) -> void:
 	_frame.visible = false
 	main.hud.add_child(_frame)
 	_make_card()
+	main.hero.hurt.connect(func(_d, _f, _h): _hurts += 1)
+	main.hero.dashed.connect(func(): known["dash"] = true)
+	main.hero.rage.broke.connect(func(): known["rage"] = true)
+	main.hero.struck.connect(_cuts)
+
+
+func _cuts(_who, _at: Vector3, _along: Vector3, m: Dictionary) -> void:
+	if m.has("limb") or m.has("grab") or m.has("down"):
+		return
+	if m.heavy:
+		known["heavy"] = true
+	else:
+		_quick += 1
+
+
+## One line at a time, and none over another.
+func _hints(live: Array, delta: float) -> void:
+	_hint_t -= delta
+	if _hint_t <= 1.0 and main.touch.show_me != "":
+		main.touch.show_me = ""
+	if _hint_t > 0.0 or main.toast_busy():
+		return
+	var h: Node3D = main.hero
+	if not known.has("rage") and h.rage.ready():
+		_hint("rage", "rage")
+	elif not running or h.held_by != null:
+		return
+	elif not known.has("dash") and _hurts >= 2 and live.any(func(v): return v.state == v.ATTACK and v.global_position.distance_to(h.global_position) < 3.5):
+		_hint("dash", "run")
+	elif not known.has("heavy") and fight > 0 and _quick >= 5:
+		_hint("heavy", "attack")
+
+
+func _hint(n: String, button: String) -> void:
+	known[n] = true
+	_hint_t = HINT + 1.0
+	main._say(HINTS[n][0 if Settings.phone_mode else 1], HINT)
+	if Settings.phone_mode:
+		main.touch.show_me = button
 
 
 ## From the very beginning, or from one of the fights.
@@ -81,6 +131,7 @@ func begin(n := 0) -> void:
 func stop() -> void:
 	on = false
 	running = false
+	main.touch.show_me = ""
 	_end_cut()
 	_card.visible = false
 	_box.visible = false
@@ -165,6 +216,7 @@ func tick(delta: float) -> void:
 		main.traffic.fight = null
 	if h.dead():
 		return
+	_hints(live, delta)
 	if running:
 		_fetch(live, p, delta)
 	if live.is_empty() and running:

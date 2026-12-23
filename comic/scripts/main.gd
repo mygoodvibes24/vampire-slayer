@@ -515,6 +515,10 @@ func _say(s: String, secs: float) -> void:
 	_toast_t = secs
 
 
+func toast_busy() -> bool:
+	return _toast_t > 0.0 and toast.text != ""
+
+
 func _next_cam() -> void:
 	_say("Camera: %s" % cam.next_view(), 1.6)
 
