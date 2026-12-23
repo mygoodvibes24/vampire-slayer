@@ -191,7 +191,7 @@ func show_page(p: String) -> void:
 			col.add_child(note)
 			_button(col, "Back", func(): show_page.call_deferred("main"))
 		"controls":
-			_heading(col, "Controls", 58)
+			_heading(col, "Controls", 50)
 			var g := GridContainer.new()
 			g.columns = 3
 			g.add_theme_constant_override("h_separation", 46)
@@ -220,10 +220,10 @@ func show_page(p: String) -> void:
 				for i in 3:
 					var l := Label.new()
 					l.text = r[i]
-					l.add_theme_font_size_override("font_size", 18)
+					l.add_theme_font_size_override("font_size", 17)
 					l.add_theme_color_override("font_color", BONE if i == 0 or r[0] == "" else DIM)
 					g.add_child(l)
-			_gap(col, 8)
+			_gap(col, 2)
 			first = _button(col, "Back", func(): show_page.call_deferred("main"))
 	_first = first
 	if first != null and not Settings.phone_mode:
