@@ -14,7 +14,7 @@ signal over
 
 enum { CALM, COMING, BREAK, RAGE, AFTER }
 
-const PER_DAMAGE := 0.0095
+const PER_DAMAGE := 0.0108
 const PER_KILL := 0.20
 const PER_HEAD := 0.12 # more, for a head
 const OWN_BLOOD := 0.004 # and for his own, for each point of health
@@ -143,7 +143,7 @@ func spill(at: Vector3, damage: float, kill := false, head := false) -> void:
 	var much := (damage * PER_DAMAGE + (PER_KILL if kill else 0.0) + (PER_HEAD if head else 0.0)) * counts
 	_quiet = 0.0
 	if far < 2.6:
-		gore = minf(gore + much * 0.55, 1.0)
+		gore = minf(gore + much * 0.9, 1.0)
 	if state == RAGE:
 		if kill and _more < MORE:
 			var a := minf(PER_FOE, MORE - _more)

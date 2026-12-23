@@ -32,6 +32,7 @@ const TOUCH_LOOK := 0.0042
 const PAD_LOOK := 2.4
 const HUNT_CLOSE := 4.2 # one who comes for him is seen past his shoulder from here on, not hidden by his back
 const DRAIN := [0.72, 0.48] # how far colour goes out of the world while he rages: burning, human (rage.gd)
+const INDOORS := 0.80 # in The Lantern, for either: all its light is red
 const DARK_EDGE := [1.0, 0.75] # and how dark its edges get
 const SHOWS := [1.0, 0.45, 0.0] # Options, "Rage picture": full, soft, off
 const CLOSE_BY := 2.3 # metres: a vampire this near brings the fight camera in
@@ -154,9 +155,9 @@ func _ready() -> void:
 		sound.play("breath")
 		if not Settings.rage_seen: # (once and for all)
 			if mode == modes.practice:
-				_say(HINT, 4.5)
+				_say(HINT, 2.6)
 			else:
-				mode.teach("rage", 6.0, true))
+				mode.teach("rage", 3.0, true))
 	hero.rage.broke.connect(func():
 		Settings.rage_seen = true
 		Settings.save()
@@ -915,7 +916,9 @@ func _rage(delta: float) -> void:
 	var look: float = r.look if state == PLAY or state == PAUSE else 0.0
 	r.always = Settings.rage_ready and mode == modes.practice
 	Engine.time_scale = r.slow() if state == PLAY and not get_tree().paused else 1.0
-	var fury: float = snappedf(smoothstep(0.0, 1.0, look) * DRAIN[i] * shows, 0.004)
+	var fury: float = snappedf(smoothstep(0.0, 1.0, look) * (INDOORS if inside else DRAIN[i]) * shows, 0.004)
+	if inside and fury > 0.0:
+		fury += 1.0 # (street_light.gdshaderinc show_blood())
 	if fury != _fury:
 		_fury = fury
 		RenderingServer.global_shader_parameter_set("fury", fury)

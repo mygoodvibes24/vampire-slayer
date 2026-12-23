@@ -124,17 +124,27 @@ vec3 lin(vec3 c) {
 	return c * (c * (c * 0.305306011 + 0.682171111) + 0.012522878);
 }
 
-vec3 show(vec3 c) {
+vec3 show_blood(vec3 c, float blood) { // (blood: 1 is what stays red in his rage whatever happens)
 	c = max(c, vec3(0.0)) * exposure;
 	c = c * (1.0 + c / 12.0) / (1.0 + c);
 	c = min(c, vec3(1.0));
 	if (fury > 0.0) {
 		float red = smoothstep(0.42, 0.80, (c.r - max(c.g, c.b)) / (c.r + 0.004));
 		float l = dot(c, vec3(0.34, 0.52, 0.14));
-		c = mix(c, vec3(l) * vec3(1.03, 0.97, 0.95), fury * (1.0 - red));
+		float f = fury;
+		if (f > 1.0) { // in The Lantern, which is red from end to end: there its light goes too, and only blood stays
+			f -= 1.0;
+			red *= 0.12;
+			l *= 1.35;
+		}
+		c = mix(c, vec3(l) * vec3(1.03, 0.97, 0.95), f * (1.0 - max(red, blood)));
 	}
 	vec3 a = 0.682171111 + 0.305306011 * sqrt(c);
 	return (sqrt(vec3(0.000156822) + 4.0 * a * c) - 0.012522878) / (2.0 * a);
+}
+
+vec3 show(vec3 c) {
+	return show_blood(c, 0.0);
 }
 
 vec3 haze_color(vec3 dir) {

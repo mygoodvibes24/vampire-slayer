@@ -437,6 +437,7 @@ func _choke(delta: float) -> void:
 	arm_to("Left", hand, smoothstep(0.0, 1.0, _on_throat), Vector3(0.8, -0.5, 0.0))
 
 
+var gape := 0.0 # and in his rage: he roars, then breathes through it (hero.gd)
 var say := 0.0 # how far his mouth is open: he speaks in a scene (cinema.gd)
 var _said := 0.0
 var phone := false # his left hand holds something to his ear
@@ -451,7 +452,7 @@ func _live(delta: float) -> void:
 		var i := joint(j[0])
 		var g := bone_at(j[0]).basis.get_rotation_quaternion()
 		q[i] = (q[i] * g.inverse() * Quaternion(model_side(), j[1] * s * (1.0 + 1.4 * hunch)) * g).normalized()
-	_said = move_toward(_said, say, delta * 14.0)
+	_said = move_toward(_said, maxf(say, gape), delta * 14.0)
 	if _jaw < 0:
 		_jaw = skel.find_bone("Jaw")
 	if _jaw >= 0:

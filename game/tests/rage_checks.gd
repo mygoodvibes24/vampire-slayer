@@ -166,7 +166,7 @@ func _course() -> void:
 	await step(4.0)
 	check("and gone from the picture", r.look, 0, 0)
 	check("  he is as he was", r.fast(), 1, 1)
-	check("  his mouth is shut", h.anim.say, 0, 0)
+	check("  his mouth is shut", h.anim.gape, 0, 0)
 	_cut(got[0], 40.0)
 	check("tired, blood does half as much", r.anger, 40.0 * Rage.PER_DAMAGE * 0.49, 40.0 * Rage.PER_DAMAGE * 0.51)
 	# the ones he kills keep it going, but not for ever

@@ -214,5 +214,9 @@ void fragment() {
 	float ember = burn > 0.001 ? 1.0 - smoothstep(0.0, 0.05, left) : 0.0;
 	col += vec3(3.2, 0.85, 0.16) * ember * ember;
 #endif
+#ifdef GORE
+	ALBEDO = show_blood(with_haze(col, wp, eye), wet * 0.9);
+#else
 	ALBEDO = show(with_haze(col, wp, eye));
+#endif
 }

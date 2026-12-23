@@ -612,6 +612,7 @@ var looks_to = null # in a scene (cinema.gd): the place he looks at
 func revive() -> void:
 	looks_to = null
 	anim.say = 0.0
+	anim.gape = 0.0
 	anim.phone = false
 	health = HEALTH
 	since_hurt = 99.0
@@ -657,10 +658,10 @@ func _process(delta: float) -> void:
 		return
 	_bind(delta)
 	if rage.breaking():
-		anim.say = 2.3 * smoothstep(0.34, 0.44, _act_t) * (1.0 - smoothstep(0.80, 1.0, _act_t))
+		anim.gape = 2.3 * smoothstep(0.34, 0.44, _act_t) * (1.0 - smoothstep(0.80, 1.0, _act_t))
 		_open = true
 	elif _open: # (his mouth stays open for the breath)
-		anim.say = 0.45 if rage.on() else 0.0
+		anim.gape = 0.45 if rage.on() else 0.0
 		_open = rage.on()
 	anim.hunch = move_toward(anim.hunch, 1.0 if rage.on() else (0.35 if rage.state == Rage.COMING else 0.0), delta * 1.8)
 	anim.binding = binding >= 0.0

@@ -8,7 +8,7 @@ signal rang(at: Vector3) # a spent case on the street
 const HeroAnim = preload("res://scripts/hero_anim.gd")
 const Street = preload("res://scripts/street.gd")
 const TRAIL := 9 # pieces of the blade's streak
-const STAINS := 72 # at a time
+const STAINS := 96 # at a time
 const STAIN_STAYS := 75.0 # seconds
 const TRAIL_TIME := 0.075 # seconds of the swing it covers
 
@@ -337,11 +337,14 @@ func bleed(point: Vector3, along: Vector3, much: float, pool := false) -> void:
 	way = way.normalized() if way.length() > 0.05 else Vector3(randf() - 0.5, 0, randf() - 0.5).normalized()
 	var low := Street.ground_y(point.x, point.z)
 	if pool:
-		_stain(Vector3(point.x, low, point.z), way, randf_range(0.75, 1.0), 1.0)
+		_stain(Vector3(point.x, low, point.z), way, randf_range(0.95, 1.3), 1.0)
 	for i in 2 + int(much * 2.2):
 		var far := randf_range(0.05, 0.35 + 0.75 * much) * (1.0 if randf() < 0.8 else -0.6)
 		var at := point + way * far + way.cross(Vector3.UP) * randf_range(-0.30, 0.30)
 		_stain(Vector3(at.x, low, at.z), way, randf_range(0.20, 0.42) * (0.8 + 0.5 * much), 1.0 + 1.3 * absf(far))
+	for i in 1 + int(much * 2.6): # (and what the blade throws off lands well beyond him, where the camera sees it)
+		var at := point + way.rotated(Vector3.UP, randf_range(-0.45, 0.45)) * randf_range(1.1, 3.0)
+		_stain(Vector3(at.x, low, at.z), way, randf_range(0.16, 0.34), randf_range(1.4, 2.2))
 
 
 func _stain(at: Vector3, way: Vector3, size: float, long: float) -> void:
@@ -349,6 +352,8 @@ func _stain(at: Vector3, way: Vector3, size: float, long: float) -> void:
 	for d in [Vector3(size, 0, 0), Vector3(-size, 0, 0), Vector3(0, 0, size), Vector3(0, 0, -size)]: # (not over a kerb)
 		if absf(Street.ground_y(at.x + d.x * 0.5, at.z + d.z * 0.5) - y) > 0.012:
 			return
+	if y == 0.0 and at.z > 313.8 and at.z < 324.2 and absf(at.x) < 5.2: # (the panes they dance on)
+		y = 0.024
 	var i := _stain_n % STAINS
 	_stain_n += 1
 	stains.multimesh.visible_instance_count = mini(_stain_n, STAINS)

@@ -61,8 +61,9 @@ void fragment() {
 	float drops = smoothstep(0.70, 0.76, knot(q * 9.0 - own.z * 53.0)) * (1.0 - smoothstep(0.55, 1.0, r));
 	float a = max(body, drops * 0.9);
 	float dry = smoothstep(4.0, 30.0, own.x);
+	float low = 1.0 - abs(normalize(INV_VIEW_MATRIX[3].xyz - at).y); // (seen flat, as he sees it, the wet road shines: it would be lost there)
 	float edge = body * (1.0 - smoothstep(0.08, 0.26, thick));
-	vec3 col = mix(vec3(0.031, 0.0017, 0.0015), vec3(0.017, 0.0021, 0.0017), dry) * (1.0 - 0.45 * edge) * lit + glint * (1.0 - dry) * smoothstep(0.10, 0.30, thick) * (0.3 + n);
-	ALBEDO = show(with_haze(col, at, INV_VIEW_MATRIX[3].xyz));
+	vec3 col = mix(vec3(0.034, 0.0017, 0.0015), vec3(0.018, 0.0021, 0.0017), dry) * (1.0 + 1.9 * low * low) * (1.0 - 0.45 * edge) * lit + glint * (1.0 - dry) * smoothstep(0.10, 0.30, thick) * (0.3 + n);
+	ALBEDO = show_blood(with_haze(col, at, INV_VIEW_MATRIX[3].xyz), 0.9);
 	ALPHA = a * own.w * 0.88;
 }

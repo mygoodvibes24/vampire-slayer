@@ -33,6 +33,7 @@ const CLIPS := {
 	"key": [["radio_key"], -21.0],
 	"pound": [["pound_1", "pound_2"], -3.0],
 	"lamp": [["lamp_out"], -9.0],
+	"lamp_out": [["lamp_out"], -9.0], # (by this name the club asks for it)
 	"bolt": [["bolt"], -8.0],
 	"ring": [["ring"], -6.0],
 	"swell": [["swell"], -9.0],
