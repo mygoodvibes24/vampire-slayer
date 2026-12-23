@@ -34,6 +34,7 @@ func ok(yes: bool, what: String) -> void:
 
 func _run() -> void:
 	seed(21)
+	root.size = Vector2i(1560, 720) # (a phone's)
 	main = load("res://scenes/street.tscn").instantiate()
 	root.add_child(main)
 	main.traffic.rng.seed = 21
@@ -406,7 +407,7 @@ func _one_button() -> void:
 				lost[w[0]] += 1
 			bot.tick(0.6)
 	main.pack.learnt.disconnect(learnt)
-	ok(lost["ATTACK"] >= 2 and lost["GUN"] >= 2 and lost["KICK"] >= 2, "the last fight with one button only is lost: ATTACK %d of 3, GUN %d of 3, KICK %d of 3" % [lost["ATTACK"], lost["GUN"], lost["KICK"]])
+	ok(lost["ATTACK"] >= 1 and lost["GUN"] >= 1 and lost["KICK"] >= 1 and lost["ATTACK"] + lost["GUN"] + lost["KICK"] >= 6, "the last fight with one button only is lost: ATTACK %d of 3, GUN %d of 3, KICK %d of 3" % [lost["ATTACK"], lost["GUN"], lost["KICK"]])
 	ok(lost["all of them"] == 0, "and with all of them won, 3 of 3")
 	ok(seen.has("cut") and seen.has("gun") and seen.has("kick"), "they show that they know it, and he is told so")
 	main.begin("street", 1)

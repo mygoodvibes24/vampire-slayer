@@ -61,7 +61,7 @@ const ALL := {
 		"ideal": 1.02, "extra": 1.15, "damage": 13.0, "heavy": false, "stop": 0.06, "kick": 0.9},
 	"ref_hew": {"play": [[0.0, 0.0], [0.80, 0.80]], "hit": [0.19, 0.29], "chain": 0.40, "cancel": 0.46,
 		"ideal": 1.05, "extra": 1.1, "damage": 21.0, "heavy": true, "stop": 0.10, "drag": 0.08, "kick": 1.5},
-	"ref_stab_back": {"round": -1.4, "play": [[0.0, 0.0], [0.84, 0.84]], "hit": [0.16, 0.30], "chain": 0.38, "cancel": 0.46,
+	"ref_stab_back": {"play": [[0.0, 0.0], [0.84, 0.84]], "hit": [0.16, 0.30], "chain": 0.38, "cancel": 0.46,
 		"ideal": 0.92, "extra": 1.0, "dir": -1.0, "damage": 12.0, "heavy": false, "stop": 0.08, "kick": 0.7},
 	"ref_spin": {"play": [[0.0, 0.0], [1.12, 1.12]], "hit": [0.17, 0.56], "chain": 0.64, "cancel": 0.66,
 		"ideal": 0.0, "extra": 0.0, "damage": 27.0, "heavy": true, "stop": 0.045, "kick": 1.0},
