@@ -311,7 +311,7 @@ func struck(landed: bool) -> void:
 	if randf() < 0.5:
 		drift = -drift
 	pack.done(v)
-	if v.wary > 0.0 and not v.hero.dead() and away() < 2.6 and randf() < 0.7:
+	if v.wary > 0.0 and v.health < v.health_max and not v.hero.dead() and away() < 2.6 and randf() < 0.7: # (one who has done nothing to her has nothing to keep her off)
 		v.spring_off()
 
 
