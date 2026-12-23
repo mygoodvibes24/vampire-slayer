@@ -957,6 +957,8 @@ func _choose() -> String:
 		target = find_target(flowing)
 		return "ref_heavy"
 	var row: Array = Swings.FURY if rage.on() else Swings.QUICK
+	if flowing and (Swings.ALL[swing].has("limb") or Swings.ALL[swing].has("fire")) and _row % 2 == 1:
+		_row += 1 # (out of a kick or a shot the sword hangs at his right: the next cut comes from there)
 	var n: String = row[_row % row.size()]
 	_row += 1
 	var back := _behind()
@@ -964,6 +966,8 @@ func _choose() -> String:
 		target = back
 		return "ref_stab_back"
 	target = find_target(flowing)
+	if n == "ref_cut_down" and not flowing and pace > Swings.RUN_CUT:
+		return "ref_cut_run"
 	return n
 
 
