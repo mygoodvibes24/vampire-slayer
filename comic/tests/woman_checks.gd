@@ -4,6 +4,7 @@ extends SceneTree
 const Bot = preload("res://tests/bot.gd")
 const CLIPS := ["death", "ref_reel_back", "ref_reel_left", "ref_reel_right", "ref_knocked", "ref_kneel", "ref_grab_down", "ref_grab_up", "ref_die_headless", "ref_spring"]
 const OWN := ["ref_idle_woman", "ref_wake_woman", "ref_run_woman", "ref_prowl_woman", "ref_rake", "ref_rake_left", "ref_whirl", "ref_dive", "ref_embrace", "ref_bite_woman", "ref_slip_woman", "ref_slip_woman_right"]
+const PLAIN := 26.0
 var main: Node
 var h
 var good := 0
@@ -60,6 +61,7 @@ func _one(far: float, hunts := false, at := Vector3(3, 0, -20)) -> Node3D:
 	v.home.y = main.street.ground_y(v.home.x, v.home.z)
 	v.home_yaw = PI
 	v.reset()
+	v.health = PLAIN # (she has more than the others of her kind; what is checked here is the same for all)
 	main.pack.reset()
 	main.pack.on = hunts
 	if hunts:
@@ -90,7 +92,9 @@ func _body() -> void:
 	ok(want.all(func(n): return sk.find_bone(n) >= 0), "coat, hair, jaw and claws have bones of their own (%d in all)" % sk.get_bone_count())
 	m.free()
 	var man = main._men[0]
-	ok(v.health_max < man.health_max and v.mind.w.run > man.mind.w.run and v.mind.w.turn > man.mind.w.turn, "less health than he (%.0f to %.0f), faster (%.1f to %.1f m/s)" % [v.health_max, man.health_max, v.mind.w.run, man.mind.w.run])
+	var other = main._women[1]
+	ok(v.health_max >= man.health_max * 2.0 and v.health_max >= other.health_max * 3.0, "the woman in red bears more than the others (%.0f, a man %.0f, another woman %.0f)" % [v.health_max, man.health_max, other.health_max])
+	ok(other.health_max == PLAIN and other.health_max < man.health_max and v.mind.w.run > man.mind.w.run and v.mind.w.turn > man.mind.w.turn, "less health than he (%.0f to %.0f), faster (%.1f to %.1f m/s)" % [other.health_max, man.health_max, v.mind.w.run, man.mind.w.run])
 	var looks := {}
 	for x in main._women:
 		looks["%s %s %s" % [x.mat.get_shader_parameter("coat"), x.mat.get_shader_parameter("hair"), x.mesh.name]] = true

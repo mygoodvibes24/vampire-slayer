@@ -1,6 +1,7 @@
 extends RefCounted
 ## Plays him, for the checks and the films: goes to the nearest vampire and works through rows of buttons, a press about
-## every third of a second, the way a thumb does. `lazy`: he only stands there.
+## every third of a second, the way a thumb does. `lazy`: he only stands there. In the story he also walks on down the
+## street: to the bandages, to the next ones, to the door.
 const ROWS := ["attack attack kick gun", "attack kick gun", "kick attack attack", "gun attack kick", "attack attack attack", "heavy kick gun"]
 var main: Node
 var lazy := false
@@ -11,6 +12,8 @@ var _n := 0
 var _t := 0.0
 var _up := {} # button -> seconds till it is let go
 var _wait := 0.0
+var _path := PackedVector3Array()
+var _walk_t := 0.0
 
 
 func _init(m: Node) -> void:
@@ -35,6 +38,9 @@ func tick(delta: float) -> void:
 		return
 	if heals and h.health < 45.0 and h.bandages > 0 and h.binding < 0.0 and h.state == h.MOVE:
 		h.heal_down()
+	if main.stage == "street" and not main.story.running:
+		_walk(h)
+		return
 	var best: Node3D = null
 	var least := 99.0
 	for v in main.folk:
@@ -59,6 +65,34 @@ func tick(delta: float) -> void:
 	if not _row.is_empty() and _t <= 0.0:
 		_press(_row.pop_front())
 		_t = 0.34 if not _row.is_empty() else 0.75
+
+
+## On down the street, round whatever stands there.
+func _walk(h) -> void:
+	_row.clear()
+	if heals and h.health < 75.0 and h.bandages > 0 and h.binding < 0.0 and h.state == h.MOVE:
+		h.heal_down()
+	if h.binding >= 0.0:
+		_stick(Vector2.ZERO)
+		return
+	var s = main.story
+	var to: Vector3 = s.Street.DOOR
+	var live: Array = main.folk.filter(func(v): return v.alive())
+	if s.fight == 2 and not s.rested:
+		to = s.REST
+	elif not live.is_empty():
+		live.sort_custom(func(a, b): return a.global_position.distance_to(h.global_position) < b.global_position.distance_to(h.global_position))
+		to = live[0].global_position
+	_walk_t -= 1.0 / 60.0
+	if _walk_t <= 0.0:
+		_walk_t = 0.4
+		_path = main.pack.way.path(h.global_position, to)
+	while _path.size() > 1 and Vector2(_path[0].x - h.global_position.x, _path[0].z - h.global_position.z).length() < 0.5:
+		_path.remove_at(0)
+	var d: Vector3 = (_path[0] if not _path.is_empty() else to) - h.global_position
+	var yaw := wrapf(atan2(d.x, d.z) - main.cam.yaw - PI, -PI, PI)
+	_stick(Vector2(-sin(yaw), cos(yaw)))
+	main.cam.look(Vector2(clampf(-yaw if absf(yaw) > 0.12 else 0.0, -1.0, 1.0) / 60.0 * 1.6, 0.0))
 
 
 func _press(b: String) -> void:

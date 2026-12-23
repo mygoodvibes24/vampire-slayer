@@ -1,0 +1,432 @@
+extends SceneTree
+## What must hold for Merrow Street and the story on it, played in the real scene:
+##   godot --headless --path comic --fixed-fps 60 -s res://tests/street_checks.gd
+const Bot = preload("res://tests/bot.gd")
+const TICK := 1.0 / 60.0
+const DRAWS := 150
+const TRIANGLES := 250000
+var main: Node
+var h
+var good := 0
+var bad := 0
+# what is watched the whole time
+var least := INF # metres between any two cars
+var touch := INF # metres between a car and anybody on foot
+var near_fight := INF # metres from a moving car to somebody in a fight
+var out := 0 # frames somebody was outside the street
+var hunted := 0.0 # seconds this fight has been on
+var walled := 0 # frames the camera was in a wall
+var frames := 0
+var log_ := ""
+
+
+func _initialize() -> void:
+	_run.call_deferred()
+
+
+func ok(yes: bool, what: String) -> void:
+	good += 1 if yes else 0
+	bad += 0 if yes else 1
+	print("  ok    " if yes else "  FAIL  ", what)
+
+
+func _run() -> void:
+	seed(21)
+	main = load("res://scenes/street.tscn").instantiate()
+	root.add_child(main)
+	main.traffic.rng.seed = 21
+	for i in 20:
+		await process_frame
+	h = main.hero
+	ok(ProjectSettings.get_setting("application/run/main_scene") == "res://scenes/street.tscn", "the game opens on the street")
+	await _begin()
+	await _walk()
+	await _lose()
+	await _cars()
+	await _end_to_end_shut()
+	ok(least > 0.3 and touch > 0.0, "all this while no two cars came nearer than %.2f m to each other, nor %.2f m to anybody" % [least, touch])
+	ok(near_fight > 5.0, "and once a fight was three seconds old none drove within %.1f m of the vampires in it" % near_fight)
+	ok(walled == 0, "the camera was never inside a house (%d frames)" % walled)
+	_budget()
+	await _menu()
+	print("\n%d ok, %d failed" % [good, bad])
+	quit(1 if bad > 0 else 0)
+
+
+func step(bot = null) -> void:
+	if bot != null:
+		bot.tick(TICK)
+	await process_frame
+	watch()
+
+
+func watch() -> void:
+	frames += 1
+	hunted = hunted + TICK if main.story.running else 0.0
+	var cars: Array = main.traffic.out()
+	for i in cars.size():
+		var a = cars[i]
+		for j in range(i + 1, cars.size()):
+			var b = cars[j]
+			least = minf(least, maxf(absf(a.x - b.x) - a.half.x - b.half.x, absf(a.z - b.z) - a.half.y - b.half.y))
+		for p in _folk():
+			var d := _off(a, p.global_position) - 0.30
+			touch = minf(touch, d)
+			if hunted > 3.0 and absf(a.v) > 0.3 and p != h:
+				near_fight = minf(near_fight, d)
+	for p in _folk():
+		var q: Vector3 = p.global_position
+		if absf(q.x) > 12.9 or q.z < main.street.FIRST_Z - 0.6 or q.z > main.street.LAST_Z + 0.6 or q.y < -0.4 or q.y > 4.0:
+			out += 1
+	var c: Vector3 = main.cam.global_position
+	if absf(c.x) > 13.0 and c.y < 9.0 and not (c.x > 13.0 and absf(c.z - 32.0) < 2.0) and absf(c.z + 56.0) > 9.0:
+		walled += 1
+
+
+func _folk() -> Array:
+	return [h] + main.folk.filter(func(v): return v.alive() and v.model.visible)
+
+
+## Metres from a place to the outside of a car.
+func _off(c, p: Vector3) -> float:
+	return Vector2(maxf(absf(p.x - c.x) - c.half.x, 0.0), maxf(absf(p.z - c.z) - c.half.y, 0.0)).length()
+
+
+## Any button.
+func _any() -> void:
+	for down in [true, false]:
+		var click := InputEventKey.new()
+		click.physical_keycode = KEY_B
+		click.pressed = down
+		Input.parse_input_event(click)
+		await step()
+		await step()
+
+
+func _begin() -> void:
+	print("HE COMES IN")
+	var her = main.vampires[0]
+	ok(main.stage == "street" and h.global_position.distance_to(main.story.START) < 1.0 and main.vampires.size() == 1, "he stands at the near end, one waits for him")
+	ok(her.kin == "woman" and her.health_max >= 80.0 and her.global_position.z > h.global_position.z + 8.0 and her.global_position.z < h.global_position.z + 20.0 and absf(her.global_position.x) < 9.0, "the woman in red stands %.0f m ahead by the road (%.0f health)" % [her.global_position.z - h.global_position.z, her.health_max])
+	ok(main.toast.text != "", "he is told where to go: \"%s\"" % main.toast.text)
+	var bot = Bot.new(main)
+	var t := 0.0
+	while not main.story.cutting() and t < 12.0:
+		await step(bot)
+		t += TICK
+	ok(main.story.cutting() and not her.mind.awake, "after %.0f s she turns to him and one sees her smile" % t)
+	var from: Vector3 = h.global_position
+	for i in 60:
+		await step(bot)
+	ok(main.story._eye.current and h.global_position.distance_to(from) < 0.8 and h.health == 100.0, "meanwhile nobody moves on nor strikes")
+	await _any()
+	ok(not main.story.cutting() and main.cam.current, "any button goes on")
+	for i in 30:
+		await step(bot)
+	ok(main.story.running and her.mind.awake, "and then she comes")
+
+
+func _play(until: float, heals := true) -> Dictionary:
+	var bot = Bot.new(main)
+	bot.heals = heals
+	var t := 0.0
+	var still := 0.0
+	var worst := 0.0
+	var was: Vector3 = h.global_position
+	var fights := {}
+	var died := 0
+	var dead := false
+	var at_dead := -1
+	var right := true
+	while t < until and not main.story.ended:
+		await step(bot)
+		t += TICK
+		if main.story.running and not fights.has(main.story.fight):
+			fights[main.story.fight] = [main.vampires.size(), main.vampires.filter(func(v): return v.kin == "woman").size()]
+		if h.dead() and main._lost > main.DEAD_FOR:
+			await _any()
+		if h.dead() and not dead:
+			died += 1
+			at_dead = main.story.fight
+		elif dead and not h.dead():
+			right = right and main.story.fight == at_dead
+		dead = h.dead()
+		if not main.story.running and not main.story.cutting() and h.binding < 0.0 and not dead:
+			still = still + TICK if h.global_position.distance_to(was) < 0.4 else 0.0
+			if still == 0.0:
+				was = h.global_position
+			worst = maxf(worst, still)
+		else:
+			still = 0.0
+	return {"t": t, "fights": fights, "died": died, "right": right, "still": worst, "ended": main.story.ended}
+
+
+func _walk() -> void:
+	print("DOWN THE STREET")
+	var r := await _play(400.0)
+	ok(r.ended, "the bot gets from the near end to The Lantern's door in %.0f s, struck down %d times on the way" % [r.t, r.died])
+	var many: Array = r.fights.values()
+	ok(many.size() >= 3 and range(1, many.size()).all(func(i): return many[i][0] > many[i - 1][0]), "the fights grow: %s" % ", ".join(many.map(func(m): return "%d (%d women)" % m)))
+	ok(many.slice(1).all(func(m): return m[1] > 0 and m[1] < m[0]), "men and women in each of them")
+	ok(main.story.rested and h.bandages >= 0, "he found the bandages on the bench")
+	ok(main.story._card.visible and not main.folk.any(func(v): return v.alive()), "\"To be continued\", and nobody is left behind him")
+	ok(r.still < 4.0, "he never hung on anything on his way (at most %.1f s on one spot)" % r.still)
+	main.begin("street")
+	await step()
+	ok(not main.story.ended and main.story.fight == 0 and not main.story._card.visible and h.health == 100.0, "played again: from the beginning")
+
+
+func _lose() -> void:
+	print("EACH FIGHT CAN BE LOST AND WON")
+	var said := []
+	var again := 0
+	var won := 0
+	var n: int = main.story.FIGHTS.size()
+	for f in n:
+		main.begin("street", f)
+		main.story.rested = true
+		var lazy = Bot.new(main)
+		var bot = Bot.new(main)
+		var t := 0.0
+		while not main.story.running and t < 20.0: # (up to them)
+			await step(bot)
+			t += TICK
+		h.health = 40.0
+		lazy.lazy = true
+		t = 0.0
+		while not h.dead() and t < 60.0:
+			await step(lazy)
+			t += TICK
+		var fell: bool = h.dead()
+		var z: float = main.story.FIGHTS[f].from[1]
+		t = 0.0
+		while h.dead() and t < 12.0:
+			await step(lazy)
+			t += TICK
+			if main._lost > main.DEAD_FOR:
+				await _any()
+		await step(lazy)
+		if fell and main.story.fight == f and h.health == 100.0 and absf(h.global_position.z - z) < 1.5 and main.folk.all(func(v): return v.alive()):
+			again += 1
+		var best := 0
+		for tries in 3:
+			t = 0.0
+			bot = Bot.new(main)
+			bot.heals = true
+			while main.story.fight == f and t < 90.0 and not h.dead():
+				await step(bot)
+				t += TICK
+			if main.story.fight > f:
+				best = 1
+				break
+			t = 0.0
+			while h.dead() and t < 12.0:
+				await step(lazy)
+				t += TICK
+				if main._lost > main.DEAD_FOR:
+					await _any()
+		won += best
+		said.append("%d in %.0f s" % [f + 1, t])
+	ok(again == n, "whoever does nothing falls, and begins again right before that fight (%d of %d)" % [again, n])
+	ok(won == n, "the bot wins every one of them: %s" % ", ".join(said))
+
+
+## Somebody on foot, as the cars see him.
+class Walker:
+	extends Node3D
+	var velocity := Vector3.ZERO
+	var bulk := 1.0
+	var model := self
+	func alive() -> bool: return true
+
+
+## Minutes of cars with people in their way, on a street of their own: only the cars are worked out, so an hour passes in
+## seconds.
+func _cars() -> void:
+	print("THE CARS")
+	main.begin("dummies")
+	var tr = main.traffic
+	var real_hero = tr.hero
+	var real_folk: Array = tr.folk
+	var he := Walker.new()
+	var others: Array = [Walker.new(), Walker.new(), Walker.new()]
+	for w in [he] + others:
+		root.add_child(w)
+	tr.hero = he
+	var sent := 0
+	var back := 0
+	var horns := 0
+	var kinds := {}
+	var paints := {}
+	var cars_least := INF
+	var hit := INF
+	var in_fight := INF
+	var jump := 0.0
+	var stuck := 0.0
+	for sd in 8:
+		seed(sd)
+		for c in tr.cars:
+			c.known = false
+		tr.clear()
+		tr.rng.seed = sd
+		tr.seen = {"sent": 0, "back": 0, "horns": 0, "stops": 0}
+		he.position = Vector3(8.0, 0, -20)
+		tr.drive(tr.MOST, he.position)
+		tr.folk = others if sd % 2 == 1 else []
+		var place := Vector3(0, 0, -20)
+		for i in 60 * 180:
+			if i % 45 == 0:
+				for w in [he] + tr.folk:
+					var a := randf() * TAU
+					w.velocity = Vector3(sin(a), 0, cos(a)) * [0.0, 0.0, 1.9, 4.2, 6.2].pick_random()
+			if i % 1200 == 0:
+				place = Vector3(0, 0, randf_range(-90.0, 36.0)) # (they are somewhere else)
+			tr.fight = place if sd % 2 == 1 and i % 2400 > 1200 else null
+			for w: Node3D in [he] + tr.folk:
+				var to: Vector3 = w.position + w.velocity / 60.0
+				if absf(to.x) > 9.0:
+					w.velocity.x *= -1.0
+				if absf(to.z - place.z) > 9.0:
+					w.velocity.z = -signf(to.z - place.z) * maxf(absf(w.velocity.z), 5.0)
+				to = w.position + w.velocity / 60.0
+				# (a car is solid: nobody walks into one, nor steps out right before its bumper)
+				if not tr.out().any(func(c): return _off(c, to) < 0.36):
+					w.position = to
+			var was: Array = tr.cars.map(func(c): return [c.on, c.z])
+			tr.step(TICK)
+			var cars: Array = tr.out()
+			for k in tr.cars.size():
+				var c = tr.cars[k]
+				if c.on and was[k][0]:
+					jump = maxf(jump, absf(c.z - was[k][1]) / TICK)
+			for x in cars.size():
+				var c = cars[x]
+				kinds[c.kind] = true
+				paints[c.paint] = true
+				for y in range(x + 1, cars.size()):
+					var o = cars[y]
+					cars_least = minf(cars_least, maxf(absf(c.x - o.x) - c.half.x - o.half.x, absf(c.z - o.z) - c.half.y - o.half.y))
+				for w in [he] + tr.folk:
+					hit = minf(hit, _off(c, w.position) - 0.30)
+				if tr.fight != null and i % 1200 > 900 and absf(c.v) > 0.3:
+					in_fight = minf(in_fight, absf(c.z - tr.fight.z))
+		sent += tr.seen.sent
+		back += tr.seen.back
+		horns += tr.seen.horns
+		tr.fight = null
+		tr.folk = []
+		he.position = Vector3(11.5, 0, -90)
+		he.velocity = Vector3.ZERO
+		for i in 60 * 40:
+			tr.step(TICK)
+			if i > 60 * 14:
+				for c in tr.out():
+					stuck = maxf(stuck, c.still)
+	ok(sent > 150 and back > 100, "24 minutes, eight seeds: a car came down the street %d times, %d times one that had been there before" % [sent, back])
+	ok(kinds.size() == 3 and paints.size() >= 5, "%d kinds in %d colours" % [kinds.size(), paints.size()])
+	ok(cars_least > 0.3, "no two cars ever touched: never nearer than %.2f m" % cars_least)
+	ok(hit > 0.0, "none ever drove into anybody who ran about before them: never nearer than %.2f m" % hit)
+	ok(jump < 11.0, "they drive and never jump (%.1f m/s at most)" % jump)
+	ok(horns > 20, "they stop for people in the road and blow their horns (%d times)" % horns)
+	ok(in_fight > 7.0, "none drives nearer than %.0f m past a fight" % in_fight)
+	ok(stuck < 3.0, "and with nobody in their way none of them stands about (%.1f s at most)" % stuck)
+	tr.clear()
+	tr.hero = real_hero
+	tr.folk = real_folk
+	for w in [he] + others:
+		w.queue_free()
+
+
+## He runs against everything round the edge of the street and must stay in it, and get away again.
+func _end_to_end_shut() -> void:
+	print("NO WAY OUT, AND NOWHERE TO HANG")
+	main.traffic.clear()
+	var before := out
+	var hung := []
+	var z: float = main.street.FIRST_Z + 3.0
+	var side := 1.0
+	while z < main.street.LAST_Z - 2.0:
+		for w in [Vector3(side, 0, 0.0), Vector3(side, 0, 1.0), Vector3(side, 0, -1.0)]:
+			var from: Vector3 = main.pack.way.room_near(Vector3(side * 6.0, 0, z))
+			h.place(from, atan2(w.x, w.z))
+			main.cam.snap_behind(h.heading)
+			Input.action_press("forward")
+			Input.action_press("sprint")
+			for i in 55:
+				await step()
+				if i == 30:
+					h.jump_down()
+			Input.action_release("sprint")
+			Input.action_release("forward")
+			for i in 10:
+				await step()
+			# back again
+			var there: Vector3 = h.global_position
+			main.cam.snap_behind(atan2(-w.x, 0.0))
+			Input.action_press("forward")
+			for i in 45:
+				await step()
+			Input.action_release("forward")
+			if h.global_position.distance_to(there) < 0.5:
+				hung.append(there.snapped(Vector3.ONE * 0.1))
+		z += 4.7
+		side = -side
+	for e in [main.street.FIRST_Z + 4.0, main.street.LAST_Z - 4.0]:
+		for x in [-11.0, -8.0, -4.0, 0.0, 4.0, 8.0, 11.0]:
+			h.place(main.pack.way.room_near(Vector3(x, 0, e)), 0.0 if e > 0.0 else PI)
+			main.cam.snap_behind(h.heading)
+			Input.action_press("forward")
+			Input.action_press("sprint")
+			for i in 70:
+				await step()
+				if i == 25:
+					h.jump_down()
+			Input.action_release("sprint")
+			Input.action_release("forward")
+	ok(out == before, "running and jumping against both sides and both ends he stays in the street (%d frames outside)" % (out - before))
+	ok(hung.is_empty(), "and always comes away again %s" % [hung if not hung.is_empty() else ""])
+
+
+## (what the picture costs is counted from the scene itself: without a screen nothing is drawn)
+func _budget() -> void:
+	print("WHAT IT COSTS A PHONE")
+	main.begin("street", main.story.FIGHTS.size() - 1)
+	var draws := 0
+	var tris := 0
+	var people := 0
+	for mi: Node in main.find_children("*", "GeometryInstance3D", true, false):
+		if not mi.is_visible_in_tree():
+			continue
+		var mesh: Mesh = mi.mesh if mi is MeshInstance3D else (mi.multimesh.mesh if mi is MultiMeshInstance3D and mi.multimesh != null else null)
+		if mesh == null:
+			continue
+		var n: int = 1 if mi is MeshInstance3D else (main.traffic.MOST if mi.get_parent() == main.traffic else maxi(mi.multimesh.visible_instance_count, 0) if mi.multimesh.visible_instance_count >= 0 else mi.multimesh.instance_count)
+		if n == 0:
+			continue
+		for s in mesh.get_surface_count():
+			draws += 1
+			if mesh is ArrayMesh:
+				var k: int = mesh.surface_get_array_index_len(s)
+				tris += (k if k > 0 else mesh.surface_get_array_len(s)) / 3 * n
+			else:
+				tris += 2 * n
+	ok(draws <= DRAWS, "the biggest fight with everything in the street before him at once: %d draw calls (at most %d)" % [draws, DRAWS])
+	ok(tris <= TRIANGLES, "and %d triangles (at most %d)" % [tris, TRIANGLES])
+
+
+func _menu() -> void:
+	print("PAUSE")
+	var words: Array = main._menu.get_children().filter(func(b): return b is Button).map(func(b): return b.text)
+	ok(words.size() >= 6 and "Merrow Street, from the start" in words, "Pause offers: %s" % ", ".join(words))
+	main.begin("fight", 1)
+	for i in 20:
+		await step()
+	ok(main.vampires.filter(func(v): return v.alive()).size() == 3 and main.traffic.out().is_empty() and not main.story.on, "a single fight is still there, without cars")
+	main.begin("dummies")
+	for i in 20:
+		await step()
+	ok(main.dummies.size() == 3 and main.dummies[0].visible, "and so are the dummies")
+	main.begin("street")
+	for i in 20:
+		await step()
+	ok(main.vampires.size() == 1 and main.traffic.many > 0 and not main.dummies[0].visible, "and back to the street")

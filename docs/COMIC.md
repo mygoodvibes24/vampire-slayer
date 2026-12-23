@@ -5,22 +5,23 @@ A new look from scratch: a dark inked comic book in real 3D. Story, voice, contr
 ## How we work: pictures first
 1. The pictures are drawn first and the owner looks at them. They are in `docs/art/`: `1-lair` to `8-queen` are the scenes, `turn.jpg` is Dominic from all sides.
 2. Then the game is built after them. Every figure and place is held next to its picture until it looks like it, from the game's own camera.
-3. One thing at a time. So far: Dominic, his sword and pistol, the vampire in the long coat, the woman in red, and a stand-in street to fight in. The other vampires and the real places come later.
+3. One thing at a time. So far: Dominic, his sword and pistol, the vampire in the long coat, the woman in red, others of both kinds, and Merrow Street with its cars. The other vampires and the places behind The Lantern's door come later.
 
 ## What is in `comic/`
 Its own Godot 4.3 project. The live game in `game/` does not know about it.
 - `assets/hero/`: Dominic (`dominic.glb`, one mesh, one picture), his gear, his moves
 - `assets/vampire/`: the vampire (`man.glb`: long coat and short jacket in one file), his pictures, his moves
 - `assets/woman/`: the woman in red (`woman.glb`: hair down and hair up in one file), her pictures, her moves
-- `scenes/fight.tscn`: Dominic against one, then three, then four (the game starts here). Pause also offers the woman in red alone, and two men with two women (`scripts/main.gd` `LOTS`). `scenes/main.tscn`: the three practice dummies. Pause leads from one to the other
-- `shaders/`: `ink` (flat light in steps, hatching fixed to the cloth, a rim of red or blue), `line` (the ink line round him), `flat`, `town`, `wet`, `sky` (clouds and moons, sharp at any size); `vamp` (ink for him, with his colours) and `vamp_burn` (he turns to ash)
-- `scripts/`: his moves, cameras and buttons as in the live game; new are `characters`, `street`, `dummy`, `effects`, `main`. The vampire: `vampire` (his body), `hunter` (his mind), `pack` (whose turn it is), `tails` (his coat)
-- `make/`: the Blender scripts he is made with
+- `assets/street/`: Merrow Street, its cars, its light, its signs
+- `scenes/street.tscn`: the game starts here: down Merrow Street to The Lantern (`scripts/story.gd`). `scenes/fight.tscn`: Dominic against one, then three, then four. Pause also offers the woman in red alone, and two men with two women (`scripts/main.gd` `LOTS`). `scenes/main.tscn`: the three practice dummies. Pause leads from one to the other
+- `shaders/`: `ink` (flat light in steps, hatching fixed to the cloth, a rim of red or blue), `line` (the ink line round him), `flat`, `street`, `town`, `stands`, `car`, `wet`, `glow`, `beam`, `steam`, `rain`, `sky` (clouds and the moon, sharp at any size); `vamp` (ink for him, with his colours) and `vamp_burn` (he turns to ash)
+- `scripts/`: his moves, cameras and buttons as in the live game; new are `characters`, `street`, `story`, `traffic`, `dummy`, `effects`, `main`. The vampire: `vampire` (his body), `hunter` (his mind), `pack` (whose turn it is), `tails` (his coat)
+- `make/`: the scripts he, they and the street are made with
 - `source/`: the slimmed, cleaned models all three are built from (Godot does not look in there)
-- `tests/checks.gd`: what must hold for Dominic. `tests/vamp_checks.gd`: for the vampires, with whole fights played. `tests/woman_checks.gd`: for the woman in red and the mixed group. `tests/bot.gd` plays him there. `tests/look.gd`: pictures and films of any row of button presses
+- `tests/checks.gd`: what must hold for Dominic. `tests/vamp_checks.gd`: for the vampires, with whole fights played. `tests/woman_checks.gd`: for the woman in red and the mixed group. `tests/street_checks.gd`: for the street, its story and its cars. `tests/bot.gd` plays him there. `tests/look.gd`: pictures and films of any row of button presses
 
 Play it: `godot --path comic`. For the browser: `comic/tools/build_web.sh`, then serve `build/comic/`.
-Check it: `godot --headless --path comic --fixed-fps 60 -s res://tests/checks.gd`, and the same with `vamp_checks.gd` and `woman_checks.gd`
+Check it: `godot --headless --path comic --fixed-fps 60 -s res://tests/checks.gd`, and the same with `vamp_checks.gd`, `woman_checks.gd` and `street_checks.gd`
 
 ## The vampire in the long coat
 - 1.78 m, 13,500 triangles (11,300 with the short jacket). Four at once with Dominic and the street: at most about 55 draw calls and 165,000 triangles.
@@ -34,6 +35,16 @@ Check it: `godot --headless --path comic --fixed-fps 60 -s res://tests/checks.gd
 - 26 health to his 34, runs 3.9 m/s to his 3.3, turns faster. Double claw 9 and 9, spinning claw 16 (she winds up for it), high leap 16 (it throws him), grab and bite 8 and more while she holds on. Numbers in `scripts/hunter.gd` `BLOWS` and `WAYS`.
 - Her moves stand in `tools/ref_moves.gd` between "the woman in red" and "END woman". How she is hit, thrown and killed she shares with the man. After a change: `tools/bake_moves.gd -- --who=woman`.
 - Rebuild her like the vampire, with `make/woman/` and `source/woman/`.
+
+## Merrow Street
+- After the story's third picture, with the layout and sizes of the live game's street and nothing of its models. Coordinates: he walks along +Z, his left is +X; the road is 18 m wide, house fronts at 13 m; he may walk from z -101 to 46; Canal Street crosses at -56; The Lantern's door is at (12, 32) on his left; the cathedral and the moon stand at the end.
+- Everything on it is made by the scripts in `comic/make/street/` (the houses, the Lantern, the bus, the parked cars, the motorcycle, every sign; all names invented). `street.py` also writes `scripts/street_plan.gd`: what is solid, where the lamps, red lights and steam are.
+- The look: every face carries its own size, so the shader (`shaders/town.gdshaderinc`) draws its edges as ink lines, and bricks, stones, slats and letters on it; no outline hull. The light of the lamps and red signs is worked out once into `assets/street/light.png` and cut into hard steps with strokes between them. The wet road (`shaders/wet.gdshader`) mirrors the fronts, the sky, the lamps, people and cars without a second picture. What stands about (lamp posts, bins, benches) is drawn by `stands.gdshader`: where it comes between the camera and Dominic it is not drawn, and round that only in strokes. The sky's moon stands where the light comes from (`MOON` in `street.gd` and `street.gdshaderinc`).
+- The story (`scripts/story.gd`): the woman in red stands by the road and smiles, then two, three and four mixed ones, bandages on a bench before the third fight, and the door. `FIGHTS` says who stands where and where he begins again when he falls. She has 80 health, the other women 26, the men 34 (`characters.gd`).
+- The cars (`scripts/traffic.gd`): three kinds in eight paints, four lanes, seven cars on a computer and five in Phone Mode. A car measures the room it has before it moves and never goes further, so none can overlap another or anybody on foot. While a fight is on they wait at least 17 m from its middle and 9 m from anybody in it, and back away if it comes nearer.
+- To rebuild: `cd comic/make/street && python street.py ../../assets/street ../../scripts/street_plan.gd` with a Python that has Blender's `bpy`, `numpy` and `Pillow`, then `godot --headless --path comic --import`.
+- Budget: the biggest fight takes about 65 draw calls and 220,000 triangles, cars included. The street adds 1.8 MB to the download (about 1.4 as the server packs it).
+- `tests/street_checks.gd` plays it: end to end, every fight lost and won, 24 minutes of cars, both sides and ends of the street.
 
 ## How groups press him
 `scripts/main.gd` `PRESS`: how many come in at a time, the pause between turns, how quick the blows are. Of the men still only one strikes at a time, the next one is already at arm's length; in the mixed group two may strike at once. They wait nearer, a quick cut has to come earlier to stop their blow, and while Dominic cuts one down it is another's turn. Nobody waits where the camera stands, and whoever comes right before the lens is seen through (`vampire.gd` `_step_aside`).

@@ -1,7 +1,7 @@
 extends Node3D
-## The comic game so far: Dominic on a stand-in street under the red moon, against vampires (scenes/fight.tscn: one,
-## then three, then four, over and over) or with three practice dummies (scenes/main.tscn). It starts by itself; Pause
-## offers the others. Buttons, keys, pad and cameras are those of the present game (game/scripts/main.gd).
+## The comic game so far: Merrow Street from end to end (scenes/street.tscn, story.gd: the game starts here), and for
+## practice single fights on it (scenes/fight.tscn: one, then three, then four, over and over) or three dummies
+## (scenes/main.tscn). It starts by itself; Pause offers the others. Buttons, keys, pad and cameras are those of the present game (game/scripts/main.gd).
 
 const Hero = preload("res://scripts/hero.gd")
 const Street = preload("res://scripts/street.gd")
@@ -17,6 +17,8 @@ const Vampire = preload("res://scripts/vampire.gd")
 const Pack = preload("res://scripts/pack.gd")
 const HealthBars = preload("res://scripts/health_bars.gd")
 const HeroHud = preload("res://scripts/hero_hud.gd")
+const Traffic = preload("res://scripts/traffic.gd")
+const Story = preload("res://scripts/story.gd")
 const MOUSE_LOOK := 0.0023
 const TOUCH_LOOK := 0.0042
 const PAD_LOOK := 2.4
@@ -30,6 +32,7 @@ const LOTS := {
 	"woman": [["w0"]],
 	"mixed": [["m1", "w1", "w2", "m2"], ["w3", "m0", "m3", "w4"]],
 }
+const STREET := {1: [1, 1.0, 1.0], 2: [1, 0.7, 1.04], 3: [2, 0.65, 1.06], 4: [2, 0.55, 1.08]} # PRESS for the fights of story.gd
 ## How hard they press him, by how many there are: how many come in on him at a time, seconds between two turns, how
 ## quick their blows are. Of the men only one strikes at once, the next waits at arm's length (pack.gd queue). Still only ever one bite, and a blow nobody can see coming is heard first (hunter.gd).
 const PRESS := {1: [1, 1.0, 1.0], 3: [2, 0.40, 1.10], 4: [2, 0.25, 1.15], "mixed": [2, 0.55, 1.08]}
@@ -37,10 +40,10 @@ const NEXT := 3.4 # seconds from the last one's death to the next ones
 const DEAD_FOR := 1.1 # seconds he lies there before a press of anything begins again
 const CLOSE_BY := 2.3 # metres: this near one of them the fight camera comes in
 
-@export_enum("dummies", "fight") var stage := "dummies"
+@export_enum("dummies", "fight", "street") var stage := "dummies"
 var wave := 0
 var vampires: Array = [] # those of this fight
-var crew := "men" # or "woman", "mixed" (LOTS)
+var crew := "men" # or "woman", "mixed" (LOTS), "street" (story.gd)
 var _men: Array = []
 var _women: Array = []
 var pack: Pack
@@ -65,6 +68,8 @@ var _fury := -1.0
 var _won := -1.0 # seconds since the last of them fell
 var _lost := -1.0 # and since he did
 var _menu: VBoxContainer
+var traffic: Traffic
+var story: Story
 
 
 func _ready() -> void:
@@ -128,20 +133,32 @@ func _ready() -> void:
 	fps = Label.new()
 	fps.position = Vector2(20, 130)
 	hud.add_child(fps)
+	traffic = Traffic.new()
+	add_child(traffic)
+	traffic.setup(street, hero)
+	traffic.honked.connect(func(at): sound.play("horn", at))
+	traffic.braked.connect(func(at, hard): sound.play("brakes", at, lerpf(-6.0, 0.0, hard)))
+	story = Story.new()
+	add_child(story)
+	story.setup(self)
 	Settings.changed.connect(_layout)
 	get_viewport().size_changed.connect(_layout)
 	_layout()
-	if stage == "fight":
+	if stage != "dummies":
 		_vampires()
 		vampires = _men
+	if stage == "street":
+		_ladies()
 	begin(stage)
-	_say("ATTACK, KICK and GUN run on into each other" if Settings.phone_mode else "Click: sword (hold: heavy)    F or right click: kick    G: gun    Space: jump    Shift: run, tap to dash    C: camera", 5.0)
+	if stage != "street":
+		_say("ATTACK, KICK and GUN run on into each other" if Settings.phone_mode else "Click: sword (hold: heavy)    F or right click: kick    G: gun    Space: jump    Shift: run, tap to dash    C: camera", 5.0)
 	effects.warm(cam.global_position - cam.global_basis.z * 3.0)
-	for v in vampires: # (their fire is drawn once too)
+	var warm := vampires.duplicate()
+	for v in warm: # (their fire is drawn once too)
 		v._burn_from(0.0)
 	await get_tree().process_frame
 	await RenderingServer.frame_post_draw
-	for v in vampires:
+	for v in warm:
 		if v.alive():
 			v._wear(v.mat)
 	if OS.has_feature("web"):
@@ -179,7 +196,8 @@ func _ladies() -> void:
 func _one(n: String, who: String, look: int) -> Vampire:
 	var v := Vampire.new()
 	add_child(v)
-	v.setup(n, who, Vector3(0, 0, 8), PI, look, Characters.ALL[who].get("health", HP))
+	var wear: Dictionary = Characters.ALL[who].wear[look % Characters.ALL[who].wear.size()]
+	v.setup(n, who, Vector3(0, 0, 8), PI, look, wear.get("health", Characters.ALL[who].get("health", HP)))
 	v.hero = hero
 	v.returns = false
 	var high := 1.0 if who == "man" else 1.22 # (her voice)
@@ -196,11 +214,16 @@ func _one(n: String, who: String, look: int) -> Vampire:
 	return v
 
 
-## From the start: "dummies", or "fight" with the first, second or third lot of vampires: the
-## men, "woman" or "mixed".
+## From the start: "street" (the story, from its first fight or another), "dummies", or "fight" with the first, second
+## or third lot of vampires: the men, "woman" or "mixed".
 func begin(what: String, first := 0, who := "men") -> void:
 	stage = what
-	var hunt := what == "fight"
+	var hunt := what != "dummies"
+	_lost = -1.0
+	_won = -1.0
+	story.stop()
+	if what == "street":
+		who = "street"
 	if hunt:
 		_vampires()
 		crew = who
@@ -221,7 +244,9 @@ func begin(what: String, first := 0, who := "men") -> void:
 	if pack != null:
 		pack.on = hunt
 	hero_hud.visible = hunt
-	if hunt:
+	if what == "street":
+		story.begin(first)
+	elif hunt:
 		_again(first)
 	else:
 		hero.place(START, 0.0)
@@ -242,17 +267,9 @@ func _again(n: int) -> void:
 ## The next lot walks in ahead of him, `far` metres off, side by side.
 func _come(n: int, far: float) -> void:
 	wave = n
-	_won = -1.0
-	pack.reset()
 	var lot := _lot(n)
 	var many := lot.size()
-	var press: Array = PRESS.get(crew, PRESS.get(many, PRESS[1]))
-	pack.most = press[0]
-	pack.gap = press[1]
-	pack.quick = press[2]
-	pack.queue = crew == "men"
-	pack.firm = 1.0 if many == 1 else 1.7
-	pack.close = 1.0 if many == 1 else 0.86
+	_press_on(many, PRESS.get(crew, PRESS.get(many, PRESS[1])))
 	var d := Vector3(sin(hero.heading), 0, cos(hero.heading))
 	if absf(hero.global_position.z + d.z * far) > 34.0 or absf(hero.global_position.x + d.x * far) > 9.0: # (out of the street: down it, whichever way is longer)
 		d = Vector3(0, 0, -signf(hero.global_position.z))
@@ -270,11 +287,50 @@ func _come(n: int, far: float) -> void:
 	hero_hud.reset()
 
 
+## How `many` go about it.
+func _press_on(many: int, press: Array) -> void:
+	_won = -1.0
+	pack.reset()
+	pack.most = press[0]
+	pack.gap = press[1]
+	pack.quick = press[2]
+	pack.queue = crew == "men"
+	pack.firm = 1.0 if many == 1 else 1.7
+	pack.close = 1.0 if many == 1 else 0.86
+
+
+func _who(k: String) -> Vampire:
+	return (_men if k[0] == "m" else _women)[int(k.substr(1))]
+
+
+## The next ones of the street, each at his own place, looking down it the way Dominic comes (story.gd).
+func _line_up(who: Array, places: Array) -> void:
+	var lot := who.map(_who)
+	for v in vampires:
+		if not v in lot:
+			v.leave()
+	vampires = lot
+	pack.folk = lot
+	folk = lot
+	hero.folk = lot
+	bars.folk = lot
+	traffic.folk = lot
+	_press_on(lot.size(), STREET[lot.size()])
+	pack.on = true
+	for i in lot.size():
+		var at: Vector3 = pack.way.room_near(places[i])
+		var to: Vector3 = Vector3(0, 0, at.z - 13.0) - at
+		lot[i].home = Vector3(at.x, Street.ground_y(at.x, at.z), at.z)
+		lot[i].home_yaw = atan2(to.x, to.z)
+		lot[i].reset()
+	hero_hud.reset()
+
+
 ## Those of the n-th lot, side by side as they come.
 func _lot(n: int) -> Array:
 	if crew == "men":
 		return _men.slice(0, WAVES[n])
-	return LOTS[crew][n].map(func(k: String): return (_men if k[0] == "m" else _women)[int(k.substr(1))])
+	return LOTS[crew][n].map(_who)
 
 
 func _fight(delta: float) -> void:
@@ -284,6 +340,8 @@ func _fight(delta: float) -> void:
 		hero_hud.night = clampf((_lost - 0.9) / 0.8, 0.0, 1.0) * 0.62
 		if _lost > DEAD_FOR:
 			_say("They have him.   %s: again" % ("Tap" if Settings.phone_mode else "Any button"), 1.0)
+	elif stage == "street":
+		pass
 	elif not vampires.any(func(v): return v.alive()):
 		_won = maxf(_won, 0.0) + delta
 		if _won > NEXT:
@@ -296,12 +354,20 @@ func _fight(delta: float) -> void:
 
 ## He lies dead: any button at all, and the same fight begins anew.
 func _input(e: InputEvent) -> void:
+	if story.cutting() and (e is InputEventKey or e is InputEventMouseButton or e is InputEventJoypadButton or e is InputEventScreenTouch) and e.pressed and not e.is_action("pause"):
+		story.skip()
+		get_viewport().set_input_as_handled()
+		return
 	if _lost < DEAD_FOR or get_tree().paused:
 		return
 	if (e is InputEventKey or e is InputEventMouseButton or e is InputEventJoypadButton or e is InputEventScreenTouch) and e.pressed and not e.is_echo():
 		touch.reset()
 		_say("", 0.0)
-		_again(wave)
+		if stage == "street":
+			_lost = -1.0
+			story.again()
+		else:
+			_again(wave)
 		get_viewport().set_input_as_handled()
 
 
@@ -310,13 +376,13 @@ func _pause_menu() -> void:
 	_menu.set_anchors_preset(Control.PRESET_CENTER)
 	_menu.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	_menu.grow_vertical = Control.GROW_DIRECTION_BOTH
-	_menu.add_theme_constant_override("separation", 14)
+	_menu.add_theme_constant_override("separation", 10)
 	_menu.visible = false
 	hud.add_child(_menu)
-	for k in [["Go on", "", 0], ["Fight one vampire", "fight", 0], ["Fight a group", "fight", 1], ["The woman in red", "fight", 0, "woman"], ["Two men, two women", "fight", 0, "mixed"], ["Practice dummies", "dummies", 0]]:
+	for k in [["Go on", "", 0], ["Merrow Street, from the start", "street", 0], ["Fight one vampire", "fight", 0], ["Fight a group", "fight", 1], ["The woman in red", "fight", 0, "woman"], ["Two men, two women", "fight", 0, "mixed"], ["Practice dummies", "dummies", 0]]:
 		var b := Button.new()
 		b.text = k[0]
-		b.custom_minimum_size = Vector2(360, 66)
+		b.custom_minimum_size = Vector2(400, 62)
 		b.add_theme_font_size_override("font_size", 26)
 		b.pressed.connect(func():
 			_pause()
@@ -429,7 +495,7 @@ func _actions() -> void:
 func _layout() -> void:
 	var m: Vector4 = Settings.safe_margins()
 	touch.margins = m
-	touch.visible = Settings.phone_mode and not get_tree().paused
+	touch.visible = Settings.phone_mode and not get_tree().paused and not story.ended and not story.cutting()
 	toast.offset_top = 34 if stage == "dummies" else 104 # (clear of what he has left)
 	hero_hud.margins = m
 	hero_hud.phone = Settings.phone_mode
@@ -487,6 +553,8 @@ func _unhandled_input(e: InputEvent) -> void:
 	if get_tree().paused:
 		if e is InputEventMouseButton and e.pressed:
 			_pause()
+		return
+	if story.ended or story.cutting():
 		return
 	if e.is_echo():
 		return
@@ -567,6 +635,7 @@ func _aim() -> void:
 
 
 func _process(delta: float) -> void:
+	street.stands.set_shader_parameter("who", hero.global_position + Vector3.UP * 1.05)
 	delta = minf(delta, 0.05)
 	_toast_t -= delta
 	_quiet -= delta
@@ -575,8 +644,9 @@ func _process(delta: float) -> void:
 		fps.text = "%d fps" % Engine.get_frames_per_second()
 	if get_tree().paused:
 		return
-	if stage == "fight":
+	if stage != "dummies":
 		_fight(delta)
+		story.tick(delta)
 		touch.bandages = hero.bandages
 		touch.hurt = hero.health < hero.HEALTH
 	else:
@@ -599,6 +669,8 @@ func _process(delta: float) -> void:
 	var turn := Input.get_vector("look_left", "look_right", "look_up", "look_down")
 	if turn != Vector2.ZERO:
 		_look(turn * turn.length() * PAD_LOOK * delta)
+	if story.ended or story.cutting():
+		s = Vector2.ZERO
 	hero.stick = s
 	hero.sprint = (Input.is_action_pressed("sprint") or touch.run_on) and s.length() > 0.1
 	hero.cam_yaw = cam.yaw
@@ -612,7 +684,13 @@ func _process(delta: float) -> void:
 	cam.fury = r.look
 	cam.update_view(delta)
 	_aim()
-	if not Settings.phone_mode: # (the browser's own Esc frees the mouse without a key event: that is Pause)
+	if traffic.many > 0:
+		var near_ones := traffic.out().map(func(c): return [Vector3(c.x, 0.5, c.z), c.v])
+		near_ones.sort_custom(func(a, b): return a[0].distance_squared_to(hero.global_position) < b[0].distance_squared_to(hero.global_position))
+		sound.roll(near_ones)
+	else:
+		sound.roll([])
+	if not Settings.phone_mode and not story.ended: # (the browser's own Esc frees the mouse without a key event: that is Pause)
 		if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 			_locked = true
 		elif _locked:

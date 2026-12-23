@@ -29,6 +29,8 @@ const CLIPS := {
 	"case": [["case_drop"], -17.0],
 	"ricochet": [["ricochet"], -9.0],
 	"silver": [["silver_burn"], -11.0],
+	"horn": [["horn_1", "horn_2"], -13.0],
+	"brakes": [["brakes"], -14.0],
 }
 const BEDS := {"street": -13.0}
 const FAR := [["siren_far", -25.0], ["wind_gust_1", -22.0], ["wind_gust_2", -23.0]]
@@ -40,6 +42,7 @@ var _streams := {}
 var _flat: Array[AudioStreamPlayer] = []
 var _placed: Array[AudioStreamPlayer3D] = []
 var _beds: Array[AudioStreamPlayer] = []
+var _rolls: Array[AudioStreamPlayer3D] = [] # tyres on the wet road: the two nearest cars
 var _far := AudioStreamPlayer.new()
 var _far_t := 14.0
 var _bed_gain := 0.0
@@ -81,6 +84,18 @@ func _ready() -> void:
 		p.attenuation_filter_cutoff_hz = 20500.0
 		add_child(p)
 		_placed.append(p)
+	for i in 2:
+		var p := AudioStreamPlayer3D.new()
+		var s: AudioStreamOggVorbis = load(DIR + "car_by.ogg")
+		s.loop = true
+		p.stream = s
+		p.bus = "Sounds"
+		p.unit_size = 4.5
+		p.max_distance = 60.0
+		p.attenuation_filter_cutoff_hz = 20500.0
+		p.volume_db = -60.0
+		add_child(p)
+		_rolls.append(p)
 	for b in BEDS:
 		var p := AudioStreamPlayer.new()
 		var s: AudioStreamOggVorbis = load(DIR + b + ".ogg")
@@ -144,6 +159,25 @@ func play(n: String, at = null, louder := 0.0, pitch := 1.0) -> void:
 	if at != null:
 		p.global_position = at
 	p.play()
+
+
+## The cars that are heard: [place, how fast], the nearest first (main.gd).
+func roll(list: Array) -> void:
+	if not on or DisplayServer.get_name() == "headless":
+		return
+	for i in _rolls.size():
+		var p := _rolls[i]
+		var loud := 0.0
+		if i < list.size():
+			p.global_position = list[i][0]
+			loud = clampf(absf(list[i][1]) / 8.0, 0.0, 1.0)
+		if loud > 0.03:
+			p.volume_db = -13.0 + linear_to_db(loud)
+			p.pitch_scale = 0.85 + 0.25 * loud
+			if not p.playing:
+				p.play()
+		elif p.playing:
+			p.stop()
 
 
 func _free(list: Array) -> Node:

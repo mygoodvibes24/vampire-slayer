@@ -1,11 +1,12 @@
 extends SceneTree
 ## Pictures of a script of button presses, played in the real scene at 60 frames a second.
 ##   godot --path comic --rendering-driver opengl3 --fixed-fps 60 -s res://tests/look.gd -- out=/tmp/x size=1280x720 do="0.2:attack 0.5:kick" at="0.3,0.6" view=game|front|side|back [film=1] [from=x,z] [touch=1]
+## scene=street plays the story, wave=n from its n-th fight (bot=1 walks and fights it).
 ## Buttons: attack kick gun jump rage (tapped), heavy (held 0.5 s), aim (held 0.8 s), dash; walk/run/sprint/stop, left/right/back turn the stick; look=<yaw>;
 ## scene=fight wave=0|1|2 plays against vampires (crew=woman, or crew=mixed wave=0|1); still=1 leaves them standing; bot=1 (or rows of buttons: attack_kick_gun,...) plays him; man=x,z,yaw puts the first one there, who=man looks at him, who=both at the two of them, look=n is his clothes;
 ## v_claw v_left v_leap v_bite v_slow v_slip v_wake v_walk v_run v_stop v_front v_side v_back v_shot v_head v_kick v_kill v_die are done by him or to him.
 ## front_hit back_hit left_hit right_hit thrown dead held bind fury, or the name of a move.
-var o := {"out": "/tmp/look", "size": "1280x720", "do": "", "at": "", "view": "game", "film": "", "from": "", "touch": "", "hud": "", "dist": "", "to": "3.0", "yaw": "", "scene": "main", "wave": "0", "still": "", "man": "", "who": "", "crew": "men", "looks": "", "high": "0.95", "fov": "30", "bot": "", "seed": "5", "every": "1"}
+var o := {"out": "/tmp/look", "size": "1280x720", "do": "", "at": "", "view": "game", "film": "", "from": "", "touch": "", "hud": "", "dist": "", "to": "3.0", "yaw": "", "scene": "main", "wave": "0", "still": "", "man": "", "who": "", "crew": "men", "looks": "", "high": "0.95", "fov": "30", "bot": "", "seed": "5", "bot_from": "", "every": "1"}
 var main: Node
 var eye: Camera3D
 
@@ -32,6 +33,10 @@ func _run() -> void:
 		main._layout()
 	if o.scene == "fight":
 		_vampires()
+	if o.scene == "street":
+		main.traffic.rng.seed = int(o.seed)
+		main.traffic.clear()
+		main.begin("street", int(o.wave))
 	main.hud.visible = o.hud != "" or o.touch != ""
 	var h: Node3D = main.hero
 	if o.from != "":
@@ -114,7 +119,7 @@ func _run() -> void:
 					else:
 						_key(w, true)
 						ups.append([t + 0.06, w])
-		if bot != null:
+		if bot != null and (o.bot_from == "" or t > float(o.bot_from)):
 			bot.tick(1.0 / 60.0)
 		await process_frame
 		most[0] = maxi(most[0], RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME))

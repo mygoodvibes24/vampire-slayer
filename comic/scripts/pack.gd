@@ -44,7 +44,7 @@ func setup(s: Node3D, h: Node3D, f: Array) -> void:
 	street = s
 	hero = h
 	folk = f
-	way.build_in(Vector2(-s.WS.STREET_HALF, -41.0), Vector2(s.WS.STREET_HALF, 41.0), [s.walls])
+	way.build_in(Vector2(-s.WS.STREET_HALF, s.FIRST_Z), Vector2(s.WS.STREET_HALF, s.LAST_Z), [s.walls, s.props])
 	hero.began.connect(_blow)
 
 
