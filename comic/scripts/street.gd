@@ -14,6 +14,8 @@ const DOOR := Vector3(12.0, WS.CURB, 32.0) # The Lantern's
 
 var ground := ShaderMaterial.new()
 var town := ShaderMaterial.new()
+var _houses: Array[MeshInstance3D] = []
+var _open := false
 var stands := ShaderMaterial.new() # lamp posts, bins and the like
 var walls: StaticBody3D # houses and ends, and whatever else stops the camera
 var props: StaticBody3D # lamp posts, bins, parked cars: they stop people and bullets
@@ -48,6 +50,8 @@ func build() -> void:
 	add_child(all)
 	for mi: MeshInstance3D in all.find_children("*", "MeshInstance3D", true, false):
 		mi.material_override = stands if String(mi.name).begins_with("p") else town
+		if mi.material_override == town:
+			_houses.append(mi)
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	walls = StaticBody3D.new()
 	walls.collision_layer = 1
@@ -63,6 +67,14 @@ func build() -> void:
 		c.rotation.y = s[7]
 		(walls if s[0] == 1 else props).add_child(c)
 	_air()
+
+
+## The camera stands in a wall: what of the houses is between it and him is not drawn.
+func open_up(yes: bool) -> void:
+	if yes != _open:
+		_open = yes
+		for mi in _houses:
+			mi.material_override = stands if yes else town
 
 
 ## The pictures the street's shaders share.

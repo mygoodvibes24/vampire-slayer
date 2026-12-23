@@ -65,7 +65,6 @@ class Car:
 	var flees := false # a fight has come too near: it wants to go back
 	var why := "" # what it waits for
 	var closed := false # known to the way-finding while it stands (way.gd)
-	var low: CollisionShape3D
 	var tall: CollisionShape3D
 
 
@@ -79,6 +78,7 @@ var cars: Array[Car] = []
 var seen := {"sent": 0, "back": 0, "horns": 0, "stops": 0} # (the checks read this)
 var rng := RandomNumberGenerator.new()
 var _bodies := {}
+var _paint: Array[ShaderMaterial] = []
 var _glow := MultiMesh.new()
 var _ground: ShaderMaterial
 
@@ -92,25 +92,16 @@ func _init() -> void:
 func setup(street: Node3D, h: Node3D) -> void:
 	hero = h
 	_ground = street.ground
-	var low := StaticBody3D.new()
-	low.collision_layer = 1
-	low.collision_mask = 0
 	var tall := StaticBody3D.new()
 	tall.collision_layer = 2
 	tall.collision_mask = 0
-	add_child(low)
 	add_child(tall)
 	for i in MOST:
 		var c := Car.new()
-		for body in [low, tall]:
-			var s := CollisionShape3D.new()
-			s.shape = BoxShape3D.new()
-			s.disabled = true
-			body.add_child(s)
-			if body == low:
-				c.low = s
-			else:
-				c.tall = s
+		c.tall = CollisionShape3D.new()
+		c.tall.shape = BoxShape3D.new()
+		c.tall.disabled = true
+		tall.add_child(c.tall)
 		cars.append(c)
 	var all: Node3D = load("res://assets/street/cars.glb").instantiate()
 	for k in KINDS:
@@ -119,6 +110,7 @@ func setup(street: Node3D, h: Node3D) -> void:
 		Street.dress(m)
 		m.set_shader_parameter("axles", KINDS[k][1])
 		m.set_shader_parameter("paints", PackedColorArray(PAINTS))
+		_paint.append(m)
 		_bodies[k] = _mm((all.find_child(k, true, false) as MeshInstance3D).mesh, m, MOST)
 	all.free()
 	var g := ShaderMaterial.new()
@@ -164,6 +156,12 @@ func drive(n: int, away := Vector3.INF) -> void:
 				break
 
 
+## Where he is: a car between the camera and him is not drawn there.
+func clear_for(who: Vector3) -> void:
+	for m in _paint:
+		m.set_shader_parameter("who", who)
+
+
 func clear() -> void:
 	many = 0
 	for c in cars:
@@ -202,9 +200,7 @@ func _send(c: Car, lane: int, z: float) -> void:
 	c.why = ""
 	var s: Vector3 = KINDS[c.kind][0]
 	c.half = Vector2(s.x, s.z) * 0.5
-	(c.low.shape as BoxShape3D).size = s
 	(c.tall.shape as BoxShape3D).size = Vector3(s.x, 2.1, s.z)
-	c.low.disabled = false
 	c.tall.disabled = false
 	_put(c)
 	seen.sent += 1
@@ -213,12 +209,10 @@ func _send(c: Car, lane: int, z: float) -> void:
 func _gone(c: Car) -> void:
 	_close(c, false)
 	c.on = false
-	c.low.disabled = true
 	c.tall.disabled = true
 
 
 func _put(c: Car) -> void:
-	c.low.position = Vector3(c.x, c.low.shape.size.y * 0.5, c.z)
 	c.tall.position = Vector3(c.x, 1.05, c.z)
 
 

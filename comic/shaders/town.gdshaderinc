@@ -168,3 +168,12 @@ vec3 drawn(vec2 uv, vec2 size, vec3 eye) {
 	vec3 out_ = night(o, wp, eye);
 	return pane || k >= 64 ? mix(out_, o, 0.35 * step(0.02, own.r)) : out_;
 }
+
+// What comes between the camera and Dominic (`who`) is not drawn, and round that only in strokes.
+bool between(vec3 who, vec3 cam, vec2 pixel) {
+	vec3 to = who - cam, at = wp - cam;
+	float t = dot(at, to) / dot(to, to);
+	float beside = length(at - to * t);
+	float left = max(smoothstep(0.60, 1.00, beside), smoothstep(0.70, 0.90, t)) * smoothstep(0.5, 1.3, length(at));
+	return fract((pixel.x + pixel.y) / 9.0) >= left * 1.02;
+}

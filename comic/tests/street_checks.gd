@@ -15,7 +15,9 @@ var touch := INF # metres between a car and anybody on foot
 var near_fight := INF # metres from a moving car to somebody in a fight
 var out := 0 # frames somebody was outside the street
 var hunted := 0.0 # seconds this fight has been on
-var walled := 0 # frames the camera was in a wall
+var gone := 0 # frames in a fight he was not to be seen: not drawn, or the camera within 0.9 m of him
+var cuts := 0 # blows of the sword that found somebody
+var cuts_seen := 0 # and one saw it: the chest neither behind Dominic nor out of the picture
 var frames := 0
 var log_ := ""
 
@@ -38,6 +40,7 @@ func _run() -> void:
 	for i in 20:
 		await process_frame
 	h = main.hero
+	h.struck.connect(_cut)
 	ok(ProjectSettings.get_setting("application/run/main_scene") == "res://scenes/street.tscn", "the game opens on the street")
 	await _begin()
 	await _walk()
@@ -46,7 +49,9 @@ func _run() -> void:
 	await _end_to_end_shut()
 	ok(least > 0.3 and touch > 0.0, "all this while no two cars came nearer than %.2f m to each other, nor %.2f m to anybody" % [least, touch])
 	ok(near_fight > 5.0, "and once a fight was three seconds old none drove within %.1f m of the vampires in it" % near_fight)
-	ok(walled == 0, "the camera was never inside a house (%d frames)" % walled)
+	ok(gone == 0, "in all those fights he was never lost from sight (%d frames)" % gone)
+	ok(cuts >= 25 and cuts_seen >= cuts * 0.8, "one sees whom he cuts: %d of %d times (at least four in five)" % [cuts_seen, cuts])
+	await _see()
 	_budget()
 	await _menu()
 	print("\n%d ok, %d failed" % [good, bad])
@@ -78,9 +83,32 @@ func watch() -> void:
 		var q: Vector3 = p.global_position
 		if absf(q.x) > 12.9 or q.z < main.street.FIRST_Z - 0.6 or q.z > main.street.LAST_Z + 0.6 or q.y < -0.4 or q.y > 4.0:
 			out += 1
-	var c: Vector3 = main.cam.global_position
-	if absf(c.x) > 13.0 and c.y < 9.0 and not (c.x > 13.0 and absf(c.z - 32.0) < 2.0) and absf(c.z + 56.0) > 9.0:
-		walled += 1
+	if main.story.running and main.cam.current and (not h.visible or main.cam.global_position.distance_to(h.global_position + Vector3.UP * 1.5) < 0.9):
+		gone += 1
+
+
+func _cut(who, _at: Vector3, _along: Vector3, m: Dictionary) -> void:
+	if who in main.folk and not m.has("limb") and not m.has("grab") and not m.has("down"):
+		cuts += 1
+		cuts_seen += 1 if _shows(who.chest_at()) else 0
+
+
+## In the picture, and not behind Dominic's head or trunk.
+func _shows(p: Vector3) -> bool:
+	var cam: Camera3D = main.cam
+	if cam.is_position_behind(p):
+		return false
+	var x: float = cam.unproject_position(p).x / cam.get_viewport().get_visible_rect().size.x
+	if x < 0.0 or x > 1.0:
+		return false
+	var from := cam.global_position
+	if from.distance_to(p) < from.distance_to(h.global_position):
+		return true
+	var sk: Skeleton3D = h.anim.skel
+	var top: Vector3 = sk.global_transform * sk.get_bone_global_pose(h.anim.joint("Head")).origin
+	var hip: Vector3 = sk.global_transform * sk.get_bone_global_pose(h.anim.joint("Hips")).origin
+	var q := Geometry3D.get_closest_points_between_segments(from, p, top, hip)
+	return q[0].distance_to(q[1]) >= 0.20
 
 
 func _folk() -> Array:
@@ -229,6 +257,79 @@ func _lose() -> void:
 		said.append("%d in %.0f s" % [f + 1, t])
 	ok(again == n, "whoever does nothing falls, and begins again right before that fight (%d of %d)" % [again, n])
 	ok(won == n, "the bot wins every one of them: %s" % ", ".join(said))
+
+
+## The camera: with a car or a wall at its back, and when somebody strikes from out of the picture.
+func _see() -> void:
+	print("THE CAMERA")
+	main.begin("street", 1)
+	main.traffic.clear()
+	var v = main.vampires[0]
+	var near := INF
+	for at in [Vector3(12.55, 0.15, 10.0), Vector3(-12.55, 0.15, -20.0), Vector3(12.55, 0.15, -90.0), Vector3(-12.55, 0.15, 30.0)]:
+		h.place(at, -PI * 0.5 * signf(at.x))
+		main.cam.snap_behind(h.heading)
+		for i in 40:
+			await step()
+			near = minf(near, main.cam.global_position.distance_to(h.global_position + Vector3.UP * 1.5))
+	ok(near > 1.2, "his back to a wall: it stays %.1f m from him, and what is between is not drawn" % near)
+	var c = main.traffic.cars[0]
+	main.traffic._send(c, 3, -20.0)
+	c.v = 0.0
+	h.place(Vector3(c.x + c.half.x + 0.45, 0, c.z), PI * 0.5)
+	main.cam.snap_behind(h.heading)
+	near = main.cam.arm
+	main.traffic.clear()
+	ok(near > 2.0, "his back to a car: it does not push the camera (%.1f m)" % near)
+	var slow := 0.0
+	var fast := 0.0
+	var wild := 0.0
+	for side in [0.9, -0.9, 2.2, -2.2, 3.1]:
+		v = await _behind(side)
+		var t := 0.0
+		var was: float = main.cam.yaw
+		var v0 := 0.0
+		while t < 1.5 and not _shows(v.chest_at()):
+			await step()
+			t += TICK
+			var v1 := wrapf(main.cam.yaw - was, -PI, PI) / TICK
+			was = main.cam.yaw
+			fast = maxf(fast, absf(v1))
+			wild = maxf(wild, absf(v1 - v0))
+			v0 = v1
+		slow = maxf(slow, t)
+	ok(slow <= 0.75, "one who strikes from out of the picture is in it %.2f s later at the latest" % slow)
+	ok(fast < 5.2 and wild < 1.5, "and it goes round softly (%.1f radians a second at most, %.1f more from one picture to the next)" % [fast, wild])
+	var off := 0.0
+	v = await _behind(2.2)
+	var y: float = main.cam.yaw
+	for i in 40: # (the thumb turns it slowly the other way)
+		main.cam.look(Vector2(0.01, 0.0))
+		y -= 0.01
+		await step()
+		off = maxf(off, absf(wrapf(main.cam.yaw - y, -PI, PI)))
+	ok(off < 0.02, "but never against the thumb (%.3f radians)" % off)
+	for o in main.vampires:
+		o.reset()
+
+
+## One strikes at him from `side` radians off what the camera looks at.
+func _behind(side: float) -> Node3D:
+	for o in main.vampires:
+		o.reset()
+	h.place(Vector3(0, 0, -20), 0.0)
+	h.health = 100.0
+	main.cam.snap_behind(0.0)
+	for i in 30:
+		await step()
+	h.safe_t = 5.0
+	var v = main.vampires[0]
+	v.global_position = h.global_position + Vector3(sin(side), 0, cos(side)) * 2.6
+	v.mind.awake = true
+	v.model.rotation.y = side + PI
+	main.cam.since_look = 9.0
+	v.strike("ref_claw", v.mind.BLOWS["ref_claw"])
+	return v
 
 
 ## Somebody on foot, as the cars see him.

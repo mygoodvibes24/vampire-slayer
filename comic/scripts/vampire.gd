@@ -870,7 +870,7 @@ func _step_aside(from: Vector3, delta: float) -> void:
 		if pack != null and lens == pack.cam and to.normalized().dot((ahead * Vector3(1, 0, 1)).normalized()) > 0.2:
 			want = maxf(want, smoothstep(1.45, 0.90, to.length()) * 0.92)
 	var was := _veil
-	_veil = move_toward(_veil, want, delta * 5.0)
+	_veil = move_toward(_veil, want, delta * (9.0 if want > _veil else 5.0))
 	if _veil != was:
 		_burn("veil", _veil)
 	if alive():

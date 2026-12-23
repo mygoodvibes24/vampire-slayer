@@ -5,6 +5,7 @@ render_mode unshaded, cull_back;
 #include "res://shaders/town.gdshaderinc"
 uniform vec3 axles = vec3(1.5, -1.38, 0.335); // front, rear, height
 uniform vec3 paints[8];
+uniform vec3 who = vec3(0.0, -99.0, 0.0);
 varying flat float brakes;
 varying flat float gone;
 void vertex() {
@@ -27,6 +28,7 @@ void vertex() {
 	gone = smoothstep(92.0, 122.0, abs(MODEL_MATRIX[3].z + 14.0));
 }
 void fragment() {
+	if (between(who, CAMERA_POSITION_WORLD, FRAGCOORD.xy)) { discard; }
 	vec3 c;
 	if (kind > 16.5 && kind < 17.5) {
 		c = vec3(1.0, 0.92, 0.74);

@@ -18,6 +18,12 @@ const RADIUS := 0.2
 const GUN_DIST := 1.42 # metres behind him while he aims; he stays in the picture, on the left
 const GUN_SIDE := 0.36
 const FAR_FIGHT := 0.4 # share of the way in when the owner is on Far
+const STAY := 1.5 # a wall brings it no nearer than this: from there on the wall is not drawn (street.gd open_up())
+const PAST := 0.52 # metres beside him that the one he cuts at must show, measured where he stands
+const HEED_IN := 0.74 # of the way from the middle to the edge: so far in it brings somebody who was out of the picture
+const HEED_EDGE := 0.96
+const PUSH := 65.0 # radians a second, each second: the most it hurries when it goes round by itself
+const THUMB := 0.45 # seconds after the last look that the picture still belongs to the thumb
 
 var hero: Node3D
 var view := 1
@@ -29,6 +35,15 @@ var gun := false # he aims his pistol: close over the shoulder
 var gun_in := 0.0
 var round_to := 0.0 # radians he is seen round from the side (to his right is +): so that a leg shows, or what is behind him
 var _round := 0.0
+var _round_v := 0.0
+var at_who: Node3D # the one before him in this fight: it goes round just so far that he does not stand in front of them
+var near_folk: Array = [] # who else is in this fight and near
+var _heed: Node3D # somebody out of the picture strikes, or is struck: it comes round to him
+var _heed_way := 1.0
+var _heed_t := 0.0
+var _heed_rest := 0.0
+var _yaw_v := 0.0
+var inside := false # it stands in a house
 var past_to := 0.0 # 0..1: a Doorman is at arm's length, so it looks past Dominic from a little further out to the side
 var _past := 0.0
 var dip_to := 0.0 # radians it looks further down, at something on the ground
@@ -100,12 +115,17 @@ func snap_behind(heading: float) -> void:
 	since_look = 99.0
 	aim = 0.0
 	fight = false
+	at_who = null
+	_heed = null
+	_heed_rest = 0.0
+	_yaw_v = 0.0
 	gun = false
 	gun_in = 0.0
 	round_to = 0.0
 	past_to = 0.0
 	_past = 0.0
 	_round = 0.0
+	_round_v = 0.0
 	dip_to = 0.0
 	_dip = 0.0
 	_knock = Vector3.ZERO
@@ -116,7 +136,8 @@ func snap_behind(heading: float) -> void:
 func update_view(delta: float) -> void:
 	since_look += delta
 	var speed: float = hero.ground_speed
-	if not gun and delta > 0.0 and since_look > FOLLOW_WAIT and speed > 0.4:
+	_come_round(delta)
+	if not gun and delta > 0.0 and since_look > FOLLOW_WAIT and speed > 0.4 and _heed == null:
 		# drift round behind him; hold still when he walks at the camera
 		var off := wrapf(hero.heading + PI - yaw, -PI, PI)
 		if absf(off) < 2.4:
@@ -133,21 +154,30 @@ func update_view(delta: float) -> void:
 	var h := frame_height(dist)
 	pivot = pivot.lerp(hero.global_position, 1.0 - exp(-delta * 16.0)) if delta > 0.0 else hero.global_position
 	pivot.y = _height(delta)
-	_round = lerpf(_round, round_to, 1.0 - exp(-delta * ((3.5 if past_to > 0.0 else 9.0) if round_to != 0.0 else 2.6)))
+	var to := round_to
+	if to == 0.0 and not gun:
+		to = _see_past()
+	var w := 5.0
+	if round_to != 0.0:
+		w = 7.0 if past_to > 0.0 else 18.0
+	elif to != 0.0:
+		w = 16.0 if hero.attacking() else 8.0
+	var part := delta
+	while part > 0.0: # (it sets off and stops softly)
+		var h3 := minf(part, 0.01)
+		part -= h3
+		_round_v = clampf(_round_v + clampf((to - _round) * w * w - _round_v * 2.0 * w, -PUSH, PUSH) * h3, -4.0, 4.0)
+		_round += _round_v * h3
 	_past = lerpf(_past, past_to, 1.0 - exp(-delta * 3.0))
 	_dip = lerpf(_dip, dip_to, 1.0 - exp(-delta * (7.0 if dip_to != 0.0 else 2.6)))
 	var b := Basis.from_euler(Vector3(maxf(pitch + _dip, minf(pitch, -0.75)), yaw + _round, 0))
 	var centre := pivot + Vector3.UP * (aim_height(dist) + _dip * 1.9)
 	var side := lerpf(lerpf(SIDE, AIM_SIDE, aim), GUN_SIDE, smoothstep(0.0, 1.0, gun_in)) * h + 0.05 * h * _past * (1.0 - gun_in)
-	side *= lerpf(0.15, 1.0, clampf(arm / maxf(dist, 0.1) * 1.15 - 0.15, 0.0, 1.0)) # (with a car at its back it comes close, and in behind him)
-	# out to the shoulder, then back; a wall stops either part
-	side_now = minf(side, side * _free(centre, b.x * side))
+	# out to the shoulder, then back; a wall stops either part, but never so near that he would fill the picture
+	side_now = side * maxf(_free(centre, b.x * side), 0.6)
 	var shoulder := centre + b.x * side_now
-	var free := _free(shoulder, b.z * dist) * dist
-	if free < arm:
-		arm = free
-	else:
-		arm = lerpf(arm, free, 1.0 - exp(-delta * 5.0))
+	var free := maxf(_free(shoulder, b.z * dist) * dist, minf(STAY, dist))
+	arm = lerpf(arm, free, 1.0 - exp(-delta * (14.0 if free < arm else 5.0))) if delta > 0.0 else free
 	var p := shoulder + b.z * arm
 	if p.y < 0.35: # looking up: slide along the street rather than under it
 		p.y = 0.35
@@ -162,7 +192,113 @@ func update_view(delta: float) -> void:
 		_shiver += delta
 		live = Vector3(sin(_shiver * 7.3) + 0.6 * sin(_shiver * 12.1), sin(_shiver * 6.1 + 1.0) + 0.6 * sin(_shiver * 10.7), sin(_shiver * 4.3)) * 0.0021 * fury * (1.0 - 0.7 * gun_in)
 	global_transform = Transform3D(b * Basis.from_euler(_knock + live), p)
-	hero.visible = arm > 0.6
+	inside = _in_wall(p)
+
+
+# ---------------------------------------------------------------- whom one must see
+## Where somebody at `at` would show with the camera `turn` further round: [metres beside Dominic, measured where he
+## stands; how far from the middle, 1 is the edge; metres behind him].
+func _shows(at: Vector3, turn: float) -> Array:
+	var f := at - pivot
+	var right := Vector3(cos(yaw + turn), 0, -sin(yaw + turn))
+	var out := Vector3(sin(yaw + turn), 0, cos(yaw + turn))
+	var beyond := -f.dot(out)
+	var over := f.dot(right)
+	var a := maxf(dist, 0.5)
+	var side := lerpf(SIDE, AIM_SIDE, aim) * frame_height(dist)
+	var deep := a + beyond
+	if deep < 0.25:
+		return [9.0, 9.0 * signf(over + 0.001), beyond]
+	var size := get_viewport().get_visible_rect().size
+	return [(over * a + side * beyond) / deep, (over - side) / deep / (tan(deg_to_rad(WS.LENS) * 0.5) * size.x / maxf(size.y, 1.0)), beyond]
+
+
+## How far round it must go, one way or the other, that he does not stand before the one he fights.
+func _see_past() -> float:
+	if at_who == null or not is_instance_valid(at_who):
+		return 0.0
+	var best := 0.0
+	var least := INF
+	for i in range(-22, 23):
+		var t := i * 0.05
+		var s := _shows(at_who.global_position, t)
+		var bad := maxf(PAST - absf(s[0]), 0.0) * 6.0 if s[2] > -0.3 else 0.0
+		bad += maxf(absf(s[1]) - 0.8, 0.0) * 5.0
+		var cost := bad + absf(t) * 0.5 + absf(t - _round) * 0.8
+		if cost < least:
+			least = cost
+			best = t
+	return best
+
+
+## In the picture, or within a hand of it.
+func shows(v: Node3D) -> bool:
+	return absf(_shows(v.global_position, _round)[1]) < HEED_EDGE
+
+
+## Somebody strikes, or is struck. If that is out of the picture it comes round to it, unless the thumb is at it, and not
+## to and fro: `soon` says that this one cannot wait.
+func heed(v: Node3D, soon: bool) -> void:
+	if gun or since_look < THUMB or (_heed != null and not soon) or (_heed_rest > 0.0 and not soon) or v == _heed or shows(v):
+		return
+	var least := INF
+	for i in range(-31, 32):
+		var t := i * 0.1
+		if absf(_shows(v.global_position, t + _round)[1]) > HEED_IN:
+			continue
+		var cost := absf(t)
+		for o in near_folk:
+			if o != v and shows(o) and absf(_shows(o.global_position, t + _round)[1]) > 1.0:
+				cost += 0.7
+		if _heed_rest > 0.0 and signf(t) != _heed_way: # (not straight back again)
+			cost += 0.6
+		if cost < least:
+			least = cost
+			_heed_way = signf(t)
+	if least < INF:
+		_heed = v
+		_heed_t = 0.0
+
+
+func _come_round(delta: float) -> void:
+	_heed_rest -= delta
+	if delta <= 0.0:
+		return
+	var off := 0.0
+	if _heed != null:
+		_heed_t += delta
+		if since_look < THUMB or gun or _heed_t > 0.9 or not is_instance_valid(_heed) or not _heed.visible:
+			_heed = null
+			_heed_rest = 0.6
+		else:
+			for i in 63:
+				off = i * 0.05 * _heed_way
+				if absf(_shows(_heed.global_position, off + _round)[1]) <= HEED_IN:
+					break
+			if absf(off) < 0.06 and absf(_yaw_v) < 0.5:
+				_heed = null
+				_heed_rest = 1.0
+	if since_look < THUMB:
+		_yaw_v = 0.0
+		return
+	var w := 11.0
+	var left := delta
+	while left > 0.0:
+		var h := minf(left, 0.01)
+		left -= h
+		_yaw_v = clampf(_yaw_v + clampf((off if _heed != null else 0.0) * w * w - _yaw_v * 2.0 * w, -PUSH, PUSH) * h, -5.0, 5.0)
+		yaw += _yaw_v * h
+		off -= _yaw_v * h
+	yaw = wrapf(yaw, -PI, PI)
+
+
+func _in_wall(p: Vector3) -> bool:
+	var space := get_world_3d().direct_space_state
+	if space == null:
+		return false
+	_q.transform = Transform3D(Basis(), p)
+	_q.motion = Vector3.ZERO
+	return not space.intersect_shape(_q, 1).is_empty()
 
 
 ## A jump, a roof, a drop: it goes up and down with him, later and softer than he does.

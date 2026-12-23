@@ -67,6 +67,7 @@ var _locked := false
 var _fury := -1.0
 var _won := -1.0 # seconds since the last of them fell
 var _lost := -1.0 # and since he did
+var _lonely := 0.0 # seconds that none of them has been in the picture
 var _menu: VBoxContainer
 var traffic: Traffic
 var story: Story
@@ -437,6 +438,8 @@ func _heard() -> void:
 
 
 func _struck(who, point: Vector3, along: Vector3, swing: Dictionary) -> void:
+	if who in folk:
+		cam.heed(who, true)
 	var back: Vector3 = ((hero.global_position - who.global_position) * Vector3(1, 0, 1)).normalized()
 	effects.hit(point, along, back, swing.heavy or swing.has("limb"))
 	cam.knock(-back if swing.has("limb") else along, swing.kick)
@@ -458,6 +461,8 @@ func _shot(from: Vector3, to: Vector3, who: Node, _zone: String, normal: Vector3
 		pack.noise(from, pack.SHOT_HEARD)
 	cam.knock(Vector3.UP * 0.9 + g.basis.x * randf_range(-0.3, 0.3), 0.75)
 	if who != null:
+		if who in folk:
+			cam.heed(who, true)
 		effects.hit(to, d * 0.7, -d, false)
 		sound.play("flesh", to, 2.0, 1.1)
 		if who in vampires:
@@ -634,8 +639,48 @@ func _aim() -> void:
 	hero.aim_at = end
 
 
+## Whom the camera must show: the one he cuts at, or who is about to strike him, or else the nearest; and it comes round
+## for whoever is out of the picture and matters.
+func _whom(delta: float) -> void:
+	if stage == "dummies":
+		cam.near_folk = []
+		cam.at_who = hero.target if hero.attacking() else null
+		_lonely = 0.0
+		return
+	var close: Array = folk.filter(func(v): return v.alive() and not v.apart and v.global_position.distance_to(hero.global_position) < 4.5 and (v.mind.awake or v == hero.target))
+	cam.near_folk = close
+	var was: Node3D = cam.at_who
+	var best: Node3D = null
+	var least := 3.6
+	for v in close:
+		var d: float = v.global_position.distance_to(hero.global_position)
+		if v == hero.target and hero.attacking():
+			d -= 3.0
+		elif v.state in [v.ATTACK, v.BITE]:
+			d -= 1.2
+		if v == was:
+			d -= 0.5
+		if d < least:
+			least = d
+			best = v
+	cam.at_who = best
+	for v in close:
+		if v.state in [v.ATTACK, v.BITE] and not v == hero.held_by:
+			cam.heed(v, true)
+	_lonely = 0.0 if not hunting_near() or folk.any(func(v): return v.alive() and v.mind.awake and cam.shows(v)) else _lonely + delta
+	if _lonely > 0.5: # (they are all behind him)
+		var l: Array = folk.filter(func(v): return v.alive() and v.mind.awake)
+		l.sort_custom(func(a, b): return a.global_position.distance_squared_to(hero.global_position) < b.global_position.distance_squared_to(hero.global_position))
+		cam.heed(l[0], false)
+
+
+func hunting_near() -> bool:
+	return folk.any(func(v): return v.alive() and v.mind.awake and v.global_position.distance_to(hero.global_position) < 22.0)
+
+
 func _process(delta: float) -> void:
 	street.stands.set_shader_parameter("who", hero.global_position + Vector3.UP * 1.05)
+	traffic.clear_for(hero.global_position + Vector3.UP * 1.05)
 	delta = minf(delta, 0.05)
 	_toast_t -= delta
 	_quiet -= delta
@@ -678,11 +723,13 @@ func _process(delta: float) -> void:
 	for v in folk:
 		near = near or v.alive() and v.global_position.distance_to(hero.global_position) < CLOSE_BY
 	cam.fight = near or hero.attacking()
+	_whom(delta)
 	var now: Dictionary = hero.Swings.ALL[hero.swing] if hero.state == hero.SWING and hero.swing_r < 0.75 else {}
 	cam.round_to = 0.7 if r.breaking() else now.get("round", 0.0)
 	cam.dip_to = -0.30 if hero.dead() else now.get("dip", 0.0) # (down to where he lies)
 	cam.fury = r.look
 	cam.update_view(delta)
+	street.open_up(cam.inside)
 	_aim()
 	if traffic.many > 0:
 		var near_ones := traffic.out().map(func(c): return [Vector3(c.x, 0.5, c.z), c.v])
