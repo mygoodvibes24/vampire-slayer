@@ -60,6 +60,7 @@ var pitch := REST_PITCH
 var dist := WS.CAM_NORMAL
 var arm := WS.CAM_NORMAL # after walls
 var side_now := 0.0
+var narrow := 1.0 # the picture ends so much sooner on that side for a moment: he rages, and the nearest one is to be seen (pack.gd)
 var _low := 0.0 # metres his head is down in a cut, eased
 var _low_v := 0.0
 var pivot := Vector3.ZERO
@@ -260,7 +261,7 @@ func shows(v: Node3D) -> bool:
 
 ## How far from the middle, as if the picture on a phone ended where the buttons begin.
 func _edge(x: float) -> float:
-	return x * (THUMBS if Settings.phone_mode else 1.0) if x > 0.0 else -x
+	return x * (THUMBS * narrow if Settings.phone_mode else 1.0) if x > 0.0 else -x
 
 
 ## Somebody strikes, or is struck. If that is out of the picture it comes round to it, unless the thumb is at it, and not

@@ -16,6 +16,7 @@ const LENS := 0.75 # radians to either side of the camera that they keep clear w
 const THUMBS := [-0.60, -2.45] # and, on a phone, this sector of the picture, right of ahead: the buttons are there
 const ROOM := 3.2 # seconds from RAGE on in which that sector is kept clear in earnest, and
 const WIDER := [-0.28, -2.6] # so wide: he is to be seen flaring up, and whom he goes for
+const NARROW := 1.5 # and so much nearer the middle than otherwise the camera brings the nearest one then
 const SLIP := 0.30 # how often the one a blow is meant for dodges it
 const SLIP_EVERY := [5.0, 2.6] # seconds, the same one and any of them
 
@@ -269,6 +270,8 @@ func _ring(all: Array, delta: float) -> void:
 				all[j].mind.side += push
 	if cam == null or not cam.is_inside_tree():
 		return
+	if "narrow" in cam:
+		cam.narrow = 1.0
 	if room > 0.0 and Settings.phone_mode:
 		_make_room(all)
 	var back := cam.global_position - hero.global_position # (and nobody waits where the camera stands)
@@ -295,7 +298,8 @@ func _make_room(all: Array) -> void:
 		if v.mind.away() < least:
 			least = v.mind.away()
 			best = v
-	if best != null and cam.has_method("heed"):
+	if best != null and "narrow" in cam:
+		cam.narrow = NARROW
 		cam.heed(best, ROOM - room < 0.9)
 
 
