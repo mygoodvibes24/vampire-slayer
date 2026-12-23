@@ -353,15 +353,15 @@ func hurt(damage: float, heavy: bool, point: Vector3, along: Vector3, from: Vect
 		return
 	if how == "head off" and (tough or not kneeling()):
 		how = "blade"
-	elif how == "blade" and not tough and not proud and health <= damage and hero != null and hero.rage.takes_heads(): # (he rages: rage.gd)
+	# he has done just this once too often: it is caught on the claws, or runs off the one who comes at him
+	var caught: bool = pack != null and pack.on and pack.caught(self, how, heavy)
+	if how == "blade" and not caught and not tough and not proud and health <= damage and hero != null and hero.rage.takes_heads(): # (he rages: rage.gd)
 		how = "head off"
 		zone = "head"
 	if how == "head off":
 		damage = health
-	# he has done just this once too often: it is caught on the claws, or runs off the one who comes at him
-	var caught: bool = pack != null and pack.on and pack.caught(self, how, heavy)
 	if caught:
-		damage *= pack.CAUGHT[pack.habit]
+		damage *= pack.CAUGHT[pack.habit] * (pack.BLIND if hero.rage.on() and how == "blade" else 1.0)
 		guarded.emit(self, point)
 	if hero != null:
 		var lost := minf(damage, health)

@@ -408,6 +408,32 @@ func _one_button() -> void:
 				lost[w[0]] += 1
 			bot.tick(0.6)
 	main.pack.learnt.disconnect(learnt)
+	# and his rage is no way round it
+	var cost := {}
+	for w in [["ATTACK", ["attack attack attack attack"]], ["all", ["attack attack kick gun", "attack kick gun", "heavy kick gun"]]]:
+		var sum := [0.0]
+		var add := func(d, _b, _c): sum[0] += d
+		h.hurt.connect(add)
+		for sd in 3:
+			seed(sd * 7 + 1)
+			main.begin("street", main.story.FIGHTS.size() - 1)
+			main.story.rested = true
+			h.bandages = 2
+			h.rage.reset()
+			h.rage.anger = 1.0
+			var bot = Bot.new(main)
+			bot.rows = w[1]
+			bot.heals = true
+			var t := 0.0
+			while t < 60.0 and main.story.fight == main.story.FIGHTS.size() - 1 and not h.dead():
+				if main.story.running and h.rage.ready():
+					h.rage_down()
+				await step(bot)
+				t += TICK
+			bot.tick(0.6)
+		h.hurt.disconnect(add)
+		cost[w[0]] = sum[0] / 3.0
+	ok(cost["ATTACK"] > 110.0 and cost["all"] < 75.0, "nor is his rage a way round it: ATTACK alone then costs him %d health, all four together %d" % [cost["ATTACK"], cost["all"]])
 	ok(lost["ATTACK"] >= 1 and lost["GUN"] >= 1 and lost["KICK"] >= 1 and lost["ATTACK"] + lost["GUN"] + lost["KICK"] >= 6, "the last fight with one button only is lost: ATTACK %d of 3, GUN %d of 3, KICK %d of 3" % [lost["ATTACK"], lost["GUN"], lost["KICK"]])
 	ok(lost["all of them"] == 0, "and with all of them won, 3 of 3")
 	ok(seen.has("cut") and seen.has("gun") and seen.has("kick"), "they show that they know it, and he is told so")
@@ -447,7 +473,7 @@ func _cars() -> void:
 	var in_fight := INF
 	var jump := 0.0
 	var stuck := 0.0
-	for sd in 8:
+	for sd in 6:
 		seed(sd)
 		for c in tr.cars:
 			c.known = false

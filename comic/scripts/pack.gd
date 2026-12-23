@@ -27,6 +27,7 @@ const FORGET := 6.0 # seconds
 const SEEN := {"cut": 0.85, "kick": 0.85, "heavy": 1.0, "gun": 1.0} # how often they then slip it
 const SEEN_EVERY := 1.0 # seconds, the same one
 const CAUGHT := {"cut": 0.28, "kick": 0.4, "heavy": 0.15, "gun": 0.2} # what is left of a blow or a shot that finds him all the same
+const BLIND := 0.4 # and of a blade in his rage, which is faster and harder, still less
 const ANSWER := 1.75 # and how much harder he strikes back
 
 var wise := 0.0 # 0..1
@@ -148,7 +149,7 @@ func seen_through() -> bool:
 func caught(v: Node3D, how: String, heavy: bool) -> bool:
 	if not seen_through() or v.tough or not v.state in [v.STAND, v.ATTACK, v.DODGE] or not how in ["blade", "kick", "shot"]:
 		return false
-	return habit == {"blade": "heavy" if heavy and not hero.rage.on() else "cut", "kick": "kick", "shot": "gun"}[how]
+	return habit == {"blade": "heavy" if heavy and not hero.swing in hero.Swings.FURY else "cut", "kick": "kick", "shot": "gun"}[how]
 
 
 ## He only shoots: no use in keeping away from him.
@@ -195,7 +196,7 @@ func sees_shot(v: Node3D) -> bool:
 func _blow(move: Dictionary) -> void:
 	var v: Node3D = hero.target
 	if on and not (move.has("dash") or move.has("grab") or move.has("down") or move.has("fire") or hero.swing == "ref_behead"):
-		_did("kick" if move.has("limb") else "heavy" if move.heavy and not hero.rage.on() else "cut") # (in his rage ATTACK has heavy cuts in its row)
+		_did("kick" if move.has("limb") else "heavy" if move.heavy and not hero.swing in hero.Swings.FURY else "cut") # (in his rage ATTACK has a heavy cut in its row)
 		if seen_through() and _slips_it(v):
 			return
 	if on and move.has("fire") and sees_shot(v):

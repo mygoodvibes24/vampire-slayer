@@ -14,7 +14,7 @@ Its own Godot 4.3 project. The live game in `game/` does not know about it.
 - `assets/woman/`: the woman in red (`woman.glb`: hair down and hair up in one file), her pictures, her moves
 - `assets/street/`: Merrow Street, its cars, its light, its signs
 - `scenes/street.tscn`: the game starts here: down Merrow Street to The Lantern (`scripts/story.gd`). `scenes/fight.tscn`: Dominic against one, then three, then four. Pause also offers the woman in red alone, and two men with two women (`scripts/main.gd` `LOTS`). `scenes/main.tscn`: the three practice dummies. Pause leads from one to the other
-- `shaders/`: `ink` (flat light in steps, hatching fixed to the cloth, a rim of red or blue), `line` (the ink line round him), `flat`, `street`, `town`, `stands`, `car`, `wet`, `glow`, `beam`, `steam`, `rain`, `sky` (clouds and the moon, sharp at any size); `vamp` (ink for him, with his colours) and `vamp_burn` (he turns to ash)
+- `shaders/`: `shade` (the red shadows in his rage), `ink` (flat light in steps, hatching fixed to the cloth, a rim of red or blue), `line` (the ink line round him), `flat`, `street`, `town`, `stands`, `car`, `wet`, `glow`, `beam`, `steam`, `rain`, `sky` (clouds and the moon, sharp at any size); `vamp` (ink for him, with his colours) and `vamp_burn` (he turns to ash)
 - `scripts/`: his moves, cameras and buttons as in the live game; new are `characters`, `street`, `story`, `traffic`, `dummy`, `effects`, `main`. The vampire: `vampire` (his body), `hunter` (his mind), `pack` (whose turn it is), `tails` (his coat)
 - `make/`: the scripts he, they and the street are made with
 - `source/`: the slimmed, cleaned models all three are built from (Godot does not look in there)
@@ -44,14 +44,15 @@ Check it: `godot --headless --path comic --fixed-fps 60 -s res://tests/checks.gd
 - The cars (`scripts/traffic.gd`): three kinds in eight paints, four lanes, seven cars on a computer and five in Phone Mode. A car measures the room it has before it moves and never goes further, so none can overlap another or anybody on foot. While a fight is on they wait at least 17 m from its middle and 9 m from anybody in it, and back away if it comes nearer.
 - To rebuild: `cd comic/make/street && python street.py ../../assets/street ../../scripts/street_plan.gd` with a Python that has Blender's `bpy`, `numpy` and `Pillow`, then `godot --headless --path comic --import`.
 - Budget: the biggest fight takes about 65 draw calls and 220,000 triangles, cars included. The street adds 1.8 MB to the download (about 1.4 as the server packs it).
-- `tests/street_checks.gd` plays it: end to end, every fight lost and won, 24 minutes of cars, both sides and ends of the street.
+- `tests/street_checks.gd` plays it: end to end, every fight lost and won, 18 minutes of cars, both sides and ends of the street.
 
 ## The camera
 `scripts/follow_camera.gd`. Distances and shoulder as in the live game. Only house walls push it in, never nearer than 1.5 m (`STAY`); what is then between it and Dominic, and any car there, is cut away in the shader (`between()` in `town.gdshaderinc`). It swings a little aside so that he does not cover the one he strikes, and comes round in a third of a second to somebody who strikes, or is struck, outside the picture, unless the thumb is steering. On a phone the picture counts as ending where the buttons begin.
 
 ## The fight
-- In the last two fights (`pack.gd` `wise`) whoever repeats one thing is seen through: from the fourth of the same on end the one it is meant for slips out from under it and strikes back harder, and what lands does less. A man who only shoots they run at. Anything else in between, or rage, and it is forgotten. A line on the screen says so.
+- In the last two fights (`pack.gd` `wise`) whoever repeats one thing is seen through: from the fourth of the same on end the one it is meant for slips out from under it and strikes back harder, and what lands does less. A man who only shoots they run at. Anything else in between and it is forgotten. His rage is no way round it: a wild man they read after the first (`WILD`), and what strikes back then counts in full. A line on the screen says so.
 - The woman in red dies twice (`characters.gd` `twice`): the first deadly blow only wounds her, she tears loose, leaps clear and comes back angrier. In the first fight her blows do less once she is hurt (`mild`).
+- His rage lasts 13 seconds and 1.2 more for each one he kills (`rage.gd`). Red shadows of his body trail him in it (`shades.gd`, `shade.gdshader`): five at most, each gone in half a second, clear when he moves, faint when he stands; behind him, and never over anybody. They are drawn with a light body of 2,072 triangles, made anew after a change to his mesh by `tools/light_body.gd`.
 - On a phone those who wait keep out from under the buttons (`pack.gd` `THUMBS`).
 - Sound: a low pulse while anybody hunts him (`make/music.py`, own work), heart and breath in rage.
 
