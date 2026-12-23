@@ -41,8 +41,10 @@ var invert := false # the look stick, up and down
 var last := "keys" # what he played with last: "touch", "keys" or "pad"
 var _phone := false
 var pad := -1 # the controller in use
-var fake := {} # (tests: number -> [name, known])
+var fake := {} # (tests: number -> [name, known, how many buttons])
 var _names := {} # number -> what the browser calls it
+var _many := {} # number -> how many buttons it has
+var _menu_down := {} # "number button" -> what it does in a menu, while it is down
 var _labels := {} # key's place -> what is printed there, where it is another letter
 var _on := {} # "number button" -> is in
 var _rest := {} # "number axis" -> where it is when nobody touches it
@@ -266,6 +268,21 @@ func _name(dev: int) -> String:
 	return _names[dev]
 
 
+## Is that a button this controller has at all? Only of an odd one can it be another: its list begins with a guess.
+func has(dev: int, b: String) -> bool:
+	if b[0] != "b" or pad_kind(dev) == "standard":
+		return true
+	if fake.has(dev):
+		return fake[dev].size() < 3 or int(b.substr(1)) < fake[dev][2]
+	if not _many.has(dev):
+		_many[dev] = 64
+		if OS.has_feature("web"): # (the engine reads the first 16)
+			var n = JavaScriptBridge.eval("(() => { try { const p = navigator.getGamepads()[%d]; return p ? Math.min(p.buttons.length, 16) : 0; } catch (e) { return 0; } })()" % dev, true)
+			if (n is int or n is float) and n > 0:
+				_many[dev] = int(n)
+	return int(b.substr(1)) < _many[dev]
+
+
 func connected() -> Array:
 	return fake.keys() if not fake.is_empty() else Input.get_connected_joypads()
 
@@ -303,7 +320,8 @@ func make(dev: int) -> String:
 
 func _plugged(dev: int, there: bool) -> void:
 	_names.erase(dev)
-	for d in [_on, _rest, _seen, _still]:
+	_many.erase(dev)
+	for d in [_on, _rest, _seen, _still, _menu_down]:
 		for k: String in d.keys():
 			if k.begins_with("%d " % dev):
 				d.erase(k)
@@ -407,10 +425,52 @@ func _process(delta: float) -> void:
 			for b: String in list[m]:
 				if b[0] == "a":
 					_on["%d %s" % [dev, b]] = _held(dev, b)
+		if kind == "standard":
+			for b in ["a4", "a5"]: # (one that has no move is still a button: press())
+				_on["%d %s" % [dev, b]] = _held(dev, b)
 
 
-## In a menu the cross of an odd controller, where it is buttons, moves as anybody's would.
+## Any button at all, a trigger too, but not Pause: the scene is skipped, the fight begins again.
+func press(e: InputEvent, held := false) -> bool: # (`held`: a key that repeats counts too)
+	if e is InputEventKey or e is InputEventMouseButton or e is InputEventJoypadButton or e is InputEventScreenTouch:
+		return e.is_pressed() and (held or not e.is_echo()) and not is_pause(e)
+	if not e is InputEventJoypadMotion:
+		return false
+	var kind := pad_kind(e.device)
+	var list := pad_list(kind)
+	var all := [] # (only looked at: what is not taken here, read() must still find)
+	for m in list:
+		for b: String in list[m]:
+			if b[0] == "a" and int(b.substr(1).get_slice(":", 0)) == e.axis and _held(e.device, b) and not _on.get("%d %s" % [e.device, b], false):
+				if m == "pause":
+					return false
+				all.append(b)
+	var free := "a%d" % e.axis
+	if kind == "standard" and free in ["a4", "a5"] and not free in all and _held(e.device, free) and not _on.get("%d %s" % [e.device, free], false):
+		all.append(free)
+	for b in all:
+		_on["%d %s" % [e.device, b]] = true
+	return not all.is_empty()
+
+
+## In a menu the cross of an odd controller, where it is buttons, moves as anybody's would; and on one of Nintendo's the
+## right button, A, says yes and the lower one, B, goes back.
 func _input(e: InputEvent) -> void:
+	if e is InputEventJoypadButton and e.button_index <= 1:
+		var k := "%d b%d" % [e.device, e.button_index]
+		var does: String = _menu_down.get(k, "")
+		if e.pressed and make(e.device) == "nintendo" and (get_tree().paused or get_viewport().gui_get_focus_owner() != null):
+			does = ["ui_cancel", "ui_accept"][e.button_index]
+			_menu_down[k] = does
+		if does != "":
+			if not e.pressed:
+				_menu_down.erase(k)
+			var a := InputEventAction.new()
+			a.action = does
+			a.pressed = e.pressed
+			Input.parse_input_event(a)
+			get_viewport().set_input_as_handled()
+			return
 	if e is InputEventJoypadButton and get_tree().paused and e.button_index >= 11 and pad_kind(e.device) != "standard" and not is_pause(e):
 		if e.button_index in range(12, 16):
 			var a := InputEventAction.new()
@@ -565,7 +625,9 @@ func fill(s: String) -> String:
 	for m in MOVES:
 		if not list.has(m):
 			continue
-		var w: Array = list[m].map(func(b): return word(b, pad_now()))
+		var w: Array = list[m].filter(func(b): return last != "pad" or has(pad_now(), b)).map(func(b): return word(b, pad_now()))
+		if w.is_empty():
+			w = ["Set it in Controls"]
 		s = s.replace("{%s}" % m, w[0]).replace("{%s+}" % m, " or ".join(w))
 	return s
 

@@ -128,6 +128,7 @@ func _run() -> void:
 	await _pads()
 	await _odd()
 	await _alone()
+	await _small()
 	await _kept()
 	await _pause()
 	_words()
@@ -428,6 +429,119 @@ func _alone() -> void:
 	ok(paused and main._menu.visible and not page.visible, "Escape goes back to the menu")
 	await tap(KEY_ESCAPE)
 	ok(not paused, "and on")
+
+
+## After the second look at it.
+func _small() -> void:
+	print("ANY BUTTON, THE WAY BACK, SET IT, NINTENDO")
+	C.restore("")
+	C.fake = {0: XBOX}
+	await play()
+	await axis(5, 0.0)
+	await axis(4, 0.0)
+	main.begin("fight")
+	for q in [[5, "the right trigger"], [4, "the left"]]:
+		h.health = 0.0
+		main._lost = main.DEAD_FOR + 0.1
+		await wait()
+		await axis(q[0], 0.1)
+		var still: bool = main._lost > 0.0
+		await axis(q[0], 0.9)
+		ok(still and main._lost < 0.0 and h.health == h.HEALTH, "dead, %s begins again" % q[1])
+		await axis(q[0], 0.0)
+	C.put(C.pad_list("standard"), "attack", 0, "b4")
+	main._lost = main.DEAD_FOR + 0.1
+	await axis(5, 1.0)
+	ok(main._lost < 0.0, "even one that has no move")
+	await axis(5, 0.0)
+	C.put(C.pad_list("standard"), "pause", 0, "a5")
+	main._lost = main.DEAD_FOR + 0.1
+	await axis(5, 1.0)
+	ok(main._lost > 0.0 and paused, "but not where it is Pause: that pauses")
+	await axis(5, 0.0)
+	main._pause()
+	main._lost = -1.0
+	C.restore("")
+	main.story._cut = 0.5
+	main.story.process_mode = Node.PROCESS_MODE_DISABLED
+	await axis(5, 1.0)
+	ok(main.story._cut > 2.0, "and a trigger skips a scene")
+	await axis(5, 0.0)
+	main.story._cut = -1.0
+	main.story.process_mode = Node.PROCESS_MODE_PAUSABLE
+	main.begin("dummies")
+	await play()
+
+	await press(JOY_BUTTON_START)
+	await open()
+	await pick("pad", "jump")
+	ok(page._left < 6.1 and page._count.text.begins_with("Wait to go back"), "asked with a controller: \"%s\"" % page._count.text)
+	await wait(60 * 5)
+	var waits: bool = not page.waiting.is_empty()
+	await wait(75)
+	ok(waits and page.waiting.is_empty() and C.pad_list("standard") == C.PAD, "six seconds, and it is back")
+	await pick("keys", "jump")
+	ok(page._left > 9.0 and page._count.text.begins_with("Any controller button"), "on the keys' page: \"%s\"" % page._count.text)
+	await press(JOY_BUTTON_Y)
+	ok(page.waiting.is_empty() and page.visible, "and so it is")
+	await tap(KEY_TAB)
+	await pick("pad", "jump")
+	ok(page._left > 9.0 and page._count.text.begins_with("Esc or Cancel"), "asked with keys: \"%s\"" % page._count.text)
+	await tap(KEY_ESCAPE)
+	ok(page.waiting.is_empty(), "and Escape is the way back")
+
+	C.fake = {0: [ODD[0], false, 12]}
+	await press(4)
+	page._show("pad")
+	var chip := func(m: String, i := 0) -> String: return page._chips["pad %s %d" % [m, i]].text
+	ok(chip.call("heal") == "Set it" and chip.call("reload") == "Set it" and chip.call("rage", 1) == "Set it" and chip.call("rage") == "Button 12" and page._chips["pad heal 0"].has_theme_color_override("font_color"), "twelve buttons: Bandage and Reload say \"Set it\", in red")
+	ok(C.fill("{heal}: bandage") == "Set it in Controls: bandage" and C.fill("{rage+}") == "Button 12", "and no text names a button it has not")
+	await pick("pad", "heal")
+	await press(0)
+	ok(C.pads[ODD[0]].jump == ["b0"] and chip.call("heal") == "Set it", "nothing gives up its only button: \"%s\"" % page._note.text)
+	await pick("pad", "heal")
+	await press(10)
+	ok(chip.call("heal") == "Button 11" and chip.call("sprint", 1) == "Set it" and chip.call("sprint") == "Button 5" and not page._chips["pad heal 0"].has_theme_color_override("font_color"), "a second one can go: \"%s\"" % page._note.text)
+	await pick("pad", "reload")
+	await press(8)
+	ok(chip.call("reload") == "Button 9", "and a free one is simply taken: \"%s\"" % page._note.text)
+	C.fake = {0: [ODD[0], false, 16]}
+	page._words()
+	ok(chip.call("rage", 1) == "Button 15", "sixteen buttons: all are there")
+	C.reset(ODD[0])
+
+	for q in [[["Pro Controller (STANDARD GAMEPAD Vendor: 057e Product: 2009)", true], JOY_BUTTON_B, JOY_BUTTON_A, "Nintendo's: A says yes, B goes back"], [XBOX, JOY_BUTTON_A, JOY_BUTTON_B, "any other: the lower one says yes, the right one goes back"]]:
+		C.fake = {0: q[0]}
+		await play()
+		await press(JOY_BUTTON_START)
+		await press(JOY_BUTTON_DPAD_DOWN)
+		await press(JOY_BUTTON_DPAD_DOWN)
+		await press(q[2])
+		await wait()
+		var not_yet: bool = not page.visible
+		await press(q[1])
+		await wait()
+		var there: bool = page.visible
+		await press(q[2])
+		await wait()
+		ok(not_yet and there and not page.visible and paused and main._menu.visible, q[3])
+	C.fake = {0: ["Pro Controller (STANDARD GAMEPAD Vendor: 057e Product: 2009)", true]}
+	await open()
+	await pick("pad", "jump")
+	await press(JOY_BUTTON_X)
+	await pick("pad", "jump")
+	await press(JOY_BUTTON_A)
+	ok(C.pads.standard.jump == ["b0"] and page.visible, "while it waits, its B is a button like any other")
+	await play()
+	did.clear()
+	await press(JOY_BUTTON_A)
+	await wait(20)
+	await press(JOY_BUTTON_B)
+	await wait(70)
+	ok(did == ["jump", "kick"], "and in play B jumps and A kicks as before (%s)" % ", ".join(did))
+	C.reset("standard")
+	C.fake = {}
+	await play()
 
 
 func _kept() -> void:

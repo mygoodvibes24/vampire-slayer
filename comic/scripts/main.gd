@@ -381,13 +381,13 @@ func _fight(delta: float) -> void:
 
 ## He lies dead: any button at all, and the same fight begins anew.
 func _input(e: InputEvent) -> void:
-	if story.cutting() and (e is InputEventKey or e is InputEventMouseButton or e is InputEventJoypadButton or e is InputEventScreenTouch) and e.pressed and not Controls.is_pause(e):
+	if story.cutting() and not get_tree().paused and Controls.press(e, true):
 		story.skip()
 		get_viewport().set_input_as_handled()
 		return
 	if _lost < DEAD_FOR or get_tree().paused:
 		return
-	if (e is InputEventKey or e is InputEventMouseButton or e is InputEventJoypadButton or e is InputEventScreenTouch) and e.pressed and not e.is_echo() and not Controls.is_pause(e):
+	if Controls.press(e):
 		touch.reset()
 		_say("", 0.0)
 		if stage == "street":

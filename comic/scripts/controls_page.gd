@@ -5,17 +5,22 @@ extends ColorRect
 signal closed
 
 const WAIT := 10.0 # seconds till it stops waiting for a press
+const WAIT_PAD := 6.0 # with a controller, whose every button can be the one: waiting is the only way back
+const UNSET := "Set it" # no button of this controller does it yet
 const ROW := 76.0
 const BONE := Color(0.93, 0.91, 0.86)
 const DIM := Color(0.66, 0.62, 0.60)
 const RED := Color(0.95, 0.40, 0.32)
-const NOTES := {"sprint": "tap: dash", "attack": "hold: heavy cut", "gun": "hold: aim", "pause": "Esc always works too"}
+const NOTES := {"sprint": "tap: dash", "attack": "hold: heavy cut", "gun": "hold: aim", "pause": "Esc works too"}
 const PAD_ROWS := ["sprint", "jump", "attack", "kick", "gun", "reload", "rage", "heal", "cam", "pause"]
 
 var main: Node
 var tab := "keys" # or "pad"
 var waiting := {} # what a press is awaited for: {"move", "place"} or {"stick": 0 right, 1 down}
 var _left := 0.0 # seconds
+var _by_pad := false # and it was a controller that asked for it
+var _kind := "standard"
+var _hinting := true # the line on top says what to do, not what was done
 var _at := 0 # when that was last counted
 var _base := {} # "number axis" -> where it was when the waiting began
 var _swallow := [] # [button, controller]: what was just chosen does nothing till it is let go
@@ -110,12 +115,12 @@ func _list(to: Control, rows: Array) -> Control:
 			col.add_child(row)
 			var words := VBoxContainer.new()
 			words.alignment = BoxContainer.ALIGNMENT_CENTER
-			words.add_theme_constant_override("separation", -4)
+			words.add_theme_constant_override("separation", -8)
 			words.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			row.add_child(words)
 			words.add_child(_label(r[1], 26, BONE))
 			if r[2] != "":
-				words.add_child(_label(r[2], 19, DIM))
+				words.add_child(_label(r[2], 23, DIM))
 			var kind := "pad" if _lists.has("keys") else "keys"
 			var many: int = (Controls.KEYS if kind == "keys" else Controls.PAD).get(r[0], [0]).size()
 			for i in many:
@@ -190,6 +195,7 @@ func _show(t: String) -> void:
 
 
 func _say(s: String, col := BONE) -> void:
+	_hinting = s == ""
 	_note.text = s
 	_note.add_theme_color_override("font_color", col)
 
@@ -200,7 +206,13 @@ func _hint() -> String:
 	var dev: int = Controls.pad_now()
 	if dev < 0:
 		return "Press any button on your controller"
+	if _unset(dev):
+		return "What is red has no button on this controller yet: choose it, then press one"
 	return "Choose a move, then press the button you want for it"
+
+
+func _unset(dev: int) -> bool:
+	return Controls.pad_list(Controls.pad_kind(dev)).values().any(func(l): return l.any(func(b): return not Controls.has(dev, b)))
 
 
 ## As wide as the notch lets it, and within its height.
@@ -226,7 +238,7 @@ func _process(delta: float) -> void:
 	var now := Time.get_ticks_msec()
 	_left -= maxf(delta, (now - _at) * 0.001) # (by the clock: his rage, or a slow phone, slows the game's own time)
 	_at = now
-	_count.text = "%s%d" % ["Esc or Cancel goes back    " if not Controls.by_touch() else "", ceili(_left)]
+	_count.text = "%s%d" % ["Wait to go back    " if _by_pad else "Any controller button goes back    " if Controls.last == "pad" else "Esc or Cancel goes back    " if not Controls.by_touch() else "", ceili(_left)]
 	if _left <= 0.0:
 		_stop("Nothing was pressed: nothing was changed")
 
@@ -239,20 +251,25 @@ func _words() -> void:
 		_lists[t].visible = t == tab
 		_tabs[t].add_theme_stylebox_override("normal", main._box(Color(0.42, 0.07, 0.07) if t == tab else Color(0.13, 0.11, 0.135), Color(0.88, 0.24, 0.20) if t == tab else Color(0.30, 0.27, 0.31), 2, 8))
 	_reset.text = "Sure? Reset" if _sure > 0.0 else "Reset"
-	if _note.text == "" or _note.text in ["Press any button on your controller", "Choose a move, then press the button you want for it"]:
-		_say(_hint(), RED if tab == "pad" and Controls.pad_now() < 0 else DIM)
 	var dev: int = Controls.pad_now()
+	if tab == "pad" and Controls.pad_kind(dev) != _kind: # (another controller: what was said was not about this one)
+		_kind = Controls.pad_kind(dev)
+		_hinting = true
+	if _hinting:
+		_say(_hint(), RED if tab == "pad" and (dev < 0 or _unset(dev)) else DIM)
+		_hinting = true
 	var kind: String = Controls.pad_kind(dev)
 	for k: String in _chips:
 		var p := k.split(" ")
 		var list: Dictionary = Controls.keys if p[0] == "keys" else Controls.pad_list(kind)
 		var w := ""
+		var red := false
 		match p[1]:
 			"walk", "look":
 				w = "Right stick" if (p[1] == "look") != Controls.swap else "Left stick"
 				if kind != "standard":
 					_chips[k].disabled = p[1] == "walk"
-					w = w if p[1] == "walk" or Controls.looks.has(kind) else "Set it"
+					w = w if p[1] == "walk" or Controls.looks.has(kind) else UNSET
 				else:
 					_chips[k].disabled = true
 			"swap":
@@ -260,8 +277,14 @@ func _words() -> void:
 			"invert":
 				w = "Yes" if Controls.invert else "No"
 			_:
-				w = Controls.word(list[p[1]][int(p[2])], dev)
+				red = p[0] == "pad" and not Controls.has(dev, list[p[1]][int(p[2])])
+				w = UNSET if red else Controls.word(list[p[1]][int(p[2])], dev)
 		_chips[k].focus_mode = Control.FOCUS_NONE if _chips[k].disabled else Control.FOCUS_ALL
+		for c in ["font_color", "font_hover_color", "font_focus_color"]:
+			if red:
+				_chips[k].add_theme_color_override(c, RED)
+			else:
+				_chips[k].remove_theme_color_override(c)
 		_write(_chips[k], w)
 	var first: Button = _chips["keys forward 0"] if tab == "keys" else _chips["pad look 0"] if kind != "standard" else _chips["pad sprint 0"]
 	for t in _tabs:
@@ -306,7 +329,8 @@ func _pick(row: String, place: int) -> void:
 # ---------------------------------------------------------------- waiting for a press
 func _wait(for_: Dictionary) -> void:
 	waiting = for_
-	_left = WAIT
+	_by_pad = tab == "pad" and Controls.last == "pad"
+	_left = WAIT_PAD if _by_pad else WAIT
 	_at = Time.get_ticks_msec()
 	_base = {}
 	for dev in Controls.connected():
@@ -410,9 +434,14 @@ func _take(b: String, dev: int) -> void:
 	if list[m].any(func(q): return Controls.same(q, b)):
 		_stop("%s is on %s already" % [who, word])
 		return
+	if tab == "pad" and not Controls.has(dev, list[m][waiting.place]): # there is nothing to give for it
+		for o in list:
+			if o != m and list[o].any(func(q): return Controls.same(q, b)) and list[o].filter(func(q): return Controls.has(dev, q)).size() < 2:
+				_stop("%s is all that %s has. Choose another for %s" % [word, Controls.NAMES[o], who])
+				return
 	var hit: Array = Controls.put(list, m, waiting.place, b)
 	Controls.commit()
-	_stop("%s is now %s" % [who, word] if hit.is_empty() else "Swapped: %s is now %s, and %s is %s" % [who, word, Controls.NAMES[hit[0]], Controls.word(hit[1], dev)])
+	_stop("%s is now %s" % [who, word] if hit.is_empty() else "%s is now %s, which %s gives up" % [who, word, Controls.NAMES[hit[0]]] if tab == "pad" and not Controls.has(dev, hit[1]) else "Swapped: %s is now %s, and %s is %s" % [who, word, Controls.NAMES[hit[0]], Controls.word(hit[1], dev)])
 
 
 func _is(e: InputEvent, what: Array) -> bool:

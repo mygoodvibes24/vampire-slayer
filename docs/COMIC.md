@@ -63,10 +63,11 @@ Check it: `godot --headless --path comic --fixed-fps 60 -s res://tests/checks.gd
 Pause, Controls: every move with the keys and mouse buttons, or the controller's buttons, that do it. Choose one, press what it shall be. `scripts/controls.gd` knows what does what, `scripts/controls_page.gd` is the page.
 - **No move is ever without.** Each move has as many places as it had at first (Kick: F and right click). What is already taken changes places with the new one, and the page says so. Escape is always Pause and stands in no list, and the pause button on the screen stays.
 - **What cannot be chosen**: Ctrl, Alt, Cmd, the F keys and the locks (the browser needs them, Ctrl and W closes the page), and the wheel.
-- **The press that chooses does nothing else**, not even while it is held when the game goes on. It waits ten seconds, then stops.
+- **The press that chooses does nothing else**, not even while it is held when the game goes on. It waits ten seconds, then stops; six when a controller asked, whose only way back that is.
 - **Controllers the browser knows** share one list, by where the button is. The names are those of the make (`make()`, `OWN`); for any other it says where it is ("Bottom button").
-- **Controllers it does not know** number their buttons as they like. Each kind has its own list, begins with the usual order (`ODD_PAD`), and shows numbers. Triggers that rest at -1 and a D-pad that is one axis work; Look, Set it finds the look stick.
-- **Triggers**: Godot 4.3 loses the triggers of every controller in a browser; `STANDARD` puts that right. One press is one, however it trembles, and a worn trigger's rest is learnt.
+- **Controllers it does not know** number their buttons as they like. Each kind has its own list, begins with the usual order (`ODD_PAD`), and shows numbers. Triggers that rest at -1 and a D-pad that is one axis work; Look, Set it finds the look stick. What it has no button for says "Set it" in red (`has()`), and nothing gives up its only button for that.
+- **Triggers**: Godot 4.3 loses the triggers of every controller in a browser; `STANDARD` puts that right. One press is one, however it trembles, and a worn trigger's rest is learnt. Where any button will do (`press()`), a trigger does.
+- **In menus** the lower button says yes and the right one goes back; on one of Nintendo's, where the right one is A, the other way round.
 - Kept in the browser by itself (`vsControls` in `web/shell.html`), because the old game writes the shared settings anew. Broken data: only what makes sense is taken.
 - **A text that names a button** never says it outright: `Controls.fill("{kick}: kick")`, or `Controls.say(with a thumb, with buttons)`. It shows what he played with last.
 
