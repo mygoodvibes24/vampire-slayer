@@ -24,7 +24,7 @@ const THUMBS := 1.5 # on a phone the buttons lie from here on, to the right: thi
 const HEED_IN := 0.74 # of the way from the middle to the edge: so far in it brings somebody who was out of the picture
 const HEED_EDGE := 0.96
 const PUSH := 65.0 # radians a second, each second: the most it hurries when it goes round by itself
-const SINK := 0.95 # of the way his head goes down in a deep cut the camera goes down with it
+const SINK := 1.05 # of the way his head goes down in a deep cut the camera goes down with it
 const AWAY := 1.5 # and metres back for each metre of that: the whole of the lunge is to be seen
 const THUMB := 0.45 # seconds after the last look that the picture still belongs to the thumb
 
@@ -326,7 +326,7 @@ func _sinks(delta: float) -> void:
 	while left > 0.0:
 		var h := minf(left, 0.01)
 		left -= h
-		_low_v += ((to - _low) * 144.0 - _low_v * 24.0) * h
+		_low_v += ((to - _low) * 324.0 - _low_v * 36.0) * h
 		_low += _low_v * h
 
 

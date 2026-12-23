@@ -5,6 +5,12 @@ const CLIPS := ["walk", "run", "sprint", "walk_sword", "run_sword", "sprint_swor
 	"ref_hurt_front", "ref_hurt_back", "ref_hurt_left", "ref_hurt_right", "ref_thrown", "ref_held", "ref_break", "ref_dead", "ref_rage", "ref_rage_end"]
 ## buttons -> the kinds of blow that must follow each other without a stop between them
 const CHAINS := ["sword sword kick", "sword kick gun", "kick sword gun", "gun sword kick", "sword kick", "kick gun", "sword gun", "kick kick sword", "sword sword sword", "sword gun sword gun", "sword sword kick gun", "kick gun sword sword kick gun", "heavy kick gun", "gun kick sword"]
+## the cuts of his sword -> the longest the blade may be under way in one (seconds): a full turn takes longer
+const CUTS := {"ref_cut_down": 0.25, "ref_cut_rise": 0.25, "ref_cut_over": 0.25, "ref_cut_long": 0.25, "ref_cut_run": 0.25, "ref_heavy": 0.25, "ref_spin": 0.42, "ref_lunge": 0.25, "ref_stab_back": 0.25,
+	"ref_behead": 0.25, "ref_hack": 0.25, "ref_rip": 0.25, "ref_reap": 0.40, "ref_hew": 0.25}
+## his body as the blade must keep clear of it: [what, from joint, to joint, metres round the line between them]
+const LIMBS := [["trunk", "Hips", "Spine01", 0.135], ["trunk", "Spine01", "neck", 0.135], ["head", "neck", "Head", 0.09], ["left thigh", "LeftUpLeg", "LeftLeg", 0.08], ["right thigh", "RightUpLeg", "RightLeg", 0.08],
+	["left shin", "LeftLeg", "LeftFoot", 0.055], ["right shin", "RightLeg", "RightFoot", 0.055], ["left arm", "LeftArm", "LeftForeArm", 0.05], ["left forearm", "LeftForeArm", "LeftHand", 0.045]]
 var main: Node
 var h
 var bad := 0
@@ -59,6 +65,14 @@ func _run() -> void:
 		if h.Swings.ALL[n].has("grab") or h.Swings.ALL[n].has("air") or h.Swings.ALL[n].has("down"):
 			continue
 		await _move(n)
+	print("SWINGS")
+	var size := root.size
+	root.size = Vector2i(844, 390) # (a phone)
+	for n in CUTS:
+		await _cutting(n, CUTS[n])
+		await _lands(n)
+	await _flows()
+	root.size = size
 	print("CHAINS")
 	for c in CHAINS:
 		for close in [true, false]:
@@ -183,6 +197,157 @@ func _move(n: String) -> void:
 		low = minf(low, _lowest())
 		note = _swords() if note == "" else note
 	ok(low > -0.045 and note == "" and t < 200, "%s: %.2f s, soles %.0f mm%s" % [n, t / 60.0, low * 1000.0, "" if note == "" else ", sword " + note])
+
+
+func _at(b: String) -> Vector3:
+	return h.anim.skel.global_transform * h.anim.skel.get_bone_global_pose(h.anim.skel.find_bone(b)).origin
+
+
+## One cut in the air, on the street, as it is seen: how long the blade is under way, whether his feet step and hold,
+## whether it keeps clear of him, and whether he stays in a phone's picture.
+func _cutting(n: String, most: float) -> void:
+	await _stand()
+	h.anim.sheath.draw()
+	for i in 50:
+		await frame()
+	h.target = null
+	h._begin(n)
+	var m: Dictionary = h.Swings.ALL[n]
+	var from := {"LeftToeBase": _at("LeftToeBase"), "RightToeBase": _at("RightToeBase")}
+	var stepped := {"LeftToeBase": 0.0, "RightToeBase": 0.0}
+	var speeds := []
+	var times := []
+	var tip: Vector3 = h.blade_now()[1]
+	var was := {}
+	var slid := 0.0
+	var touches := 0
+	var turns := most > 0.25
+	var least := {}
+	var near := 9.0
+	var what := ""
+	var top := 9.0
+	var low := -9.0
+	var t := 0
+	while h.state == h.SWING and t < 200:
+		await frame()
+		t += 1
+		var b: Array = h.blade_now()
+		speeds.append((b[1] - tip).length() * 60.0)
+		times.append(h.swing_t)
+		tip = b[1]
+		for f in from:
+			if h.swing_t <= m.hit[1]:
+				stepped[f] = maxf(stepped[f], Vector2(_at(f).x - from[f].x, _at(f).z - from[f].z).length())
+		var now := {}
+		for s in _soles:
+			var x: Transform3D = h.anim.skel.global_transform * h.anim.skel.get_bone_global_pose(h.anim.skel.find_bone(s))
+			for k in _soles[s].size():
+				var p: Vector3 = x * _soles[s][k]
+				if p.y - main.street.ground_y(p.x, p.z) < 0.008:
+					now["%s%d" % [s, k]] = p
+					if not turns and was.has("%s%d" % [s, k]):
+						slid += Vector2(p.x - was["%s%d" % [s, k]].x, p.z - was["%s%d" % [s, k]].z).length()
+						touches += 1
+					if turns and was.has("%s%d" % [s, k]):
+						var side: String = s.left(4)
+						least[side] = minf(least.get(side, 9.0), (p - was["%s%d" % [s, k]]).length())
+		if turns: # (he turns on the ball of a boot: the point of it that moves least is what he turns on)
+			for side in least:
+				slid += least[side]
+				touches += 1
+			least.clear()
+		was = now
+		for l in LIMBS:
+			var c := Geometry3D.get_closest_points_between_segments(b[0], b[1], _at(l[1]), _at(l[2]))
+			var d: float = c[0].distance_to(c[1]) - l[3]
+			if d < near:
+				near = d
+				what = "%s at %.2f" % [l[0], h.swing_t]
+		var on: Vector2 = main.cam.unproject_position(_at("Head") + Vector3.UP * 0.1)
+		var high: float = main.cam.get_viewport().get_visible_rect().size.y
+		top = minf(top, on.y / high)
+		low = maxf(low, on.y / high)
+	var peak := 0.0 # (of the cut; when he stood, the blade was swung up as fast before it)
+	for i in speeds.size():
+		if times[i] > m.hit[0] - 0.03 and times[i] < m.hit[1] + 0.03:
+			peak = maxf(peak, speeds[i])
+	var a := speeds.find(peak)
+	var z := a
+	while a > 0 and speeds[a - 1] > peak * 0.35:
+		a -= 1
+	while z < speeds.size() - 1 and speeds[z + 1] > peak * 0.35:
+		z += 1
+	var cut := (z - a + 1) / 60.0
+	var name_ := n.trim_prefix("ref_")
+	ok(cut >= 0.08 and cut <= most, "%s: the blade is under way %.2f s (at most %.2f), %.0f m/s at its tip" % [name_, cut, most, peak])
+	ok(times[a] <= m.hit[1] and times[z] >= m.hit[0], "%s: and that is when it hurts (%.2f to %.2f; %.2f to %.2f)" % [name_, times[a], times[z], m.hit[0], m.hit[1]])
+	ok(maxf(stepped.LeftToeBase, stepped.RightToeBase) > 0.25, "%s: a foot steps by the end of it (left %.2f m, right %.2f m)" % [name_, stepped.LeftToeBase, stepped.RightToeBase])
+	var v: float = slid / maxf(touches, 1) * 60.0
+	ok(v < 0.2, "%s: %s %.2f m/s" % [name_, "the ball of the boot he turns on slides" if turns else "what of his boots is on the street slides", v])
+	ok(near > 0.0, "%s: the blade keeps %.0f mm clear of him (%s)" % [name_, near * 1000.0, what])
+	ok(top > 0.0 and low < 0.52, "%s: his head is between %.0f%% and %.0f%% of the way down a phone's picture" % [name_, top * 100.0, low * 100.0])
+
+
+## And with somebody there: he is hurt when the blade that is seen is in him.
+func _lands(n: String) -> void:
+	var back: bool = h.Swings.ALL[n].get("dir", 1.0) < 0.0
+	await _stand(Vector3(0.5, 0, -0.9))
+	h.anim.sheath.draw()
+	var who = main.dummies[0]
+	for d in main.dummies:
+		if d.global_position.distance_to(h.global_position) < who.global_position.distance_to(h.global_position):
+			who = d
+	var to: Vector3 = (who.global_position - h.global_position) * Vector3(1, 0, 1)
+	h.place(who.global_position - to.normalized() * 1.35, atan2(to.x, to.z) + (PI if back else 0.0))
+	for i in 50:
+		await frame()
+	h.target = who
+	var had: int = who.taken
+	h._begin(n)
+	var d := 9.0
+	var at := -1.0
+	var t := 0
+	while h.state == h.SWING and t < 90:
+		var b: Array = h.blade_now()
+		await frame()
+		t += 1
+		if who.taken != had:
+			at = h.swing_t
+			for e in [b, h.blade_now()]: # (it hurts somewhere between these two pictures)
+				var c := Geometry3D.get_closest_points_between_segments(e[0], e[1], who.global_position + Vector3.UP * 0.5, who.global_position + Vector3.UP * 1.75)
+				d = minf(d, c[0].distance_to(c[1]))
+			break
+	ok(at >= 0.0 and d < 0.40, "%s: lands at %.2f s, the blade then %.2f m from the middle of him" % [n.trim_prefix("ref_"), at, d])
+
+
+## ATTACK over and over: the four of them in their order, and the blade does not stop between two cuts.
+func _flows() -> void:
+	await _stand()
+	h.anim.sheath.draw()
+	for i in 40:
+		await frame()
+	var names := []
+	var tip: Vector3 = h.blade_now()[1] - h.global_position
+	var still := 0.0
+	var worst_ := 0.0
+	var t := 0
+	h.attack_down()
+	h.attack_up()
+	while names.size() < 5 and t < 240:
+		await frame()
+		t += 1
+		if t % 10 == 0:
+			h.attack_down()
+			h.attack_up()
+		if h.swing != "" and (names.is_empty() or names[-1] != h.swing):
+			names.append(h.swing)
+		var now: Vector3 = h.blade_now()[1] - h.global_position
+		still = still + 1.0 / 60.0 if (now - tip).length() * 60.0 < 1.0 else 0.0
+		if names.size() > 1:
+			worst_ = maxf(worst_, still)
+		tip = now
+	ok(names.slice(0, 4) == h.Swings.QUICK, "ATTACK over and over: %s" % ", ".join(names))
+	ok(worst_ < 0.09, "and the blade is never still between two cuts for longer than %.2f s" % worst_)
 
 
 func _chain(c: String, close: bool) -> void:

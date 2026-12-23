@@ -8,7 +8,7 @@ extends Node3D
 const MOST := 5
 const EVERY := 0.085 # seconds
 const LIVES := 0.48
-const BEHIND := 0.10 # metres farther from the camera than he is, each one more
+const BEHIND := 0.14 # metres farther from the camera than he is, each one more
 const ASIDE := 0.45 # of the way it would stand before him, so far it goes to the side,
 const HANGS := 0.30 # metres, and never farther: still half behind him
 const JOINS := 0.85 # of the way its head was from where his is now, so far it is drawn to him: one head, many arms
