@@ -12,3 +12,4 @@
 - `hero/moves.res` (every other move): posed by hand for the older game in `tools/ref_moves.gd`, baked anew for the new body by `tools/bake_moves.gd`.
 - `audio/`: carried over from the older game. `sword_swing_*`, `sword_hit_*`, `step_wet_*`, `body_fall`, `vamp_hiss`, `vamp_burn`: generated with Higgsfield (Mirelo SFX); all others (`growl_*` too) synthesised from noise and sine waves (see `game/assets/CREDITS.md`).
 - `street/`: Merrow Street, its signs, its cars, the bus and the motorcycle: modelled, lettered (with the free fonts FreeSerif, FreeSans and Caladea) and drawn here by the scripts in `make/street/`. Every name on it is invented. The cars' sounds (`car_by`, `horn_1`, `horn_2`, `brakes`) are carried over from the older game, which made them from noise and sine waves.
+- `audio/fight_pulse.ogg` (the low drum and bass under a fight): composed and synthesised here by `make/music.py`.

@@ -202,7 +202,7 @@ func think(delta: float) -> void:
 			v.back_off(-to.normalized(), 1.5, w.turn, delta)
 			_speed = 0.0
 			return
-		_go(spot, 0.25, d < r + 1.4, delta)
+		_go(spot, 0.25, d < r + 1.4 and not (Settings.phone_mode and pack.under_thumb(v)), delta)
 
 
 ## At his post, knowing nothing. It takes a moment to be sure of what he sees.

@@ -597,10 +597,39 @@ func _budget() -> void:
 	ok(tris <= TRIANGLES, "and %d triangles (at most %d)" % [tris, TRIANGLES])
 
 
+func Settings_() -> Node: # (a script run with -s does not know the autoloads by name)
+	return root.get_node("Settings")
+
+
 func _menu() -> void:
 	print("PAUSE")
-	var words: Array = main._menu.get_children().filter(func(b): return b is Button).map(func(b): return b.text)
+	var words: Array = main._menu.find_children("*", "Button", true, false).map(func(b): return b.text)
 	ok(words.size() >= 6 and "Merrow Street, from the start" in words, "Pause offers: %s" % ", ".join(words))
+	var had := [Settings_().sound_volume, Settings_().look_speed]
+	var sliders: Array = main._menu.find_children("*", "HSlider", true, false)
+	for s: HSlider in sliders:
+		s.value = 0.5
+	ok(sliders.size() == 2 and Settings_().sound_volume == 0.5 and Settings_().look_speed == 0.5, "and sets the volume and the look speed")
+	Settings_().sound_volume = had[0]
+	Settings_().look_speed = had[1]
+	print("WHAT IS HEARD")
+	main.begin("fight", 1)
+	main.sound.on = true
+	for v in main.vampires:
+		v.mind.awake = true
+	h.rage.anger = 1.0
+	await step()
+	var beat: float = main.sound.beat
+	h.rage.let_out()
+	main.sound.played.clear()
+	h.safe_t = 99.0
+	for i in 60 * 6:
+		h.health = h.HEALTH
+		await step()
+	ok(beat == 1.0 and main.sound._pulse.stream.loop, "a pulse under the fight")
+	ok(main.sound.played.get("heart", 0) >= 5 and main.sound.played.get("breath", 0) >= 1, "in rage his heart (%d beats in 6 s) and his breath" % main.sound.played.get("heart", 0))
+	main.sound.on = false
+	h.safe_t = 0.0
 	main.begin("fight", 1)
 	for i in 20:
 		await step()

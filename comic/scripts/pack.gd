@@ -13,6 +13,7 @@ const FIGHT_HEARD := 8.0
 const TELLS := 7.0 # one who wakes wakes those this near
 const APART := 0.95 # radians between two who circle
 const LENS := 0.75 # radians to either side of the camera that they keep clear while they wait
+const THUMBS := [-0.60, -2.45] # and, on a phone, this sector of the picture, right of ahead: the buttons are there
 const SLIP := 0.30 # how often the one a blow is meant for dodges it
 const SLIP_EVERY := [5.0, 2.6] # seconds, the same one and any of them
 
@@ -107,6 +108,8 @@ func tick(delta: float) -> void:
 		if d > 6.5:
 			continue
 		var score: float = d + (0.0 if seen(v) else 2.0) - v.mind.waited * 0.6
+		if Settings.phone_mode and under_thumb(v): # (one of the others, rather)
+			score += 1.5
 		if v == hero.target and hero.attacking() and all.size() > 1: # (not the one who is just being cut down: his friends)
 			score += 2.5
 		if score < least:
@@ -238,6 +241,21 @@ func _ring(all: Array, delta: float) -> void:
 			var way := 1.0 if off >= 0.0 else -1.0
 			v.mind.side += way * (LENS - absf(off)) * minf(delta * 5.0, 0.6)
 			v.mind.drift = absf(v.mind.drift) * way
+		elif Settings.phone_mode:
+			off = wrapf(off - PI, -PI, PI) # (from straight ahead, to the left)
+			if off < THUMBS[0] and off > THUMBS[1]:
+				v.mind.side += minf(THUMBS[0] - off, 0.8) * minf(delta * 6.0, 0.6)
+				v.mind.drift = absf(v.mind.drift)
+
+
+## On a phone: is he where the buttons are?
+func under_thumb(v: Node3D) -> bool:
+	if cam == null or not cam.is_inside_tree():
+		return false
+	var a := cam.global_position - hero.global_position
+	var b := v.global_position - hero.global_position
+	var off := wrapf(atan2(b.x, b.z) - atan2(a.x, a.z) - PI, -PI, PI)
+	return off < THUMBS[0] and off > THUMBS[1]
 
 
 ## In his picture now: he can see it coming.

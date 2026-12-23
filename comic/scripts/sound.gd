@@ -21,7 +21,7 @@ const CLIPS := {
 	"step": [["step_wet_1", "step_wet_2"], -17.0],
 	"draw": [["sword_draw"], -11.0],
 	"sheathe": [["sword_sheathe"], -12.0],
-	"shot": [["pistol_shot_1", "pistol_shot_2"], -1.0],
+	"shot": [["pistol_shot_1", "pistol_shot_2"], -6.5],
 	"empty": [["pistol_empty"], -9.0],
 	"load": [["pistol_load"], -9.0],
 	"slide": [["pistol_slide"], -10.0],
@@ -33,6 +33,7 @@ const CLIPS := {
 	"brakes": [["brakes"], -14.0],
 }
 const BEDS := {"street": -13.0}
+const PULSE := -7.0 # the low drum and bass under a fight (make/music.py)
 const FAR := [["siren_far", -25.0], ["wind_gust_1", -22.0], ["wind_gust_2", -23.0]]
 const FAR_EVERY := [22.0, 48.0] # seconds between far-off sounds
 
@@ -46,6 +47,9 @@ var _rolls: Array[AudioStreamPlayer3D] = [] # tyres on the wet road: the two nea
 var _far := AudioStreamPlayer.new()
 var _far_t := 14.0
 var _bed_gain := 0.0
+var beat := 0.0 # 0..1 how much of a fight there is: so loud the pulse becomes (main.gd)
+var _beat_gain := 0.0
+var _pulse := AudioStreamPlayer.new()
 var _last := {}
 var _muffled := 0.0
 static var _dull: Array = [] # what takes the treble off the city and the music (a browser plays its sounds past it)
@@ -68,6 +72,7 @@ func _ready() -> void:
 			f.cutoff_hz = 20000.0
 			AudioServer.add_bus_effect(AudioServer.get_bus_index(b), f)
 			_dull.append(f)
+	AudioServer.set_bus_volume_db(0, -4.0) # (room for a roar, a shot and a blow at once)
 	for n in CLIPS:
 		for c in CLIPS[n][0]:
 			_streams[c] = load(DIR + c + ".ogg")
@@ -105,6 +110,11 @@ func _ready() -> void:
 		p.volume_db = -60.0
 		add_child(p)
 		_beds.append(p)
+	var tune: AudioStreamOggVorbis = load(DIR + "fight_pulse.ogg")
+	tune.loop = true
+	_pulse.stream = tune
+	_pulse.bus = "Music"
+	add_child(_pulse)
 	_far.bus = "Street"
 	add_child(_far)
 	Settings.changed.connect(apply)
@@ -197,6 +207,14 @@ func _process(delta: float) -> void:
 		_bed_gain = gain
 		for i in _beds.size():
 			_beds[i].volume_db = BEDS.values()[i] + linear_to_db(maxf(_bed_gain, 0.001))
+	var much := move_toward(_beat_gain, beat * (0.3 if get_tree().paused else 1.0), delta * (1.4 if beat > _beat_gain else 0.4))
+	if much != _beat_gain:
+		_beat_gain = much
+		_pulse.volume_db = PULSE + linear_to_db(maxf(much, 0.001))
+		if much > 0.0 and not _pulse.playing:
+			_pulse.play()
+		elif much <= 0.0:
+			_pulse.stop()
 	_far_t -= delta
 	if _far_t <= 0.0 and not _in and not get_tree().paused:
 		_far_t = randf_range(FAR_EVERY[0], FAR_EVERY[1])

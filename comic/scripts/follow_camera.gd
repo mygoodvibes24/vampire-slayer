@@ -20,6 +20,7 @@ const GUN_SIDE := 0.36
 const FAR_FIGHT := 0.4 # share of the way in when the owner is on Far
 const STAY := 1.5 # a wall brings it no nearer than this: from there on the wall is not drawn (street.gd open_up())
 const PAST := 0.60 # metres beside him that the one he cuts at must show, measured where he stands
+const THUMBS := 1.45 # on a phone the buttons lie from here on, to the right: this times is the edge
 const HEED_IN := 0.74 # of the way from the middle to the edge: so far in it brings somebody who was out of the picture
 const HEED_EDGE := 0.96
 const PUSH := 65.0 # radians a second, each second: the most it hurries when it goes round by itself
@@ -233,7 +234,12 @@ func _see_past() -> float:
 
 ## In the picture, or within a hand of it.
 func shows(v: Node3D) -> bool:
-	return absf(_shows(v.global_position, _round)[1]) < HEED_EDGE
+	return _edge(_shows(v.global_position, _round)[1]) < HEED_EDGE
+
+
+## How far from the middle, as if the picture on a phone ended where the buttons begin.
+func _edge(x: float) -> float:
+	return x * (THUMBS if Settings.phone_mode else 1.0) if x > 0.0 else -x
 
 
 ## Somebody strikes, or is struck. If that is out of the picture it comes round to it, unless the thumb is at it, and not
@@ -244,7 +250,7 @@ func heed(v: Node3D, soon: bool) -> void:
 	var least := INF
 	for i in range(-31, 32):
 		var t := i * 0.1
-		if absf(_shows(v.global_position, t + _round)[1]) > HEED_IN:
+		if _edge(_shows(v.global_position, t + _round)[1]) > HEED_IN:
 			continue
 		var cost := absf(t)
 		for o in near_folk:
@@ -273,7 +279,7 @@ func _come_round(delta: float) -> void:
 		else:
 			for i in 63:
 				off = i * 0.05 * _heed_way
-				if absf(_shows(_heed.global_position, off + _round)[1]) <= HEED_IN:
+				if _edge(_shows(_heed.global_position, off + _round)[1]) <= HEED_IN:
 					break
 			if absf(off) < 0.06 and absf(_yaw_v) < 0.5:
 				_heed = null

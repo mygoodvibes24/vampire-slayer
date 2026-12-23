@@ -68,7 +68,9 @@ var _fury := -1.0
 var _won := -1.0 # seconds since the last of them fell
 var _lost := -1.0 # and since he did
 var _lonely := 0.0 # seconds that none of them has been in the picture
-var _menu: VBoxContainer
+var _menu: Control
+var _heart := 0.0
+var _beats := 0
 var traffic: Traffic
 var story: Story
 
@@ -387,24 +389,96 @@ func _input(e: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 
 
+## One dark sheet: on the left the way back and what can be set, on the right the other fights.
 func _pause_menu() -> void:
-	_menu = VBoxContainer.new()
-	_menu.set_anchors_preset(Control.PRESET_CENTER)
-	_menu.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	_menu.grow_vertical = Control.GROW_DIRECTION_BOTH
-	_menu.add_theme_constant_override("separation", 10)
+	_menu = ColorRect.new()
+	_menu.color = Color(0.02, 0.012, 0.018, 0.62)
+	_menu.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_menu.visible = false
 	hud.add_child(_menu)
-	for k in [["Go on", "", 0], ["Merrow Street, from the start", "street", 0], ["Fight one vampire", "fight", 0], ["Fight a group", "fight", 1], ["The woman in red", "fight", 0, "woman"], ["Two men, two women", "fight", 0, "mixed"], ["Practice dummies", "dummies", 0]]:
+	var mid := CenterContainer.new()
+	mid.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_menu.add_child(mid)
+	var sheet := PanelContainer.new()
+	sheet.add_theme_stylebox_override("panel", _box(Color(0.055, 0.045, 0.058), Color(0.62, 0.09, 0.09), 3, 26))
+	mid.add_child(sheet)
+	var all := VBoxContainer.new()
+	all.add_theme_constant_override("separation", 16)
+	sheet.add_child(all)
+	var title := Label.new()
+	title.text = "Paused"
+	title.add_theme_font_size_override("font_size", 34)
+	all.add_child(title)
+	var two := HBoxContainer.new()
+	two.add_theme_constant_override("separation", 34)
+	all.add_child(two)
+	var cols := [VBoxContainer.new(), VBoxContainer.new()]
+	for c: VBoxContainer in cols:
+		c.add_theme_constant_override("separation", 12)
+		two.add_child(c)
+	for k in [[0, "Go on", "", 0], [0, "Merrow Street, from the start", "street", 0], [1, "Fight one vampire", "fight", 0], [1, "Fight a group", "fight", 1], [1, "The woman in red", "fight", 0, "woman"], [1, "Two men, two women", "fight", 0, "mixed"], [1, "Practice dummies", "dummies", 0]]:
 		var b := Button.new()
-		b.text = k[0]
-		b.custom_minimum_size = Vector2(400, 62)
+		b.text = k[1]
+		b.custom_minimum_size = Vector2(410, 62)
 		b.add_theme_font_size_override("font_size", 26)
+		b.add_theme_stylebox_override("normal", _box(Color(0.13, 0.11, 0.135), Color(0.30, 0.27, 0.31), 2, 8))
+		b.add_theme_stylebox_override("hover", _box(Color(0.25, 0.07, 0.08), Color(0.75, 0.14, 0.13), 2, 8))
+		b.add_theme_stylebox_override("pressed", _box(Color(0.45, 0.07, 0.07), Color(0.9, 0.3, 0.25), 2, 8))
+		b.add_theme_stylebox_override("focus", _box(Color(0, 0, 0, 0), Color(0.88, 0.84, 0.80), 2, 8))
 		b.pressed.connect(func():
 			_pause()
-			if k[1] != "":
-				begin(k[1], k[2], k[3] if k.size() > 3 else "men"))
-		_menu.add_child(b)
+			if k[2] != "":
+				begin(k[2], k[3], k[4] if k.size() > 4 else "men"))
+		cols[k[0]].add_child(b)
+	_slider(cols[0], "Sound volume", 0.0, 1.0, Settings.sound_volume, func(v: float):
+		Settings.street_volume = v * 0.875
+		Settings.music_volume = v
+		Settings.set_option("sound_volume", v))
+	_slider(cols[0], "Look speed", 0.4, 2.2, Settings.look_speed, func(v: float): Settings.set_option("look_speed", v))
+
+
+func _box(fill: Color, edge: Color, wide: int, room: int) -> StyleBoxFlat:
+	var s := StyleBoxFlat.new()
+	s.bg_color = fill
+	s.border_color = edge
+	s.set_border_width_all(wide)
+	s.set_corner_radius_all(5)
+	s.set_content_margin_all(room)
+	return s
+
+
+func _slider(to: Control, what: String, least: float, most: float, is_: float, then: Callable) -> void:
+	var name_ := Label.new()
+	name_.add_theme_font_size_override("font_size", 24)
+	to.add_child(name_)
+	var s := HSlider.new()
+	s.name = what.replace(" ", "")
+	s.min_value = least
+	s.max_value = most
+	s.step = 0.05
+	s.value = is_
+	s.custom_minimum_size = Vector2(410, 50)
+	var bar := _box(Color(0.28, 0.25, 0.29), Color(0, 0, 0, 0), 0, 5)
+	s.add_theme_stylebox_override("slider", bar)
+	s.add_theme_stylebox_override("grabber_area", _box(Color(0.70, 0.11, 0.10), Color(0, 0, 0, 0), 0, 5))
+	s.add_theme_stylebox_override("grabber_area_highlight", _box(Color(0.80, 0.16, 0.14), Color(0, 0, 0, 0), 0, 5))
+	var knob := GradientTexture2D.new() # (as big as a thumb)
+	knob.width = 42
+	knob.height = 42
+	knob.fill = GradientTexture2D.FILL_RADIAL
+	knob.fill_from = Vector2(0.5, 0.5)
+	knob.fill_to = Vector2(1.0, 0.5)
+	knob.gradient = Gradient.new()
+	knob.gradient.offsets = PackedFloat32Array([0.0, 0.88, 0.96])
+	knob.gradient.colors = PackedColorArray([Color(0.90, 0.86, 0.82), Color(0.90, 0.86, 0.82), Color(0.90, 0.86, 0.82, 0.0)])
+	for n in ["grabber", "grabber_highlight"]:
+		s.add_theme_icon_override(n, knob)
+	to.add_child(s)
+	var say := func(v: float): name_.text = "%s: %d %%" % [what, roundi(v * 100.0)]
+	say.call(is_)
+	s.value_changed.connect(func(v: float):
+		say.call(v)
+		then.call(v))
 
 
 ## He is struck.
@@ -443,7 +517,10 @@ func _heard() -> void:
 		sound.play("step", null, lerpf(1.0, 6.0, hard), lerpf(0.85, 0.65, hard))
 		cam.knock(Vector3.DOWN, 0.25 + 0.7 * hard))
 	hero.footstep.connect(func(loud): sound.play("step", null, linear_to_db(loud) * 0.5))
-	hero.rage.broke.connect(func(): sound.play("roar", null, -2.0))
+	hero.rage.broke.connect(func():
+		sound.play("breath", null, 2.0)
+		sound.play("roar", null, -2.0)
+		_heart = 0.9)
 	hero.rage.over.connect(func():
 		sound.play("breath_out")
 		hero.spent())
@@ -547,6 +624,10 @@ func _pause() -> void:
 	hero.attack_clear()
 	_locked = false
 	_menu.visible = on
+	if on:
+		hud.move_child(_menu, -1)
+		if not Settings.phone_mode:
+			(_menu.find_children("*", "Button", true, false)[0] as Button).grab_focus()
 	_layout()
 	if on:
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
@@ -723,6 +804,17 @@ func _process(delta: float) -> void:
 	touch.rage = clampf(r.left / r.LASTS[1 if r.human else 0], 0.0, 1.0) if r.on() else (1.0 if r.breaking() else r.anger)
 	touch.raging = r.on() or r.breaking()
 	Engine.time_scale = r.slow()
+	sound.muffle(smoothstep(0.1, 1.0, r.look))
+	var hunt := 0 if stage == "dummies" or hero.dead() or story.ended or story.cutting() else pack.hunting().size()
+	sound.beat = 0.0 if hunt == 0 else 0.75 if hunt == 1 else 1.0
+	if r.on() and not hero.dead(): # his heart, and every fifth beat his breath
+		_heart -= delta
+		if _heart <= 0.0:
+			_heart = 0.62
+			_beats += 1
+			sound.play("heart", null, 1.0, 1.1)
+			if _beats % 5 == 0:
+				sound.play("breath", null, -3.0, 0.95)
 	var s := Input.get_vector("left", "right", "back", "forward")
 	if Settings.phone_mode:
 		if touch.stick.length() > s.length():
