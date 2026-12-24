@@ -34,6 +34,7 @@ var most := [0, 0, ""] # draw calls and triangles
 var _boots := {}
 var _head := Vector3.ZERO
 var _count := 0
+var _tries := 0
 var _shot := 0 # (what the scene has done: the picture changes with it)
 var _ball := PhysicsShapeQueryParameters3D.new()
 # of one blow after another
@@ -81,7 +82,7 @@ func _run() -> void:
 	await _whole()
 	await _rest()
 	ok(out == 0, "nobody left the ground of the fight (%d pictures)" % out)
-	ok(his_out == 0, "nor did he (%d)" % his_out)
+	ok(his_out == 0, "nor did he, but for the step before his own door (%d)" % his_out)
 	ok(sunk < 0.03, "nobody sank into the street (%.3f m)" % sunk)
 	ok(slid < 0.05 and slips <= 12, "no boot of his slid while it stood (%.3f m in a picture at the worst; more than 2 cm in %d of %d pictures)" % [slid, slips, _count])
 	ok(close > 0.50, "the two never stood in one another (%.2f m from middle to middle)" % close)
@@ -106,8 +107,9 @@ func step(bot = null) -> void:
 
 func watch() -> void:
 	_count += 1
-	var cut: bool = d.part == d.SCENE and d._said.size() != _shot
+	var cut: bool = d.part == d.SCENE and d._said.size() != _shot or d.tries != _tries
 	_shot = d._said.size()
+	_tries = d.tries
 	if cut:
 		_head = Vector3.ZERO
 		_boots.clear()
@@ -126,7 +128,7 @@ func watch() -> void:
 		if OS.has_environment("SAY") and not a.has_point(Vector2(p.x, p.z)):
 			print("    out %s st %d act %s held %s air %s" % [p, h.state, h._act, h.held_by != null, h.leap.air])
 		if p.distance_to(v.global_position) < 20.0 and not v.ends:
-			his_out += 0 if a.has_point(Vector2(v.global_position.x, v.global_position.z)) else 1
+			his_out += 0 if a.grow_side(SIDE_RIGHT, 1.2).has_point(Vector2(v.global_position.x, v.global_position.z)) else 1
 		if h.held_by == null and h._near_one == null and not h.leap.air:
 			close = minf(close, Vector2(p.x - v.global_position.x, p.z - v.global_position.z).length())
 		var c: Vector3 = main.cam.global_position
@@ -158,6 +160,8 @@ func watch() -> void:
 		print("    leap %.2f %s at %.2f, part %d" % [head.distance_to(_head), v.names[v.state], v._t, d.part])
 	if v.visible and _head != Vector3.ZERO and v.state in [v.GUARD, v.WALK]:
 		calm = maxf(calm, head.distance_to(_head))
+		if OS.has_environment("SAY") and head.distance_to(_head) > 0.1:
+			print("    calm %.2f %s t %.2f at %s" % [head.distance_to(_head), v.names[v.state], v._t, v.global_position])
 	if v.visible and _head != Vector3.ZERO and head.distance_to(_head) > gone:
 		gone = head.distance_to(_head)
 		gone_at = "%s at %.2f" % [v.names[v.state], v._t]
@@ -616,7 +620,7 @@ func _whole() -> void:
 	ok(v.kneeling() and Vector2(v.global_position.x - v.LAST.x, v.global_position.z - v.LAST.z).length() < 0.6, "the third time before his own door")
 	await wait(6.0)
 	ok(v.kneeling() and d.told.has("end"), "and there he stays, and one is told what to do")
-	h.place(Vector3(10.4, 0, 33.4), PI)
+	h.place(Vector3(9.8, 0, 33.4), PI)
 	await light()
 	await till(func(): return d.part == d.FINISH, 4.0)
 	ok(d.part == d.FINISH and h.swing == "ref_door_stab", "ATTACK: the end he gives him")

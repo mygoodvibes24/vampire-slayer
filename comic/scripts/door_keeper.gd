@@ -542,7 +542,7 @@ func _process(delta: float) -> void:
 	if state == GUARD:
 		var mid: Vector3 = ((_boot.Left.at + _boot.Right.at) - (_wants("Left") + _wants("Right"))) * 0.5 * Vector3(1, 0, 1)
 		global_position += mid * (1.0 - exp(-2.5 * delta))
-	if state != FALL and state != REEL and fights:
+	if state != FALL and state != REEL and fights and not ends:
 		var in_ := clear_place(global_position) - global_position
 		if state != PULL and not _fetches and _flat(in_) > 0.02:
 			global_position += in_ * Vector3(1, 0, 1) * (1.0 - exp(-3.0 * delta))
@@ -741,8 +741,9 @@ func _falls() -> void:
 
 ## In his open doors all the light of the club falls on him.
 func lit(yes: bool) -> void:
-	mat.set_shader_parameter("gain", 3.2 if yes else 1.25)
-	mat.set_shader_parameter("red_dir", Vector3(-0.35, 0.85, 0.40) if yes else Vector3(-0.95, 0.15, -0.35))
+	for m in [mat, burn_mat]:
+		m.set_shader_parameter("gain", 2.3 if yes else 1.25)
+		m.set_shader_parameter("red_dir", Vector3(-0.35, 0.85, 0.40) if yes else Vector3(-0.95, 0.15, -0.35))
 
 
 ## How far he is burnt, 0..1; gone at the end.
