@@ -3,7 +3,14 @@ extends SceneTree
 const Doorman = preload("res://scripts/doorman.gd")
 const Characters = preload("res://scripts/characters.gd")
 const Street = preload("res://scripts/street.gd")
+const Keeper = preload("res://scripts/door_keeper.gd")
 const DT := 1.0 / 60.0
+## The moves of his fight, and how many points of his trousers may be through the coat for longer than a tenth of a
+## second. Every worst moment of each was looked at from four sides, in ink and with coat, lining and trousers in plain
+## colours: up to about 45 it is the edge of a thigh in the slit between two pieces, black on black. In the sweep he
+## squats so low that his right thigh fills the slit: more points, and as little to be seen. A leg torn through (the
+## stamp, once) was 98 of what were 970 then, for half a second; with his boot in the air it may now be 20.
+const MOVES := {"grab": [Keeper.GRAB, 45], "lift": [Keeper.LIFT, 45], "loose": [Keeper.LOOSE, 20], "back": [Keeper.BACK, 45], "sweep": [Keeper.SWEEP, 65], "stamp": [Keeper.STAMP, 20], "knee": [Keeper.KNEE, 20], "pull": [Keeper.PULL, 0], "reel": [Keeper.REEL, 20], "fall": [Keeper.FALL, 25]}
 var ok := 0
 var bad := 0
 
@@ -158,6 +165,61 @@ func _crosses(now: PackedVector3Array, c: PackedInt32Array, cells: Dictionary, a
 					if Geometry3D.segment_intersects_triangle(a, b, now[c[i]], now[c[i + 1]], now[c[i + 2]]) != null:
 						return true
 	return false
+
+
+class Nobody:
+	extends Node3D
+	class Calm:
+		extends RefCounted
+		func on() -> bool:
+			return false
+	var rage := Calm.new()
+	var held_by = null
+	var state := 0
+	func dead() -> bool:
+		return false
+
+
+## The same in the moves of his fight; and in the stamp the coat is open over the leg he lifts.
+func _moves(hero: Node3D, was) -> void:
+	was.queue_free()
+	hero.queue_free()
+	var nobody := Nobody.new()
+	root.add_child(nobody)
+	nobody.global_position = Vector3(-20, 0, 32)
+	var he = Keeper.new()
+	root.add_child(he)
+	he.setup(Vector3(5, 0, 32), -PI / 2)
+	he.set_process(false)
+	he.hero = nobody
+	he.brass = MeshInstance3D.new()
+	root.add_child(he.brass)
+	_sort_cloth(he)
+	for m in MOVES:
+		he.place(Vector3(5, 0, 32), -PI / 2)
+		for i in 20:
+			he._process(DT)
+		he._begin(MOVES[m][0], 0.0, 0.15)
+		var n := []
+		var i := 0
+		while he.state == MOVES[m][0] and i < 60 * float(he.anim.clips[he.names[he.state]].len):
+			he._process(DT)
+			i += 1
+			if i % 3 == 0:
+				var o := _through(he, _skin(he))
+				n.append(o[0] + o[1])
+			if MOVES[m][0] == Keeper.STAMP and i == 39:
+				var sk: Skeleton3D = he.model.get_node("Skeleton3D")
+				var knee: Vector3 = he.anim.bone_at("RightLeg").origin
+				var hem := {}
+				for c in ["CoatFR2", "CoatFL2"]:
+					var b := sk.find_bone(c)
+					hem[c] = sk.get_bone_global_pose(b) * Vector3(0, 0.30, 0)
+				check("his knee is up and his coat has fallen apart over it", knee.y > 1.1 and hem.CoatFR2.y < knee.y - 0.1 and hem.CoatFL2.y < 0.7, "knee %.2f m, right hem %.2f, left hem %.2f" % [knee.y, hem.CoatFR2.y, hem.CoatFL2.y])
+		var lasting := 0
+		for k in n.size() - 2:
+			lasting = maxi(lasting, mini(n[k], mini(n[k + 1], n[k + 2])))
+		check("%s: his coat holds over his trousers" % m, lasting <= MOVES[m][1], "%d points of %d, for a moment %d" % [lasting, _cloth[1].size(), n.max()])
 
 
 func _run() -> void:
@@ -320,5 +382,6 @@ func _run() -> void:
 				most = [maxi(most[0], o[0]), maxi(most[1], o[1])]
 		check("%s no trousers come through the coat, left" % m, most[0] == 0, "%d points of %d, one lies at %s" % [most[0], _cloth[1].size(), where])
 		check("%s no trousers come through the coat, right" % m, most[1] == 0, "%d points" % most[1])
+	_moves(hero, he)
 	print(ok, " ok, ", bad, " failed")
 	quit(1 if bad > 0 else 0)

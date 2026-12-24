@@ -7,6 +7,9 @@ const PIECES := [["FL", "Left", true], ["FR", "Right", true], ["BL", "Left", fal
 
 const WAYS_OUT := [Vector3.DOWN, Vector3(1, -1, 0), Vector3(-1, -1, 0), Vector3(0, -1, 1), Vector3(0, -1, -1), Vector3.RIGHT, Vector3.LEFT, Vector3.BACK, Vector3.FORWARD]
 
+const FALLS_OPEN := Vector3(0.40, 0.30, 0.95) # radians: down, out to the side, and its lower half down
+const HIGHEST := 2.3 # radians a front of the coat is carried up by a thigh
+
 var a # body_anim.gd
 var skel: Skeleton3D
 var exact := false # it goes sideways just as far as the thigh under it (doorman.gd)
@@ -118,6 +121,11 @@ func _put(bone: int, parent: int, turn: Quaternion) -> void:
 	skel.set_bone_pose_rotation(bone, (_rest[parent] as Quaternion).inverse() * turn * _rest[bone])
 
 
+## How far ahead of straight down a limb points. A knee higher than the hip counts on past level (doorman.gd).
+func _ahead(v: Vector3, least: float) -> float:
+	return atan2(v.z, -v.y if exact and v.z > 0.25 else maxf(-v.y, least))
+
+
 ## `go`: how he moves, metres a second, in his own space (+Z ahead). After the pose is shown.
 func update(delta: float, go: Vector3) -> void:
 	delta = minf(delta, 0.033)
@@ -135,22 +143,29 @@ func update(delta: float, go: Vector3) -> void:
 		for c in _coat:
 			var th: Vector3 = back * a.bone_at(c[2]).basis.get_rotation_quaternion() * (_rest[a.joint(c[2])] as Quaternion).inverse() * (c[6] as Vector3)
 			var sh: Vector3 = back * a.bone_at(c[3]).basis.get_rotation_quaternion() * (_rest[a.joint(c[3])] as Quaternion).inverse() * (c[6] as Vector3)
-			var thigh := atan2(th.z, maxf(-th.y, 0.02))
-			var shin := atan2(sh.z, maxf(-sh.y, 0.05))
+			var thigh := _ahead(th, 0.02)
+			var shin := _ahead(sh, 0.05)
 			var side: float = clampf((atan2(th.x, maxf(-th.y, 0.3)) - atan2(c[6].x, -c[6].y)) * 0.62 + _swing.y * 0.4, -0.5, 0.5)
 			if exact:
 				side = clampf(asin(clampf(th.x, -1.0, 1.0)) - asin(clampf(c[6].x, -1.0, 1.0)) + _swing.y * 0.4, -0.7, 0.7)
 			if wrap > 0.0 and c[4] and c[2] == "LeftUpLeg":
 				var other: Quaternion = back * a.bone_at("RightUpLeg").basis.get_rotation_quaternion() * (_rest[a.joint("RightUpLeg")] as Quaternion).inverse()
 				var o: Vector3 = other * (c[6] as Vector3)
-				thigh = maxf(thigh, atan2(o.z, maxf(-o.y, 0.02)) * wrap)
+				var lifted := _ahead(o, 0.02)
+				var lies := wrap * (1.0 - smoothstep(1.4, 1.65, lifted)) # (that knee comes up through the opening: the coat falls apart over it)
+				thigh = maxf(thigh, lifted * lies)
 				o = back * a.bone_at("RightLeg").basis.get_rotation_quaternion() * (_rest[a.joint("RightLeg")] as Quaternion).inverse() * (c[6] as Vector3)
-				shin = maxf(shin, atan2(o.z, maxf(-o.y, 0.05)) * wrap)
+				shin = maxf(shin, _ahead(o, 0.05) * lies)
 			var up: float
 			var low: float
 			if c[4]:
-				up = clampf(maxf(thigh + 0.07 * smoothstep(0.1, 0.5, thigh), minf(hang.x, 0.25)), -0.10, 1.75)
+				up = clampf(maxf(thigh + 0.07 * smoothstep(0.1, 0.5, thigh), minf(hang.x, 0.25)), -0.10, HIGHEST if exact else 1.75)
 				low = clampf(maxf(shin, lerpf(up, hang.x, 0.75)), -0.30, 1.6)
+				if exact and c[2] == "RightUpLeg": # (his stamp: so high up it falls open, down along the outside of the thigh: make/doorman/thighs.py)
+					var high := smoothstep(1.5, 1.7, thigh)
+					up -= FALLS_OPEN.x * high
+					side += FALLS_OPEN.y * high * c[5]
+					low = lerpf(low, thigh - FALLS_OPEN.z, high)
 			else:
 				up = clampf(minf(thigh - 0.07 * smoothstep(0.1, 0.5, -thigh), hang.x), -1.5, 0.10)
 				low = clampf(minf(shin, lerpf(up, hang.x, 0.6)), -1.7, 0.25)
