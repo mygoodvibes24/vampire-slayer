@@ -22,6 +22,8 @@ var props: StaticBody3D # lamp posts, bins, parked cars: they stop people and bu
 
 
 static func ground_y(x: float, z: float) -> float:
+	if x > 200.0: # (the opening's places lie out there: opening.gd)
+		return 0.16 if x > 600.0 else 0.0
 	var into := minf(absf(x) - WS.ROAD_HALF, absf(z - CROSS_Z) - WS.ROAD_HALF)
 	return WS.CURB * smoothstep(-0.12, 0.12, into)
 

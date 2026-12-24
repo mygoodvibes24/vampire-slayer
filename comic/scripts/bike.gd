@@ -38,6 +38,7 @@ var close := 1.0 # his fists round the grips
 var hand_off := 0.0 # (hero_anim.gd) his right hand is off the grip
 var hang := 0.6 # 0 upright .. 1 low, in the wind
 var watch = null # what he looks at (a place in the world), or null
+var _under := MeshInstance3D.new() # its shadow, on Merrow Street (elsewhere the floor and the road know where it is)
 var _turn := 0.0
 var _t := 0.0
 
@@ -69,6 +70,16 @@ func setup() -> void:
 		parts[n].position = PARTS[n]
 	parts.Fork.add_child(parts.WheelF)
 	parts.WheelF.position = PARTS.WheelF - PARTS.Fork
+	var q := PlaneMesh.new()
+	q.size = Vector2(1.45, 3.1)
+	var m := ShaderMaterial.new()
+	m.shader = load("res://shaders/under.gdshader")
+	m.set_shader_parameter("paint", load("res://assets/street/paint.png"))
+	_under.mesh = q
+	_under.material_override = m
+	_under.top_level = true
+	_under.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(_under)
 	settle()
 
 
@@ -96,6 +107,9 @@ func settle() -> void:
 	parts.WheelR.rotation.x = _turn / RADIUS[1]
 	parts.Stand.rotation.x = (1.0 - down) * 1.75
 	mat.set_shader_parameter("lamp", lit)
+	_under.visible = global_position.x < 200.0
+	if _under.visible:
+		_under.global_transform = Transform3D(Basis(Vector3.UP, yaw), global_position + Basis(Vector3.UP, yaw) * Vector3(0.12 + lean * 0.3, 0.014, 0.03))
 
 
 ## On by a moment: wheels, springs, the shiver of the engine.

@@ -143,7 +143,7 @@ void fragment() {
 		}
 	}
 	vec2 o = (q - him.xy) * vec2(1.0, 1.0); // and he throws his shadow
-	dark = max(dark, him.w * 0.0 + step(0.001, abs(him.y)) * (1.0 - edge(0.30, abs(o.x + him.z * 0.5))) * (1.0 - edge(1.08, abs(o.y))) * 0.9);
+	dark = max(dark, step(0.001, abs(him.y)) * (1.0 - smoothstep(0.72, 1.12, length(vec2((o.x + him.z * 0.5) / 0.33, o.y / 1.25)) + (hand.g - 0.5) * 0.25)) * 0.9);
 	c *= 1.0 - 0.93 * dark;
 	ALBEDO = night(c, p, eye);
 }

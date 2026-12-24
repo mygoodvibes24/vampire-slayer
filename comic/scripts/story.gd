@@ -126,8 +126,8 @@ func _hint(n: String, button: String) -> void:
 		main.touch.show_me = button
 
 
-## From the very beginning, or from one of the fights.
-func begin(n := 0) -> void:
+## From the very beginning, or from one of the fights. `here`: he goes on from where he stands (off his motorcycle).
+func begin(n := 0, here := false) -> void:
 	on = true
 	ended = false
 	fight = n
@@ -136,7 +136,7 @@ func begin(n := 0) -> void:
 		smiled = false
 		rested = false
 	_card.visible = false
-	_place()
+	_place(here)
 	main.traffic.drive(CARS[1 if Settings.phone_mode else 0], main.hero.global_position)
 	_remind = 7.0
 	main._say("Go down Merrow Street to The Lantern" if n == 0 else "Go on down the street", 5.0)
@@ -154,7 +154,7 @@ func stop() -> void:
 
 
 ## He is put before the fight he is at, whole, and they are at their places.
-func _place() -> void:
+func _place(here := false) -> void:
 	var f: Dictionary = FIGHTS[fight]
 	var h: Node3D = main.hero
 	_end_cut()
@@ -162,7 +162,8 @@ func _place() -> void:
 	_won = -1.0
 	_behind.clear()
 	main.traffic.fight = null
-	h.place(Vector3(f.from[0], 0, f.from[1]), f.from[2])
+	if not here:
+		h.place(Vector3(f.from[0], 0, f.from[1]), f.from[2])
 	h.bandages = 2 if fight < 2 or not rested else h.BANDAGES
 	main.hero_hud.reset()
 	main.cam.snap_behind(h.heading)

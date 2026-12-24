@@ -29,6 +29,6 @@ vec3 headlight(vec3 p, vec3 n) {
 	vec3 d = p - beam.xyz;
 	float a = dot(d, beam_way);
 	float r = length(d - beam_way * a) / max(a * 0.26 + 0.35, 0.1);
-	float k = (1.0 - smoothstep(0.55, 1.0, r)) * smoothstep(46.0, 9.0, a) * smoothstep(1.2, 7.0, a) * beam.w * clamp(0.35 - dot(n, normalize(d)) * 1.3, 0.0, 1.0);
-	return vec3(1.0, 0.93, 0.76) * (0.35 * smoothstep(0.10, 0.13, k) + 0.45 * smoothstep(0.38, 0.41, k) + 0.4 * smoothstep(0.70, 0.73, k));
+	float k = (1.0 - smoothstep(0.35, 1.0, r)) * smoothstep(46.0, 9.0, a) * smoothstep(1.5, 9.0, a) * beam.w * clamp(0.35 - dot(n, normalize(d)) * 1.3, 0.0, 1.0);
+	return vec3(1.0, 0.93, 0.76) * (0.35 * smoothstep(0.03, 0.30, k) + 0.45 * smoothstep(0.34, 0.44, k) + 0.4 * smoothstep(0.68, 0.76, k));
 }

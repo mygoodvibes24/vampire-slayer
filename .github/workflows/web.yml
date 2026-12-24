@@ -31,6 +31,7 @@ jobs:
           - { suite: comic vampire, comic: vamp_checks }
           - { suite: comic woman, comic: woman_checks }
           - { suite: comic street, comic: street_checks }
+          - { suite: comic opening, comic: opening_checks }
           - { suite: comic controls, comic: controls_checks }
     name: checks (${{ matrix.suite }})
     steps:

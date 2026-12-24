@@ -272,7 +272,7 @@ func act(n: String, time: float, delta: float) -> void:
 
 
 ## On the motorcycle: `on` (bike.gd) lays his whole pose; his eyes, his breath, his sword and his fists are his own.
-func ride(delta: float, on: Node3D, k: float) -> void:
+func ride(delta: float, on: Node, k: float) -> void:
 	t += delta
 	speed = 0.0
 	_pins.clear()
@@ -283,6 +283,8 @@ func ride(delta: float, on: Node3D, k: float) -> void:
 	_weight = Vector3.ZERO
 	_weight_v = Vector3.ZERO
 	on.lay(self, k)
+	if on.close < 0.0:
+		pistol.twist(delta)
 	fade_in(delta)
 	_eyes(delta)
 	_live(delta)
@@ -292,8 +294,9 @@ func ride(delta: float, on: Node3D, k: float) -> void:
 	_shown_x = model.global_transform
 	sheath.place(delta)
 	pistol.place(delta)
-	pistol._fist.pose(on.close, 0.0, on.close * 0.9)
-	sheath.fist.pose(on.close * (1.0 - on.hand_off * 0.6), 0.0, on.close * 0.9)
+	if on.close >= 0.0: # (else his fists are the sword's and the pistol's as ever)
+		pistol._fist.pose(on.close, 0.0, on.close * 0.9)
+		sheath.fist.pose(on.close * (1.0 - on.hand_off * 0.6), 0.0, on.close * 0.9)
 
 
 # ---------------------------------------------------------------- off the ground

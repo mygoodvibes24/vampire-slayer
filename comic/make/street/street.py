@@ -776,7 +776,7 @@ piece(14.0).add(C.bus(), 0.0, (BUS[0], 0, BUS[1]))
 hard(BUS[0], 1.55, BUS[1], 2.6, 3.1, 12.1, 0.0, on=1)
 for z in (9.0, 13.0, 17.0):
     reds.append([BUS[0] + 1.9, 1.9, z, 0.45])
-BIKE = (7.75, -84.6, 0.34)  # (= scripts/bike.gd PARK: the game puts it there itself, for he comes on it; here it is only solid and throws its shadow)
+BIKE = (7.75, -84.6, 0.34)  # (= scripts/bike.gd PARK: the game puts it there itself, for he comes on it; here it is only solid)
 hard(BIKE[0], 0.55, BIKE[1], 0.75, 1.1, 2.0, BIKE[2])
 steam += [[-1.9, 0.0, -78.5], [5.9, 0.0, -43.5], [-5.6, 0.0, -18.0], [2.2, 0.0, 6.5], [11.5, 0.15, 21.8]]
 
@@ -903,9 +903,7 @@ for k, m in sorted(chunks.items()):
 print("street", total, "triangles; lantern begins", where)
 write_glb(OUT + "/street.glb", chunks)
 write_glb(OUT + "/cars.glb", {k: m for k, m in kinds.items()})
-standing = Mesh()
-standing.add(C.bike(), BIKE[2], (BIKE[0], 0, BIKE[1]))
-light = bake.light({**chunks, "bike": standing}, lamps, reds, OUT + "/light.png")
+light = bake.light(chunks, lamps, reds, OUT + "/light.png")
 r = lambda q: [round(float(a), 3) for a in q]
 with open(PLAN, "w") as fo:
     fo.write("extends RefCounted\n## Written by make/street/street.py: what in Merrow Street is solid, and where its lights are. Do not change it by hand.\n\n")

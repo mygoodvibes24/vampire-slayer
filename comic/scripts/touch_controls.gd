@@ -11,6 +11,8 @@ extends Control
 ## thumb and CAM at the top by Pause: the owner's choice after playing it (Dec 23).
 
 signal cam_pressed
+signal skip_down # (in the opening it is where CAM is elsewhere)
+signal skip_up
 signal pause_pressed
 signal attack_down
 signal attack_up
@@ -62,6 +64,9 @@ var raging := false:
 		if v != raging:
 			raging = v
 			queue_redraw()
+var only: Array = [] # in a scene: just these buttons (and USE), "skip" among them; empty: all of them
+var words := {} # and what is written on them there
+var sticks := true
 var refused := 0.0 # seconds: it was pressed too soon
 var show_me := "": # the button (or "stick", "look") a prompt is about: a ring beats round it
 	set(v):
@@ -106,6 +111,13 @@ func buttons() -> Dictionary:
 		all[n] = [Vector2(r - THUMB[n][0], b - THUMB[n][1]), THUMB[n][2], THUMB[n][3]]
 	if use != "":
 		all["use"] = [Vector2(r - USE[0], b - USE[1]), USE[2], "USE"]
+	if not only.is_empty():
+		all["skip"] = [all.cam[0], all.cam[1], "SKIP"]
+		for n in all.keys():
+			if n != "use" and not n in only:
+				all.erase(n)
+			elif words.has(n):
+				all[n][2] = words[n]
 	return all
 
 
@@ -218,11 +230,15 @@ func _down(id: int, p: Vector2) -> void:
 				heal_down.emit()
 			"cam":
 				cam_pressed.emit()
+			"skip":
+				skip_down.emit()
 			"pause":
 				pause_pressed.emit()
 		queue_redraw()
 		return
 	tapped.emit()
+	if not sticks:
+		return
 	if p.x < size.x * 0.45:
 		if _stick_id < 0:
 			_stick_id = id
@@ -235,6 +251,8 @@ func _down(id: int, p: Vector2) -> void:
 
 
 func _up(id: int) -> void:
+	if _held.get(id, "") == "skip":
+		skip_up.emit()
 	_held.erase(id)
 	_on.erase(id)
 	if id == _attack_id:
@@ -324,9 +342,10 @@ func _draw() -> void:
 		at = Vector2(180 + margins.x, size.y - 170 - margins.w)
 		knob = at
 		a = 0.26
-	_disc(at, STICK_R, Color(0, 0, 0, a * 0.35))
-	_ring(at, STICK_R, Color(white, a * 0.8))
-	_disc(at + (knob - at).limit_length(STICK_R), 38, Color(white, a * 0.75))
+	if sticks:
+		_disc(at, STICK_R, Color(0, 0, 0, a * 0.35))
+		_ring(at, STICK_R, Color(white, a * 0.8))
+		_disc(at + (knob - at).limit_length(STICK_R), 38, Color(white, a * 0.75))
 	var all := buttons()
 	for n in all: # (the round shapes first, all from one picture, then the words: a few draw calls for the lot)
 		var b: Array = all[n]
@@ -361,6 +380,6 @@ func _draw() -> void:
 			for x in [-10.0, 10.0]:
 				draw_rect(Rect2(b[0] + Vector2(x - 4.5, -16), Vector2(9, 32)), Color(white, 0.9))
 		else:
-			var fs := 23 if n == "cam" else 26
+			var fs := 23 if n in ["cam", "skip"] else 26
 			var w := _font.get_string_size(b[2], HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
 			draw_string(_font, b[0] + Vector2(-w * 0.5, fs * 0.36), b[2], HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(white, 0.95 if n != "rage" or rage >= 1.0 or raging else 0.42))

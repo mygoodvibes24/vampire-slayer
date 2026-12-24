@@ -57,7 +57,7 @@ for x, y in ((254, 150), (406, 142), (226, 236), (442, 238), (352, 118), (290, 2
 m.rectangle(S((18, 16), (196, 76)), fill=tone(PAPER, 1.08), outline=INK, width=2 * K)
 m.text(S((107, 36))[0], "HARROW POINT", INK, font(FF + "freefont/FreeSerifBold.ttf", 20), anchor="mm")
 m.text(S((107, 58))[0], "and the river wards", INK, font(FF + "freefont/FreeSerifItalic.ttf", 15), anchor="mm")
-m.text(S((450, 286))[0], "MERROW ST.", red, font(sys.argv[2], 25), anchor="mm")
+m.text(S((450, 286))[0], "MERROW ST.", red, font(sys.argv[3], 27), anchor="mm")
 for x in (155, 310, 465):  # folds
     m.line(S((x, 0), (x, 440)), fill=tone(PAPER, 0.80), width=2 * K)
 m.line(S((0, 220), (620, 220)), fill=tone(PAPER, 0.80), width=2 * K)

@@ -26,6 +26,10 @@ void sky() {
 	vec3 c = mix(mix(vec3(0.050, 0.013, 0.016), vec3(0.155, 0.015, 0.017), toward * toward), vec3(0.022, 0.005, 0.007), smoothstep(0.02, 0.50, d.y));
 	vec2 at = vec2(atan(d.x, d.z) / TAU, acos(clamp(d.y, -1.0, 1.0)) / PI);
 	float cloud = smooth_at(at * vec2(1.5, 1.9) + vec2(0.13, 0.08)).r * 0.78 + smooth_at(at * vec2(5.0, 6.0)).g * 0.22;
+	if (at.x < -0.36) { // (right behind him the picture would meet itself: there both sides grow alike)
+		vec2 o = vec2(-at.x, at.y);
+		cloud = mix(cloud, smooth_at(o * vec2(1.5, 1.9) + vec2(0.13, 0.08)).r * 0.78 + smooth_at(o * vec2(5.0, 6.0)).g * 0.22, smoothstep(-0.37, -0.49, at.x));
+	}
 	c += vec3(0.44, 0.026, 0.024) * exp(-a * 5.6) * mix(1.0, 0.35, smoothstep(0.40, 0.62, cloud));
 	c *= mix(1.15, 0.36, smoothstep(0.34, 0.66, cloud) * 0.8 + smoothstep(0.54, 0.62, cloud) * 0.2);
 	if (a < SIZE + 0.004) {

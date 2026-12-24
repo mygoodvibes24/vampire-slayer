@@ -146,3 +146,12 @@ func tick(delta: float) -> void:
 	var b: Vector3 = bike.global_position - AT
 	mat.set_shader_parameter("bike", Vector4(b.x, b.z, sin(bike.yaw), cos(bike.yaw)))
 	_cone.set_shader_parameter("on", on)
+
+
+## How high the way out lies, `z` in here, and how steep: it goes up from the door.
+func ramp(z: float) -> float:
+	return maxf(-4.6 - z, 0.0) * 0.092
+
+
+func slope(z: float) -> float:
+	return 0.092 * smoothstep(0.8, -0.8, z + 4.6)

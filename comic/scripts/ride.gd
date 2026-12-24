@@ -68,8 +68,9 @@ var rng := RandomNumberGenerator.new()
 var _pos := PackedVector3Array()
 var _yaw := PackedFloat32Array()
 var _turn := 0.0 # radians he points off the road
-var _dodge := 0.0 # m/s across, not the player's will
+var _dodge := 0.0 # how far across he is thrown, not the player's will
 var _dodge_t := 0.0
+var _dodged := {} # the car he is wrenched past
 var _safe := 0.0
 var _scrape := 0.0
 var _way := 0.0
@@ -373,9 +374,9 @@ func _ride(delta: float) -> void:
 	# across: quick to answer, softer the slower he goes
 	var over := clampf(want_x, -1.0, 1.0) * ACROSS * clampf(v / 14.0, 0.0, 1.0)
 	if _dodge_t > 0.0:
-		over = _dodge
+		over = clampf((_dodge - x) * 12.0, -14.0, 14.0)
 	# (a car is kept off before he can get to it, and the road's edge too)
-	_way = lerpf(_way, over, 1.0 - exp(-delta * (11.0 if _dodge_t > 0.0 else 6.5)))
+	_way = lerpf(_way, over, 1.0 - exp(-delta * (18.0 if _dodge_t > 0.0 else 6.5)))
 	x += _way * delta
 	if absf(x) > EDGE:
 		x = clampf(x, -EDGE, EDGE)
@@ -385,7 +386,7 @@ func _ride(delta: float) -> void:
 				scraped.emit(bike.at(Vector3(signf(x) * 0.45, 0.4, 0)))
 			_scrape = 1.0
 			_way = -signf(x) * 1.6
-			_dodge = _way
+			_dodge = signf(x) * (EDGE - 0.35)
 			_dodge_t = 0.22
 			knock = maxf(knock, 0.35)
 			v *= 1.0 - minf(delta * 9.0, 0.12)
@@ -401,7 +402,7 @@ func _ride(delta: float) -> void:
 	bike.global_position = p.origin
 	bike.yaw = yaw_at(s) + _turn + wob * 0.5
 	bike.lean = lean + wob
-	bike.steer = clampf(bend_at(s) * 1.3 + (want_x if _dodge_t <= 0.0 else signf(_dodge)) * 0.05 - wob * 1.6, -0.3, 0.3)
+	bike.steer = clampf(bend_at(s) * 1.3 + (want_x if _dodge_t <= 0.0 else signf(_dodge - x)) * 0.05 - wob * 1.6, -0.3, 0.3)
 	bike.pitch = lerpf(bike.pitch, clampf((want_v - v) * 0.006, -0.03, 0.045), 1.0 - exp(-delta * 5.0))
 	bike.speed = v
 	bike.shake = 1.0
@@ -448,22 +449,22 @@ func _others(delta: float) -> void:
 		var gap := maxf(absf(dx) - wide, 0.0)
 		if absf(ds) < long:
 			c.least = minf(c.least, gap)
-			seen.worst = minf(seen.worst, maxf(absf(dx) - wide, absf(ds) - long))
 			if absf(dx) < wide + 0.04: # (never through it, whatever happened)
 				var to := -signf(dx) if dx != 0.0 else -1.0
 				x = c.x + to * (wide + 0.04)
 				if absf(x) > EDGE: # (no room there: the car gives way)
 					x = clampf(x, -EDGE, EDGE)
 					c.x = x - to * (wide + 0.04)
+			seen.worst = minf(seen.worst, maxf(absf(c.x - x) - wide, absf(ds) - long)) # (as it is drawn)
 		elif ds > 0.0 and closing > 0.5 and absf(dx) < wide + 0.12:
 			var t := (ds - long) / closing
 			if t < 1.6 and not c.horn and c.want < 0.0:
 				c.horn = true
 				honked.emit(place(c.s, c.x, 0.8).origin)
-			if t < WARNED and _dodge_t <= 0.0 and v > 3.0:
+			if t < WARNED and (_dodge_t <= 0.0 or c != _dodged) and v > 3.0:
 				_wrench(c, dx, wide)
-			elif t < 0.02:
-				v = minf(v, maxf(c.v, 0.0))
+			elif t < 0.05: # (there was no room: he brushes past it, slowly)
+				v = minf(v, maxf(c.v, 5.5))
 		if ds < -long and not c.passed:
 			c.passed = true
 			if c.least < NEAR and v > 12.0 and not auto and _safe <= 0.0:
@@ -482,8 +483,10 @@ func _wrench(c: Dictionary, dx: float, wide: float) -> void:
 	if absf(target) > EDGE or cars.any(func(o): return o != c and absf(o.x - target) < o.half.x + HIS + 0.1 and absf(o.s - c.s) < 9.0):
 		to = -to
 		target = c.x + to * (wide + 0.30)
-	_dodge = clampf((target - x) / (WARNED * 0.62), -13.0, 13.0)
-	_dodge_t = WARNED * 0.72
+	_dodge = target - to * 0.12
+	_dodge = clampf(_dodge, -EDGE, EDGE)
+	_dodge_t = WARNED + 0.12
+	_dodged = c
 	c.x = c.x - to * 0.12
 	c.brakes = 1.0
 	if auto:

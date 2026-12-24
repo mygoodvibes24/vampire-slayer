@@ -21,6 +21,7 @@ const Traffic = preload("res://scripts/traffic.gd")
 const Story = preload("res://scripts/story.gd")
 const ControlsPage = preload("res://scripts/controls_page.gd")
 const Bike = preload("res://scripts/bike.gd")
+const Opening = preload("res://scripts/opening.gd")
 const MOUSE_LOOK := 0.0023
 const TOUCH_LOOK := 0.0042
 const PAD_LOOK := 2.4
@@ -77,6 +78,9 @@ var _heart := 0.0
 var _beats := 0
 var traffic: Traffic
 var story: Story
+var opening: Opening
+var told_stick := Vector2.ZERO # what the player asks, whoever listens (the opening does)
+var told_run := false
 var bike: Bike # his motorcycle, by the kerb where he begins
 
 
@@ -158,6 +162,12 @@ func _ready() -> void:
 	story = Story.new()
 	add_child(story)
 	story.setup(self)
+	opening = Opening.new()
+	add_child(opening)
+	opening.setup(self)
+	touch.skip_down.connect(opening.skip_down)
+	touch.skip_up.connect(opening.skip_up)
+	touch.use_down.connect(opening.use)
 	Settings.changed.connect(_layout)
 	Input.joy_connection_changed.connect(func(_dev, there): if not there: hero.attack_clear()) # (nothing stays pressed)
 	get_viewport().size_changed.connect(_layout)
@@ -179,6 +189,10 @@ func _ready() -> void:
 	for v in warm:
 		if v.alive():
 			v._wear(v.mat)
+	if stage == "street" and Opening.wanted():
+		opening.begin()
+		_layout()
+		await opening.warm()
 	if OS.has_feature("web"):
 		JavaScriptBridge.eval("window.vsReady && window.vsReady()", true)
 
@@ -246,7 +260,14 @@ func _one(n: String, who: String, look: int) -> Vampire:
 
 ## From the start: "street" (the story, from its first fight or another), "dummies", or "fight" with the first, second
 ## or third lot of vampires: the men, "woman" or "mixed".
-func begin(what: String, first := 0, who := "men") -> void:
+## (`here`: from where he stands. "lair": from the very first picture, opening.gd)
+func begin(what: String, first := 0, who := "men", here := false) -> void:
+	opening.stop()
+	if what == "lair":
+		begin("street")
+		opening.begin("lair")
+		_layout()
+		return
 	stage = what
 	var hunt := what != "dummies"
 	_lost = -1.0
@@ -278,7 +299,7 @@ func begin(what: String, first := 0, who := "men") -> void:
 		pack.on = hunt
 	hero_hud.visible = hunt
 	if what == "street":
-		story.begin(first)
+		story.begin(first, here)
 	elif hunt:
 		_again(first)
 	else:
@@ -387,6 +408,14 @@ func _fight(delta: float) -> void:
 
 ## He lies dead: any button at all, and the same fight begins anew.
 func _input(e: InputEvent) -> void:
+	if opening.on and not get_tree().paused and Controls.press(e):
+		sound.start()
+		if opening.pressed():
+			touch.reset()
+			_grab_mouse()
+			_layout()
+			get_viewport().set_input_as_handled()
+			return
 	if story.cutting() and not get_tree().paused and Controls.press(e, true):
 		story.skip()
 		get_viewport().set_input_as_handled()
@@ -431,7 +460,7 @@ func _pause_menu() -> void:
 	for c: VBoxContainer in cols:
 		c.add_theme_constant_override("separation", 12)
 		two.add_child(c)
-	for k in [[0, "Go on", "", 0], [0, "Merrow Street, from the start", "street", 0], [0, "Controls", "controls", 0], [1, "Fight one vampire", "fight", 0], [1, "Fight a group", "fight", 1], [1, "The woman in red", "fight", 0, "woman"], [1, "Two men, two women", "fight", 0, "mixed"], [1, "Practice dummies", "dummies", 0]]:
+	for k in [[0, "Go on", "", 0], [0, "Merrow Street, from the start", "street", 0], [0, "Controls", "controls", 0], [1, "From the lair", "lair", 0], [1, "Fight one vampire", "fight", 0], [1, "Fight a group", "fight", 1], [1, "The woman in red", "fight", 0, "woman"], [1, "Two men, two women", "fight", 0, "mixed"], [1, "Practice dummies", "dummies", 0]]:
 		var b := Button.new()
 		b.text = k[1]
 		b.custom_minimum_size = Vector2(410, 62)
@@ -603,7 +632,7 @@ func _shot(from: Vector3, to: Vector3, who: Node, _zone: String, normal: Vector3
 func _layout() -> void:
 	var m: Vector4 = Settings.safe_margins()
 	touch.margins = m
-	touch.visible = Settings.phone_mode and not get_tree().paused and not story.ended and not story.cutting()
+	touch.visible = Settings.phone_mode and not get_tree().paused and not story.ended and not story.cutting() and opening.part != "title"
 	toast.offset_top = 34 if stage == "dummies" else 104 # (clear of what he has left)
 	hero_hud.margins = m
 	hero_hud.phone = Settings.phone_mode
@@ -681,7 +710,10 @@ func _unhandled_input(e: InputEvent) -> void:
 	if not Settings.phone_mode and e is InputEventMouseButton and e.pressed and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
 		_grab_mouse()
 	for q in does:
-		_does(q[0], q[1], q[2])
+		if opening.on:
+			opening.does(q[0], q[1])
+		else:
+			_does(q[0], q[1], q[2])
 	if e is InputEventMouseMotion and not Settings.phone_mode and _quiet <= 0.0 and (Input.mouse_mode == Input.MOUSE_MODE_CAPTURED or e.button_mask != 0):
 		_look((e.relative as Vector2).limit_length(160.0) * MOUSE_LOOK)
 
@@ -797,6 +829,10 @@ func _process(delta: float) -> void:
 		fps.text = "%d fps" % Engine.get_frames_per_second()
 	if get_tree().paused:
 		return
+	if opening.on:
+		_open(delta)
+		return
+	opening.after(delta)
 	if stage != "dummies":
 		_fight(delta)
 		story.tick(delta)
@@ -857,11 +893,41 @@ func _process(delta: float) -> void:
 		sound.roll(near_ones)
 	else:
 		sound.roll([])
+	_free_mouse()
+	_under_them()
+
+
+## The opening has the stage: it is told what the player does, and has its own cameras.
+func _open(delta: float) -> void:
+	told_stick = Controls.walk()
+	told_run = Controls.runs()
+	if Settings.phone_mode:
+		if touch.stick.length() > told_stick.length():
+			told_stick = touch.stick
+		told_run = told_run or touch.run_on
+		var l := touch.take_look() * TOUCH_LOOK
+		if l != Vector2.ZERO:
+			_look(l)
+	var turn: Vector2 = Controls.look()
+	if turn != Vector2.ZERO:
+		_look(turn * turn.length() * PAD_LOOK * delta)
+	sound.beat = 0.0
+	sound.roll([])
+	opening.tick(delta)
+	_free_mouse()
+	_under_them()
+
+
+func _free_mouse() -> void:
 	if not Settings.phone_mode and not story.ended: # (the browser's own Esc frees the mouse without a key event: that is Pause)
 		if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 			_locked = true
 		elif _locked:
 			_pause()
+
+
+## The dark under everybody's feet.
+func _under_them() -> void:
 	var p := hero.global_position
 	var l := [Vector4(p.x, street.ground_y(p.x, p.z), p.z, clampf(1.0 - (p.y - street.ground_y(p.x, p.z)) * 0.8, 0.25, 1.0))]
 	for v in folk.filter(func(o): return o.visible and (not o in vampires or o.model.visible)):
