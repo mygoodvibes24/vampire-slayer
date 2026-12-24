@@ -6,6 +6,7 @@ uniform vec3 key_dir = vec3(-0.62, 0.62, 0.48); // from the viewer
 uniform vec3 red_dir = vec3(-0.30, 0.45, 0.85); // in the world: the moon
 uniform vec3 blue_dir = vec3(0.90, 0.30, -0.35);
 uniform vec3 warm = vec3(1.0, 0.97, 0.95); // the light it stands in
+uniform vec3 cold = vec3(0.36, 0.46, 0.60); // the light at its other edge
 uniform float sky = 1.0; // how red what it mirrors is
 uniform float lamp = 0.0; // the headlamp and the red one
 varying vec3 wn;
@@ -89,7 +90,7 @@ void fragment() {
 		float r2 = edge(0.70, rim * near * clamp(smoothstep(0.1, 0.6, dot(n, normalize(blue_dir))) * 1.25, 0.0, 1.06));
 		float deep = k == 20 ? 0.25 : 1.0;
 		c = mix(c, vec3(0.70, 0.075, 0.062) * (0.55 + sqrt(base.g)), r1 * deep * mix(0.6, 1.0, sky));
-		c = mix(c, vec3(0.36, 0.46, 0.60) * (0.5 + sqrt(base.g)), r2 * 0.85 * deep);
+		c = mix(c, cold * (0.5 + sqrt(base.g)), r2 * 0.85 * deep);
 	}
 	ALBEDO = c;
 }
