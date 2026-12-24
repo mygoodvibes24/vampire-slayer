@@ -35,6 +35,7 @@ const CLIPS := ["ref_doorman_grab", "ref_doorman_lift", "ref_doorman_loose", "re
 const LANDS := {GRAB: [1.02, 1.20], BACK: [0.68, 0.94], SWEEP: [0.86, 1.18], STAMP: [0.87, 0.90]}
 const OPEN := {GRAB: [1.24, 2.46], LOOSE: [0.10, 1.40], BACK: [0.96, 1.72], SWEEP: [1.22, 2.12], STAMP: [0.98, 1.72]}
 const AIMS := {GRAB: 0.86, BACK: 0.58, SWEEP: 0.74, STAMP: 0.70, PULL: 0.4} # till then he turns with him
+const REACHES := Rect2(-2.1, 24.4, 10.3, 15.2) # x, z: the ground of the fight, an arm within
 const STEPS := {GRAB: [0.92, 1.12], BACK: [0.58, 0.78], SWEEP: [0.76, 0.96]} # his foot is off the ground: it goes as far as it has to
 const HURTS := {GRAB: 22.0, BACK: 18.0, SWEEP: 15.0, STAMP: 16.0}
 const LET_GO := 1.56 # of the lift: Dominic leaves his hand
@@ -50,7 +51,8 @@ const DOWN := 2.5 # seconds on his knee
 const LAST := Vector3(11.2, 0, 32.0) # before his doors: there he goes down the third time
 const MOST_ON_KNEE := 0.30 # so much of the next meter can be cut out of him there
 
-var ground := Rect2(-5.0, 23.7, 15.0, 16.7) # x, z: he goes no farther from his door than this
+var fence := Rect2(-4.0, 22.5, 14.1, 19.0) # x, z: and Dominic no farther than this (door_fight.gd sets it)
+var ground := Rect2(-2.8, 23.7, 12.8, 16.7) # x, z: he goes no farther from his door than this
 var fights := false
 var meter := 0.0 # 0..1
 var knees := 0
@@ -402,9 +404,13 @@ func clear_place(p: Vector3) -> Vector3:
 	p.z = clampf(p.z, ground.position.y, ground.end.y)
 	if p.x > 9.3 and absf(p.z - 32.0) > 1.7:
 		if absf(p.z - 32.0) < 3.4:
-			p.x = 9.3
+			p.x = 9.0 if fights and not _fetches else 9.3
 		else:
 			p.x = minf(p.x, 8.7)
+	if fights and state in [GRAB, LIFT]: # (never so near an edge that he would hold him out over it)
+		var here := global_position
+		p.x = clampf(p.x, minf(REACHES.position.x, here.x), maxf(REACHES.end.x, here.x))
+		p.z = clampf(p.z, minf(REACHES.position.y, here.z), maxf(REACHES.end.y, here.z))
 	return p
 
 
@@ -449,7 +455,7 @@ func _think(delta: float) -> void:
 				if _nears < 1.5:
 					walk_to(clear_place(hero.global_position - to.normalized() * 1.2))
 					return
-				_next = GRAB
+				_next = GRAB if _holds(to.normalized()) else SWEEP if post else BACK
 			strike(_next)
 			return
 	if d > 1.85:
@@ -462,12 +468,23 @@ func _think(delta: float) -> void:
 		guard()
 
 
+## Is there ground under the place where he would hold him up?
+func _holds(way: Vector3) -> bool:
+	var at := hero.global_position - way * 1.4
+	at.x = clampf(at.x, REACHES.position.x, REACHES.end.x)
+	at.z = clampf(at.z, REACHES.position.y, REACHES.end.y)
+	at += way * 1.85
+	return fence.has_point(Vector2(at.x, at.z))
+
+
 ## Two grabs first, so that one learns what they are; then one or the other, never three times the same.
 func _choose(d: float) -> int:
 	var round_ := SWEEP if post else BACK
 	var blows := _did.filter(func(q): return q != STAMP)
 	if d < 1.25 and not post: # (too near for his hand to close on him)
 		return BACK
+	if not _holds(((hero.global_position - global_position) * Vector3(1, 0, 1)).normalized()):
+		return round_
 	if blows.size() < 2 and not post:
 		return GRAB
 	if post and not SWEEP in blows:

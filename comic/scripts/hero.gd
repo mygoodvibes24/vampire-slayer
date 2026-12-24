@@ -470,6 +470,8 @@ func _hangs(delta: float) -> void:
 	var neck: Vector3 = anim.bone_at("neck").origin * model.scale.x
 	var at := hand - Vector3.UP * (neck.y - 0.02) - Vector3(neck.x, 0, neck.z).rotated(Vector3.UP, heading)
 	at -= to.normalized() * Vector3(1, 0, 1) * 0.09
+	at.x = clampf(at.x, held_by.fence.position.x, held_by.fence.end.x)
+	at.z = clampf(at.z, held_by.fence.position.y, held_by.fence.end.y)
 	at.y = maxf(at.y, Street.ground_y(at.x, at.z))
 	global_position = global_position.lerp(at, 1.0 - exp(-(9.0 + 60.0 * minf(_held_t * 3.0, 1.0) + 240.0 * clampf(_held_t - 0.9, 0.0, 0.5)) * delta))
 	global_position.y = maxf(global_position.y, Street.ground_y(global_position.x, global_position.z)) # (over the kerb)

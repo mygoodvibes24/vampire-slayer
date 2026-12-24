@@ -125,6 +125,8 @@ func watch() -> void:
 	if d.part == d.FIGHT:
 		var a: Rect2 = d.AREA.grow(0.02)
 		out += 0 if a.has_point(Vector2(p.x, p.z)) else 1
+		if OS.has_environment("SAY") and v.global_position.x > 8.95 and not v.ends and absf(v.global_position.z - 32.0) > 3.4 and _count % 5 == 0:
+			print("    houses %s %s %.2f" % [v.global_position, v.names[v.state], v._t])
 		if OS.has_environment("SAY") and not a.has_point(Vector2(p.x, p.z)):
 			print("    out %s st %d act %s held %s air %s" % [p, h.state, h._act, h.held_by != null, h.leap.air])
 		if p.distance_to(v.global_position) < 20.0 and not v.ends:
@@ -138,7 +140,7 @@ func watch() -> void:
 		if main.cam.current and main.get_world_3d().direct_space_state.intersect_shape(_ball, 1).size() > 0:
 			in_wall += 1
 			if OS.has_environment("SAY"):
-				print("    wall cam %s hero %s inside %s him %s" % [c, p, main.cam.inside, v.global_position])
+				print("    wall cam %s hero %s inside %s him %s %s %.2f" % [c, p, main.cam.inside, v.global_position, v.names[v.state], v._t])
 			walls = "; last with Dominic at %s" % p
 		if v.striking():
 			warned += 1

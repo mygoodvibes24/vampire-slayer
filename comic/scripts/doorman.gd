@@ -81,7 +81,7 @@ func place(at: Vector3, facing: float) -> void:
 	_root = BodyAnim.at(_clips[GUARD].root, 0.0)
 	_boot.clear()
 	for s in ["Left", "Right"]:
-		_boot[s] = {"at": _wants(s), "on": true, "from": Vector3.ZERO, "k": 0.0, "mends": false}
+		_boot[s] = {"at": _wants(s), "on": true, "from": Vector3.ZERO, "k": 0.0, "mends": false, "falls": false, "real": Vector3.ZERO}
 	_pose(0.0)
 
 
@@ -196,6 +196,7 @@ func _boots(delta: float) -> void:
 			b.k += delta / (STEP if state == GUARD else HASTY)
 			if b.k >= 1.0 or not stands:
 				b.mends = false
+				b.falls = false
 				b.on = stands
 				b.from = b.at - want
 				if stands:
@@ -205,9 +206,16 @@ func _boots(delta: float) -> void:
 			b.at = (b.from as Vector3).lerp(want, smoothstep(0.0, 1.0, b.k))
 			continue
 		if stands:
-			if not b.on:
+			if not b.on and _t < 0.1: # (where it really was a picture ago)
+				b.at = Vector3(b.real.x, 0, b.real.z)
+			if not b.on and ((b.at - want) * Vector3(1, 0, 1)).length() > 0.03: # (caught in the middle of a step: it comes down, it does not jump there)
+				b.mends = true
+				b.falls = true
+				b.k = 0.5
+				b.from = (b.at as Vector3) * 2.0 - want
+			elif not b.on:
 				b.on = true
-				b.at = want + (b.from as Vector3) * 0.0
+				b.at = want
 				stepped.emit(want)
 			elif not other.mends and ((b.at - want) * Vector3(1, 0, 1)).length() > (OFF if state == GUARD else FAR_OFF) or state == GUARD and ((b.at - want) * Vector3(1, 0, 1)).length() > FAR_OFF:
 				b.mends = true
@@ -238,8 +246,16 @@ func _pose(delta: float) -> void:
 		var low := Street.ground_y(b.at.x, b.at.z) - global_position.y
 		if not b.on: # (its toe hangs as it swings: over the ground, never through it)
 			low += maxf(0.012 - ball.y - (anim.bone_at(s + "ToeBase").basis * (_toe[s] as Vector3)).y, 0.0)
-		places[s] = Vector3(p.x, ball.y + low + (0.085 * sin(PI * b.k) if b.mends else 0.0), p.z)
+		places[s] = Vector3(p.x, ball.y + low + (0.085 * sin(PI * b.k) if b.mends and not b.falls else 0.0), p.z)
 	anim.balls_to(places)
+	for s in _boot:
+		_boot[s].real = model.global_transform * anim.bone_at(s + "ToeBase").origin
+		var b: Dictionary = _boot[s]
+		if b.on and not b.mends and delta > 0.0 and ((b.at - b.real) * Vector3(1, 0, 1)).length() > 0.02: # (his leg was too short, it is off the ground: the rest is a step)
+			b.mends = true
+			b.falls = true
+			b.k = 0.5
+			b.from = Vector3(b.real.x, 0, b.real.z) * 2.0 - b.at
 	anim.show_pose()
 	var want := _claw()
 	open = want.x if delta <= 0.0 else move_toward(open, want.x, delta * 5.0)

@@ -20,7 +20,7 @@ const FROM := Vector3(5.6, 0, 31.2) # and Dominic, when it begins
 const FROM_YAW := PI * 0.5
 const NEAR := 11.5 # metres from the door: they see him come
 const BREATH := 2.4 # seconds after the last of the four
-const AREA := Rect2(-6.2, 22.5, 16.3, 19.0) # x, z: nobody leaves it while it lasts
+const AREA := Rect2(-4.0, 22.5, 14.1, 19.0) # x, z: nobody leaves it while it lasts (and the camera keeps clear of the houses opposite)
 const GATE := 2 # the third of those walls, along the houses, goes when the doors are open
 const EXTRA := 32 # the layer of those walls: only Dominic minds them
 const SHOTS := [2.5, 5.5, 8.6] # when each picture of the scene ends
@@ -105,6 +105,7 @@ func _make() -> void:
 	if him != null:
 		return
 	him = Keeper.new()
+	him.fence = AREA
 	him.hero = main.hero
 	him.process_mode = Node.PROCESS_MODE_PAUSABLE
 	main.add_child(him)
