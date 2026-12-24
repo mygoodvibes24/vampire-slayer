@@ -2,6 +2,10 @@
 // lines; light in hard steps with strokes between them; bricks, glass, signs by `kind`.
 #include "res://shaders/street.gdshaderinc"
 uniform sampler2D signs : filter_linear_mipmap_anisotropic, repeat_disable;
+#ifdef OWN_LIGHT
+#include "res://shaders/ride_light.gdshaderinc"
+uniform sampler2D papers : source_color, filter_linear_mipmap_anisotropic, repeat_disable;
+#endif
 varying vec3 wp;
 varying vec3 wn;
 varying vec3 tone;
@@ -12,8 +16,13 @@ float h2(vec2 q) { vec3 a = fract(vec3(q.xyx) * 0.1031); a += dot(a, a.yzx + 33.
 vec3 drawn(vec2 uv, vec2 size, vec3 eye) {
 	vec3 n = normalize(wn);
 	int k = int(kind + 0.5);
+#ifdef OWN_LIGHT
+	vec3 at = abs(normalize(ln)); // (as the thing itself stands: the road turns)
+	vec2 u = at.x > 0.6 ? lp.zy : (at.z > 0.6 ? lp.xy : lp.xz);
+#else
 	vec3 at = abs(n);
 	vec2 u = at.x > 0.6 ? wp.zy : (at.z > 0.6 ? wp.xy : wp.xz); // metres along it
+#endif
 	float far = length(eye - wp);
 	vec3 hand = texture(paint, u * vec2(0.21, 0.21) + n.xz * 0.37).rgb;
 	vec3 big = texture(paint, u * 0.052 + n.zx * 0.21).rgb;
@@ -22,9 +31,14 @@ vec3 drawn(vec2 uv, vec2 size, vec3 eye) {
 	vec3 own = vec3(0.0); // and what shines by itself
 
 	// --- the light
+#ifdef OWN_LIGHT
+	float at_wall = 0.0;
+	vec3 l = lamps_at(way, wp.y, n);
+#else
 	float at_wall = step(11.0, abs(wp.x));
 	vec3 l = at_wall > 0.5 ? light_at(wp.x > 0.0 ? 0.0 : 1.0, wp.y, wp.z) : light_at(2.0, wp.x + 12.8, wp.z);
 	if (abs(wp.x) > 15.5 || abs(wp.z + 56.0) < 8.6 && at_wall > 0.5) { l *= vec3(0.55, 0.5, 1.0) * smoothstep(36.0, 13.0, abs(wp.x)); }
+#endif
 	float up = n.y;
 	float turned = 0.62 + 0.38 * n.y + 0.22 * at.x;
 	float lamp = l.r * turned + (hand.r - 0.5) * 0.20;
@@ -123,6 +137,10 @@ vec3 drawn(vec2 uv, vec2 size, vec3 eye) {
 	} else if (k == 22) { // striped cloth
 		float t = u.x / 0.62;
 		c = mix(c, vec3(0.30, 0.285, 0.28), edge(0.5, abs(fract(t) - 0.5) * 2.0) * 0.85);
+#ifdef OWN_LIGHT
+	} else if (k == 40) { // the board before the city
+		c = texture(papers, uv).rgb * 0.55;
+#endif
 	} else if (k >= 64) { // letters
 		vec2 q = uv / max(size, vec2(0.01));
 		float a = texture(signs, vec2(q.x, (float(k - 64) + 1.0 - clamp(q.y, 0.02, 0.98)) / 16.0)).r;
@@ -155,6 +173,9 @@ vec3 drawn(vec2 uv, vec2 size, vec3 eye) {
 	float value = dot(c, vec3(0.40, 0.42, 0.18));
 	vec3 o = c * lit * lightc * 1.9 * (1.0 - gone) + redlight * (0.05 + 0.95 * value + 0.10 * sqrt(value)) * (1.0 - gone) + own;
 
+#ifdef OWN_LIGHT
+	o += headlight(wp, n) * (c * 2.1 + 0.02) * (1.0 - gone * 0.7);
+#endif
 	// --- ink
 	vec2 px = fwidth(uv);
 	float p1 = max(px.x, px.y);

@@ -160,6 +160,10 @@ for k, (x, hh, mm, col) in enumerate(((694, 7.9, 9, (214, 204, 178)), (826, 7.88
         u = np.array([np.sin(a), -np.cos(a)])
         d.line(S(tuple(np.array([x, y]) - u * r * 0.12), tuple(np.array([x, y]) + u * r * l)), fill=INK, width=int(w * K))
     d.ellipse(S((x - 4, y - 4), (x + 4, y + 4)), fill=INK)
+# the board beside the road into the city (ride.py): 0..620 x 446..508
+d.rectangle(S((0, 444), (620, 512)), fill=(150, 142, 128))
+d.rectangle(S((5, 449), (615, 507)), outline=INK, width=2 * K)
+d.text(S((310, 479))[0], "HARROW POINT  2 MILES", INK, font(FF + "freefont/FreeSerifBold.ttf", 44), anchor="mm")
 im = im.resize((1024, 512), Image.LANCZOS)
 a = np.asarray(im).astype(float)
 a *= rng.normal(1.0, 0.025, a.shape[:2])[..., None]
