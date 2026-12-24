@@ -455,17 +455,23 @@ func lifted(who: Node3D) -> bool:
 
 
 ## It hangs him where its hand is. Any button often enough, or a shot, and he is loose.
+var _hand_was := Vector3.ZERO
+
+
 func _hangs(delta: float) -> void:
 	_held_t += delta
 	var to := held_by.global_position - global_position
 	heading = lerp_angle(heading, atan2(to.x, to.z), 1.0 - exp(-14.0 * delta))
 	model.rotation.y = heading
 	var hand: Vector3 = held_by.palm()
+	var went := hand - _hand_was if _held_t > 0.4 else Vector3.ZERO # (it goes on while he follows it)
+	_hand_was = hand
+	hand += went.limit_length(0.25)
 	var neck: Vector3 = anim.bone_at("neck").origin * model.scale.x
 	var at := hand - Vector3.UP * (neck.y - 0.02) - Vector3(neck.x, 0, neck.z).rotated(Vector3.UP, heading)
 	at -= to.normalized() * Vector3(1, 0, 1) * 0.09
 	at.y = maxf(at.y, Street.ground_y(at.x, at.z))
-	global_position = global_position.lerp(at, 1.0 - exp(-(9.0 + 60.0 * minf(_held_t * 3.0, 1.0)) * delta))
+	global_position = global_position.lerp(at, 1.0 - exp(-(9.0 + 60.0 * minf(_held_t * 3.0, 1.0) + 240.0 * clampf(_held_t - 0.9, 0.0, 0.5)) * delta))
 	anim.throat = held_by.wrist() if not _held_shot else null
 	if _held_shot:
 		pistol.draw()

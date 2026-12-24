@@ -612,13 +612,13 @@ func _finishing(delta: float) -> void:
 		if not _said.has("low_t"):
 			_said["low_t"] = _t
 		var k: float = smoothstep(0.0, 3.5, _t - float(_said["low_t"]))
-		_shot_at(Vector3(11.75, 0.55, 33.0).lerp(Vector3(12.1, 0.62, 32.75), k), Vector3(14.9, 0.95, 31.95).lerp(Vector3(14.9, 0.62, 31.95), k), 42.0)
+		_shot_at(Vector3(11.0, 0.75, 33.0).lerp(Vector3(12.0, 0.80, 32.75), k), Vector3(14.9, 1.15, 31.95).lerp(Vector3(14.9, 0.62, 31.95), k), 42.0)
 	if _said.has("wide") and him.lies():
 		_burnt = maxf(_burnt, 0.0) + delta
-		if _burnt > 0.45 and _once("ash"):
+		if _burnt > 0.15 and _once("ash"):
 			main.effects.burn(him)
 			main.sound.play("burn", him.middle(), 3.0, 0.8)
-		him.burn(clampf((_burnt - 0.45) / 2.3, 0.0, 1.0))
+		him.burn(clampf((_burnt - 0.15) / 2.6, 0.0, 1.0))
 		if _burnt > 1.5 and _once("ash2"):
 			main.effects.burn(him)
 	hud.tick(delta)
@@ -628,6 +628,7 @@ func _finishing(delta: float) -> void:
 
 func _doors_burst() -> void:
 	_said["wide"] = true
+	him.lit(true)
 	_leaf_to = 1.0
 	_leaf_v = 11.0
 	_stiff = 70.0

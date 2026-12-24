@@ -91,6 +91,7 @@ var _jolt_v := Vector3.ZERO
 var _raged := false # this rage has brought him down already
 var _tempo := 1.0
 var _reeled := 0.0
+var _fetch_t := 0.0
 var _fetches := false # he is on his way to the post
 var _hold_t := 0.0
 var _far := {} # how far the hand comes, from where the clip begins
@@ -163,6 +164,7 @@ func ready_up() -> void:
 	fights = false
 	_brass_k = 0.0
 	_fetches = false
+	_fetch_t = 0.0
 	_raged = false
 	_did.clear()
 	_next = -1
@@ -176,6 +178,7 @@ func ready_up() -> void:
 	body.process_mode = Node.PROCESS_MODE_INHERIT
 	(body.get_child(0) as CollisionShape3D).set_deferred("disabled", false)
 	_veil = 0.0
+	lit(false)
 
 
 # ---------------------------------------------------------------- one of the folk
@@ -407,7 +410,7 @@ func clear_place(p: Vector3) -> Vector3:
 
 func _think(delta: float) -> void:
 	if not fights or hero == null or hero.dead():
-		if state == WALK:
+		if state == WALK and fights:
 			guard()
 		return
 	_rest -= delta
@@ -420,10 +423,14 @@ func _think(delta: float) -> void:
 	if not post and progress() >= 1.5 and not _fetches:
 		_fetches = true
 	if _fetches:
+		_fetch_t += delta
 		var at := post_at + Vector3(-0.62, 0, -0.42) # (it stands before his right hand, he looks at the wall)
-		if _flat(at - global_position) < 0.55 and state != PULL:
+		if _flat(at - global_position) < 0.55 or _fetch_t > 6.0 and _flat(at - global_position) < 1.0 or _fetch_t > 12.0:
+			if state == WALK:
+				guard()
 			yaw = lerp_angle(yaw, atan2(post_at.x - global_position.x, post_at.z - global_position.z) + 0.50, 1.0 - exp(-6.0 * delta))
 			if absf(wrapf(atan2(post_at.x - global_position.x, post_at.z - global_position.z) + 0.50 - yaw, -PI, PI)) < 0.12:
+				_fetch_t = 0.0
 				_fetches = false
 				_begin(PULL, 0.0, 0.30)
 		else:
@@ -563,7 +570,7 @@ func _turns(delta: float) -> void:
 			guard()
 		else:
 			yaw += clampf(wrapf(atan2(way.x, way.z) - yaw, -PI, PI) * 3.0, -TURN * 1.7, TURN * 1.7) * delta
-	elif fights and state == GUARD:
+	elif fights and state == GUARD and not _fetches:
 		var off := _way_to(hero.global_position)
 		if absf(off) > 0.10:
 			yaw += clampf(off * 4.0, -1.9, 1.9) * delta
@@ -730,6 +737,12 @@ func _falls() -> void:
 	if _t > 3.24 and not _done.has("down"):
 		_done["down"] = true
 		lay_down.emit()
+
+
+## In his open doors all the light of the club falls on him.
+func lit(yes: bool) -> void:
+	mat.set_shader_parameter("gain", 3.2 if yes else 1.25)
+	mat.set_shader_parameter("red_dir", Vector3(-0.35, 0.85, 0.40) if yes else Vector3(-0.95, 0.15, -0.35))
 
 
 ## How far he is burnt, 0..1; gone at the end.
