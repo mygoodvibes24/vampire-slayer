@@ -311,11 +311,12 @@ func _playing(delta: float) -> void:
 		him.brisk = 1.7
 		him.walk_to(Vector3(10.0, 0, 32.4))
 	if _t > SHOTS[1] and _once("near"):
-		him.begin(Vector3(8.0, 0, 33.05), HOME_YAW - 0.12)
-		h.place(Vector3(7.3, 0, 30.35), FROM_YAW - 0.35)
+		him.begin(Vector3(7.1, 0, 33.05), HOME_YAW - 0.22)
+		h.place(Vector3(7.55, 0, 30.85), FROM_YAW - 0.55)
 		him.reach()
 		_leaf_to = 0.0
 		_leaf = 0.0
+		main.street.open_doors(0.0)
 		_want = [0.8, 0.0]
 		main.sound.play("growl", him.face_at(), 3.0, 0.6)
 	if _t > SHOTS[1] + 0.35 and _once("line"):
@@ -339,7 +340,7 @@ func _look() -> void:
 		_shot_at(Vector3(7.7 - 0.5 * k, 0.45, 33.3), Vector3(13.0 - 1.5 * k, 2.05 + 0.1 * k, 32.0), 40.0)
 	else:
 		var k: float = (_t - SHOTS[1]) / (SHOTS[2] - SHOTS[1])
-		_shot_at(Vector3(3.75 + 0.2 * k, 0.40, 31.95), Vector3(9.0, 1.72, 32.05), 52.0)
+		_shot_at(Vector3(4.05 + 0.2 * k, 0.36, 32.15), Vector3(9.05, 1.56, 32.10), 52.0)
 
 
 func _shot_at(from: Vector3, to: Vector3, lens: float) -> void:
@@ -454,6 +455,9 @@ func _missed(what: int) -> void:
 	if what == him.STAMP and him.global_position.distance_to(main.hero.global_position) > 5.0:
 		return
 	meter.now()
+	if _hint_t < HINT - 1.0 and _hint_t > 0.4: # (what he was told is over)
+		_hint_t = 0.4
+		main._say("", 0.0)
 	if main.hero.state != main.hero.HURT:
 		_hint("now", "attack")
 
@@ -535,7 +539,7 @@ func round_() -> float:
 		var a: float = him.yaw + PI + 0.35 # (he does not hold him straight before him)
 		var right := wrapf(a - 2.10 - cam.yaw, -PI, PI)
 		var left := wrapf(a + 2.10 - cam.yaw, -PI, PI)
-		_beside = wrapf(cam.yaw + (right if absf(right) < absf(left) + 0.7 else left), -PI, PI)
+		_beside = wrapf(cam.yaw + (right if absf(right) < absf(left) + 1.4 else left), -PI, PI)
 	var t := wrapf(_beside - cam.yaw, -PI, PI)
 	return t if absf(t) > 0.01 else 0.01
 
@@ -547,7 +551,11 @@ func _shown() -> bool:
 
 
 func back() -> float:
-	return 0.75 if _shown() else 0.0
+	if _shown():
+		return 0.75
+	if part != FIGHT or main.hero.aiming:
+		return 0.0
+	return 0.30 + 0.45 * smoothstep(2.2, 1.2, him.global_position.distance_to(main.hero.global_position)) # (he is tall)
 
 
 func dip() -> float:

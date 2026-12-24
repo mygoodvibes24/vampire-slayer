@@ -415,16 +415,15 @@ def lantern():
     top = q(mid, 5.36, 1.45)
     for k in range(4):
         n = (k + 1) % 4
-        m.face([A[k], A[n], B[n], B[k]], SHOP_LIT, (0.42, 0.5, 0.95), lines=False)
+        m.face([B[k], B[n], A[n], A[k]], GLOW, (0.30, 0.025, 0.03), lines=False)  # (its panes from within only: before them burns the flame)
         m.bar(A[k], B[k], 0.075, GLOW, red)
         m.bar(A[k], A[n], 0.075, GLOW, red)
         m.bar(T[k], T[n], 0.085, GLOW, red)
         m.bar(T[k], top, 0.075, GLOW, red)
         m.face([T[k], T[n], top], IRON, IRONC, lines=False)
-    m.face(A[::-1], IRON, IRONC)
     for a in (0, np.pi / 2):  # its flame: two crossed leaves
         g = Frame(q(mid, 3.6, 1.45), (np.cos(a) * f.u + np.sin(a) * f.w), np.cos(a) * f.w - np.sin(a) * f.u)
-        for r, h, cc, w in ((0.30, 1.08, (1.0, 0.36, 0.10), 0.0), (0.18, 0.68, (1.0, 0.84, 0.46), 0.006)):
+        for r, h, cc, w in ((0.36, 1.14, (1.0, 0.42, 0.10), 0.0), (0.22, 0.74, (1.0, 0.88, 0.50), 0.008)):
             for s in (1, -1):
                 pts = [(0, 0), (r, h * 0.3), (r * 0.5, h * 0.62), (r * 0.15, h), (-r * 0.55, h * 0.55), (-r, h * 0.25)]
                 for k in range(1, 5):
