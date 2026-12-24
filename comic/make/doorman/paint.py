@@ -40,22 +40,64 @@ def hatch(u, dark, every, thick):
     s = np.abs((u / every) % 1 - .5) * 2; w = np.clip(dark, 0, 1) * thick; return ss(1 - w - .16, 1 - w + .10, s) * (dark > .02)
 
 
+# ---- the ink of his clothes: strokes that swell and run out, laid where the cloth is pulled. From ahead or behind: (x, height)
+# before `lift`; on an arm: how far down it, and how far round (0 ahead, 90 outside)
+FRONT = [([(.300, 1.640), (.235, 1.565), (.190, 1.470)], .010), ([(.290, 1.560), (.250, 1.490), (.225, 1.400)], .008), ([(-.300, 1.640), (-.235, 1.560), (-.180, 1.480)], .010), ([(-.290, 1.550), (-.245, 1.470), (-.215, 1.390)], .008),
+         ([(.115, 1.280), (.175, 1.262), (.245, 1.290)], .008), ([(.110, 1.262), (.170, 1.215), (.235, 1.190)], .007), ([(-.095, 1.285), (-.160, 1.262), (-.240, 1.288)], .008), ([(-.090, 1.265), (-.150, 1.205), (-.215, 1.175)], .007),
+         ([(.110, 1.020), (.150, .820), (.165, .560)], .011), ([(.215, 1.040), (.262, .840), (.290, .500)], .014), ([(.020, .880), (.035, .700), (.030, .470)], .008), ([(-.215, 1.030), (-.262, .830), (-.300, .500)], .014), ([(-.150, .860), (-.190, .690), (-.215, .470)], .009)]
+BACK = [([(.300, 1.660), (.200, 1.560), (.120, 1.420)], .012), ([(-.300, 1.660), (-.200, 1.560), (-.120, 1.420)], .012), ([(.285, 1.540), (.215, 1.440), (.165, 1.310)], .009), ([(-.285, 1.540), (-.215, 1.440), (-.165, 1.310)], .009),
+        ([(.080, 1.120), (.120, .860), (.130, .500)], .012), ([(-.080, 1.120), (-.120, .860), (-.130, .500)], .012), ([(.190, 1.080), (.240, .800), (.270, .480)], .014), ([(-.190, 1.080), (-.240, .800), (-.270, .480)], .014)]
+ARM = [(0, .22, -20, .62, 28, .012), (0, .30, 70, .78, 62, .012), (0, .80, -60, .72, 95, .012), (0, .93, -75, .86, 70, .010), (0, .70, 150, .90, 60, .011), (1, .08, -70, .15, 80, .011), (1, .22, -60, .34, 60, .009), (1, .30, 70, .62, 40, .010), (1, .40, 160, .16, 95, .010)]
+def unlift(z): t = np.linspace(.3, 2.2, 1500); return np.interp(z, lift(t), t)
+def strokes(u, v, lines, jag):
+    """how deep in ink (0..1) each place is: thick in the middle of a stroke, a hair at its ends, a hard edge"""
+    ink = np.zeros(len(u))
+    for pts, w in lines:
+        pts = np.array(pts, float); t = np.linspace(0, 1, 15)[:, None]; c = (1 - t) ** 2 * pts[0] + 2 * t * (1 - t) * (2 * pts[1] - (pts[0] + pts[2]) / 2) + t * t * pts[2]
+        d, k = cKDTree(c).query(np.c_[u, v], 2, workers=4); a, b = c[k[:, 0]], c[k[:, 1]]; e_ = b - a; q = np.clip(((u - a[:, 0]) * e_[:, 0] + (v - a[:, 1]) * e_[:, 1]) / ((e_ ** 2).sum(1) + 1e-12), 0, 1)
+        d = np.hypot(u - a[:, 0] - q * e_[:, 0], v - a[:, 1] - q * e_[:, 1]); at = (k[:, 0] + (k[:, 1] - k[:, 0]) * q) / 14
+        r = w * np.sin(np.pi * np.clip(at * .92 + .04, 0, 1)) ** .8 * (.75 + .5 * jag); ink = np.maximum(ink, ss(r + .0012, r - .0012, d) * (r > .0008))
+    return ink
+
+
 def cloth(p, n, k, bf, bb, ao):
-    base = {COAT: (20, 20, 24), SHIRT: (10, 10, 12), TIE: (18, 17, 21), BUTTON: (32, 32, 37), TROUSERS: (15, 15, 18), SHOE: (17, 16, 19), INSIDE: (13, 11, 13)}
+    base = {COAT: (18, 18, 20), SHIRT: (8, 8, 9), TIE: (18, 18, 21), BUTTON: (34, 34, 36), TROUSERS: (14, 14, 16), SHOE: (9, 9, 10), INSIDE: (9, 8, 9)}
     c = np.zeros((len(p), 3), F)
     for q, v in base.items(): c[k == q] = v
-    lum = np.ones(len(p), F)
-    way = np.c_[p[:, 0] * 95 + p[:, 1] * 70, p[:, 1] * 95 - p[:, 0] * 40, p[:, 2] * 13]; dry = clouds(way); blot = clouds(p * 9 + 20)
-    lum *= .90 + .18 * ss(.30, .72, dry) * .6 + .16 * (blot - .5)
-    big = np.isin(k, (COAT, TROUSERS, SHOE))
-    lum += big * 1.7 * (1 - .60 * ss(25, 60, bf)) * ss(8, 14, bb) * (.45 + .70 * ss(.40, .55, dry))  # light along the folds, put on with a dry brush
-    lum *= 1 - .80 * ss(-3, -17, bb) * np.where(big, 1, .7)
-    edge = ss(70, 130, bf) * np.isin(k, (COAT, TIE, SHIRT, BUTTON)); lum += .30 * edge  # an edge of cloth catches it
-    lum *= 1 - .96 * ss(-26, -70, bf)  # ink where one lies on another
-    line = hatch(p[:, 2] * .9 + p[:, 0] * .55 + p[:, 1] * .35 + .006 * noise(p * 14), ss(.62, .25, ao) * .6 + .5 * ss(-1, -9, bb), .0085, .55); lum *= 1 - .35 * line * big
-    lum *= .55 + .45 * ss(.10, .42, ao)
-    lum += (k == SHOE) * 1.3 * ss(18, 60, bb)
-    return c * np.clip(lum, .06, 2.6)[:, None]
+    x, y, z = p.T; z0 = unlift(z); lum = np.ones(len(p), F); big = np.isin(k, (COAT, TROUSERS)); coat = k == COAT; jag = noise(p * [60, 60, 25])
+    arm = coat & (np.abs(x) > np.interp(z, [.90, 1.10, 1.30, 1.50, 1.62, 1.95], [.50, .47, .43, .385, .375, .40])) & (z > .95); body = coat & ~arm
+    # the plane that takes the light, and large solid blacks: under the arms, in the small of the back, down the skirts
+    lum *= 1 + .10 * (clouds(p * 7 + 20) - .5) * big
+    m = body & (n[:, 1] < .25); u = np.where(m, strokes(x, z0, FRONT, jag), 0); m = body & (n[:, 1] > -.25) & (y > 0); u = np.maximum(u, np.where(m, strokes(x, z0, BACK, jag), 0))
+    for s in (1, -1):
+        g_ = arm & (x * s > 0); sh, el, wr = (np.array(S[q]) * [s, 1, 1] for q in ('sh', 'el', 'wr'))
+        for a, b, w_ in ((sh, el, 0), (el, wr, 1)):
+            d = b - a; L = np.linalg.norm(d); d = d / L; e1 = unit(np.array([0, -1, 0]) - d * -d[1]); e2 = np.cross(d, e1) * -s; q = p[g_] - a; t = q @ d; an = np.degrees(np.arctan2(q @ e2, q @ e1)); an = np.where(an < -120, an + 360, an)
+            lines = [([(t0 * L, np.radians(a0) * .11), ((t0 + t1) / 2 * L + .012, np.radians((a0 + a1) / 2) * .11), (t1 * L, np.radians(a1) * .11)], w) for wh, t0, a0, t1, a1, w in ARM if wh == w_]
+            u[g_] = np.maximum(u[g_], strokes(t, np.radians(an) * .11, lines, jag[g_]))
+    solid = np.maximum(ss(.50, .46, ao + .10 * (jag - .5)) * coat, 0)
+    skirt = body & (z < 1.10); wave = np.arctan2(x, -y) + .10 * np.sin(z * 5) + .05 * (jag - .5); solid = np.maximum(solid, skirt * ss(.010, -.010, np.abs(np.abs(wave) - 1.35) - .16 * ss(1.10, .60, z)))
+    lum *= 1 - .86 * np.maximum(u, solid)
+    lum *= 1 - .90 * ss(-24, -60, bf) * big; lum *= 1 - .75 * ss(-24, -60, bf) * ~big  # ink where one lies on another
+    # one thin hard line of cool grey along the lapel, broken
+    front = body & (y < 0) & (z0 > 1.47) & (z0 < 1.83) & (np.abs(x) < .29); rim = front * ss(95, 125, bf) * ss(.40, .46, noise(p * 22 + 5)); c = c * (1 - rim[:, None]) + np.array([42, 45, 50]) * rim[:, None]
+    # polished leather: black, and one clean light on the cap and on the heel
+    sh_ = k == SHOE; way = n @ unit([.0, -.42, .90]); ax_ = np.abs(x) - (S['ball'][0] + .012); streak = sh_ * ss(.0045, .0030, np.abs(ax_ + .030 + .10 * (y + .16))) * (y < -.11) * (y > -.24) * (n[:, 2] > .35)
+    c = c * np.clip(lum, .08, 1.3)[:, None]; hi = np.clip(streak, 0, 1)[:, None]; c = c * (1 - hi) + np.array([74, 77, 86]) * hi
+    # on his breast: the lantern in red enamel, and the list
+    f_ = (y < 0) & (n[:, 1] < .2) & np.isin(k, (COAT, BUTTON)); X, Z = x - PIN[0], z0 - PIN[1]; r = np.hypot(X, Z); on = f_ & (r < PIN_R + .004)
+    if on.any():
+        X, Z = X[on] / PIN_R, Z[on] / PIN_R; r = r[on] / PIN_R; col = np.where((r > .86)[:, None], np.array([84, 60, 26]), np.array([140, 4, 8])).astype(F)
+        half = np.interp(Z, [-.64, -.52, .28, .30, .60], [.34, .34, .44, .58, .10]); inside = (np.abs(X) < half) & (Z > -.64) & (Z < .60); col[inside] = (12, 6, 6)
+        pane = (np.abs(X) < half - .15) & (np.abs(Z + .12) < .30) & (np.abs(X) > .035); col[pane] = (236, 120, 34); col[(np.hypot(X, Z - .72) < .13)] = (12, 6, 6); col[r > 1.05] = (4, 4, 4); c[on] = col
+    from skimage.measure import points_in_poly as within
+    q = np.c_[x, z0]; near_ = f_ & (np.abs(x - .225) < .08) & (np.abs(z0 - 1.64) < .08)
+    if near_.any():
+        i = np.nonzero(near_)[0]; q = q[i]; inn = within(q, LIST); wide = within(q, np.array(LIST) + (np.array(LIST) - np.mean(LIST, 0)) * .10); welt = within(q, WELT)
+        v = np.tile(np.array([176, 170, 156], F), (len(i), 1)); fold = np.abs((q[:, 0] - .236) + (q[:, 1] - 1.672) * -.10); v[fold < .0016] = (40, 36, 34); v[q[:, 0] > .237] *= .74
+        row = (np.abs((q[:, 1] - 1.60 - .10 * (q[:, 0] - .2)) / .0105 % 1 - .5) < .16) & (q[:, 0] > .206) & (q[:, 0] < .229) & (q[:, 1] < 1.660); v[row] = (52, 46, 44)
+        c[i[wide & ~inn]] = (4, 4, 4); c[i[inn]] = v[inn]; c[i[welt]] = (22, 22, 24); edge = np.abs(q[:, 1] - np.interp(q[:, 0], [.179, .263], [1.606, 1.626])) < .0022; c[i[edge & (q[:, 0] > .177) & (q[:, 0] < .266)]] = (3, 3, 3)
+    return c
 
 
 # creases of the fingers and the hand: a joint, which way the bone lies

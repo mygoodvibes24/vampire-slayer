@@ -74,12 +74,12 @@ trunk = {'Hips': 1 - s1, 'Spine02': s1 - s2, 'Spine01': s2 - s3, 'Spine': s3}
 arm = coat & (ax > np.interp(z, [.90, 1.10, 1.30, 1.50, 1.58], [.50, .47, .43, .372, .350])) & (z < 1.60) & (z > .95)
 sleeve = {}; clav = {}
 for side, s in (('Left', 1), ('Right', -1)):
-    X = x * s; top_, pit = np.array([.225, 1.965]), np.array([.340, 1.605]); e = pit - top_; n2 = np.array([-e[1], e[0]]) / np.linalg.norm(e); u = (np.stack([X, z], 1) - top_) @ n2
+    X = x * s; top_, pit = np.array([.345, 2.020]), np.array([.350, 1.640]); e = pit - top_; n2 = np.array([-e[1], e[0]]) / np.linalg.norm(e); u = (np.stack([X, z], 1) - top_) @ n2
     under = (z > 1.40) & (z < 1.62) & (X < np.interp(z, [1.40, 1.62], [.520, .440])) & (X > .275)  # his armpit: the cloth gives over all of it, not in one ring
     one = coat & ((arm & (X > 0) & (z < 1.57) & ~under) | ((u > .100) & (X > 0) & ~under))
     zero = coat & ((X < 0) | (~arm & ~under & ((z < 1.575) | (u < -.075))) | ((z > 1.98)))
     sleeve[side] = heat(coat, one & ~zero, zero)
-    c = ss(.09, .26, X) * ss(1.62, 1.86, z) * (1 - sleeve[side]); clav[side] = np.where(coat, c, 0) * .8
+    c = ss(.09, .26, X) * ss(1.62, 1.84, z) * (1 - sleeve[side]); clav[side] = np.where(coat, c, 0) * .8
 T = coat * np.clip(1 - sleeve['Left'] - sleeve['Right'], 0, 1)
 for side in sleeve: add(side + 'Shoulder', clav[side] * T); T = T * (1 - clav[side])
 for n, w in trunk.items(): add(n, w * T)
@@ -157,6 +157,16 @@ ca = me.color_attributes.new('Ink', 'FLOAT_COLOR', 'POINT'); ca.data.foreach_set
 m = o.modifiers.new('Armature', 'ARMATURE'); m.object = ob; o.parent = ob; o.name = 'Mesh'; me.name = 'Doorman'
 for k in ('vn', 'face', 'what', 'part'): me.attributes.remove(me.attributes[k])
 print('bones', len(names), 'height', z.max(), 'triangles', len(me.polygons))
+# his head goes down between his shoulders, and he is brought to his height
+off = SINK * (head_p * ss(1.93, 2.04, z))[:, None]; me.vertices.foreach_set('co', (co + off).astype(np.float32).ravel())
+bpy.ops.object.select_all(action='DESELECT'); bpy.context.view_layer.objects.active = ob; ob.select_set(True); bpy.ops.object.mode_set(mode='EDIT')
+for e in a.edit_bones:
+    if e.name in ('Head', 'LeftEye', 'RightEye', 'Jaw'): e.head = e.head + Vector(SINK); e.tail = e.tail + Vector(SINK)
+    elif e.name == 'neck': e.tail = e.tail + Vector(SINK)
+bpy.ops.object.mode_set(mode='OBJECT')
+from mathutils import Matrix
+k_ = (H + .004) / (co + off)[:, 2].max(); me.transform(Matrix.Scale(k_, 4)); a.transform(Matrix.Scale(k_, 4)); me.update(); print('made', round(k_, 4), 'times as large')
+me.normals_split_custom_set_from_vertices(vn.tolist())
 bpy.ops.wm.save_as_mainfile(filepath=os.path.join(W, 'rigged.blend'))
 for x_ in bpy.context.view_layer.objects: x_.select_set(x_ in (o, ob))
 bpy.ops.export_scene.gltf(filepath=OUT, export_format='GLB', use_selection=True, export_yup=True, export_image_format='NONE', export_skins=True, export_animations=False, export_influence_nb=4, export_attributes=False, export_vertex_color='ACTIVE', export_tangents=False)

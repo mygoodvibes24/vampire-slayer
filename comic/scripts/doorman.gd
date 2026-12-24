@@ -21,8 +21,9 @@ const OFF := 0.07 # metres a boot may stand from where it belongs before he puts
 const STEP := 0.50 # seconds of such a step
 const FINGERS := ["Index", "Middle", "Ring", "Pinky", "Thumb"]
 ## how his fingers are bent, degrees at each joint, and spread: hanging, and out to take hold
-const HANG := [[8, 20, 14, 0], [12, 24, 16, 0], [16, 28, 18, 0], [20, 30, 20, 0], [4, 8, 10, 0]]
-const CLAW := [[-16, 42, 34, 9], [-10, 44, 36, 2], [-6, 46, 36, -5], [-4, 44, 36, -13], [-14, 16, 34, 0]]
+const HANG := [[0, 5, -10, 2], [3, 7, -10, 0], [6, 9, -9, -1], [8, 11, -8, -3], [2, 4, 0, 0]]
+const CLAW := [[-18, 34, 54, 9], [-12, 38, 58, 2], [-8, 40, 58, -5], [-6, 38, 56, -13], [-14, 16, 40, 0]]
+const GRIP := [30, 16, 4] # and how much further they bend while they close on nothing
 
 var hero: Node3D
 var model: Node3D
@@ -34,6 +35,7 @@ var state := GUARD
 var yaw := 0.0
 var speed := 0.0 # metres a second he really goes
 var open := 0.0 # his claws: 0 hanging .. 1 out to take hold
+var grip := 0.0 # and how far the hand that reaches has closed
 var _t := 0.0
 var _to = null # where he walks
 var _clips := []
@@ -56,6 +58,8 @@ func setup(at: Vector3, facing: float) -> void:
 	anim.setup_clips(model, NAMES)
 	for n in NAMES:
 		_clips.append(anim.steps(anim.clips[n]))
+	tails.exact = true # (his legs are thick and his coat is heavy: it goes wherever they go)
+	tails.wrap = 1.3
 	tails.setup(anim, mesh)
 	for s in ["Left", "Right"]:
 		var g: Transform3D = anim.skel.get_bone_global_rest(anim.joint(s + "ToeBase"))
@@ -238,10 +242,11 @@ func _pose(delta: float) -> void:
 	if state == REACH:
 		out = smoothstep(0.55, 1.15, _t) * (1.0 - smoothstep(2.75, 3.5, _t))
 	open = out if delta <= 0.0 else move_toward(open, out, delta * 5.0)
+	grip = open * smoothstep(1.45, 2.85, _t) if state == REACH else 0.0
 	for b in _bones:
 		var a: Array = b[4]
 		var k: float = open if b[6] else open * 0.8
-		model.get_node("Skeleton3D").set_bone_pose_rotation(b[0], (b[1] * Quaternion(b[3], deg_to_rad(lerpf(a[1], b[5][1], k))) * Quaternion(b[2], deg_to_rad(lerpf(a[0], b[5][0], k)))).normalized())
+		model.get_node("Skeleton3D").set_bone_pose_rotation(b[0], (b[1] * Quaternion(b[3], deg_to_rad(lerpf(a[1], b[5][1], k))) * Quaternion(b[2], deg_to_rad(lerpf(a[0], b[5][0], k) + (b[7] * grip if b[6] else 0.0)))).normalized())
 	tails.update(delta, _went.rotated(Vector3.UP, -yaw))
 
 
@@ -275,4 +280,4 @@ func _fingers() -> void:
 				var b := sk.find_bone(s + "Hand" + FINGERS[f] + str(j + 1))
 				var g := sk.get_bone_global_rest(b).basis.get_rotation_quaternion().inverse()
 				_bones.append([b, sk.get_bone_rest(b).basis.get_rotation_quaternion(), g * (hinge if f == 4 else across), g * palm * side,
-					[HANG[f][j], HANG[f][3] if j == 0 else 0], [CLAW[f][j], CLAW[f][3] if j == 0 else 0], s == "Left"])
+					[HANG[f][j], HANG[f][3] if j == 0 else 0], [CLAW[f][j], CLAW[f][3] if j == 0 else 0], s == "Left", GRIP[j]])

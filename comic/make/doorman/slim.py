@@ -6,7 +6,7 @@ from scipy.spatial import cKDTree
 from body import *
 W = sys.argv[1]
 K = np.load(os.path.join(W, 'high.npz')); co, fc, no, lab, part = (K[k] for k in ('co', 'f', 'no', 'lab', 'part'))
-MANY = {'head': 7400, 'hand': 3300, 'claw': 420, 'coat': 12600, 'legs': 2300, 'shoe': 640}
+MANY = {'head': 7400, 'hand': 3300, 'claw': 420, 'coat': 12600, 'legs': 3000, 'shoe': 640}
 NAME = ['head', 'hand', 'claw', 'hand', 'claw', 'coat', 'legs', 'shoe', 'shoe']
 bpy.ops.wm.read_factory_settings(use_empty=True); s = bpy.context.scene
 ss = lambda a, b, v: (lambda t: t * t * (3 - 2 * t))(np.clip((v - a) / (b - a), 0, 1))
@@ -21,12 +21,18 @@ for i, name in enumerate(NAME):
         keep = np.where((hy < -.085) & (hz < 1.70) & (hz > 1.50) & (hx < .07), .30, .03); keep = np.where((hz > 1.62) & (hz < 1.655) & (hx < .055) & (hy < -.10), .45, keep)
         keep = np.where((hz > 1.54) & (hz < 1.565) & (hx < .040) & (hy < -.10), .45, keep); keep = np.where((hx > .070) & (np.hypot((hy + .046) / .036, (hz - 1.634) / .046) < 1.2), .16, keep)
         keep = np.where(z < 1.98, 0, keep)
-    elif name == 'coat': keep = np.where(L == INSIDE, 0, np.where((z > 1.55) & (y < .02) & (np.abs(x) < .30), .055, .02)); keep = np.where(L == BUTTON, .05, keep)
+    elif name == 'coat': keep = np.where(L == INSIDE, 0, np.where((z > 1.55) & (y < .02) & (np.abs(x) < .30), .055, .02)); keep = np.where(L == BUTTON, .05, keep); keep = np.where((y < 0) & (np.abs(x - .222) < .085) & (np.abs(z - lift(1.65)) < .10), .30, keep)
     else: keep = np.full(len(c), .05)
     g = o.vertex_groups.new(name='slim')
     for w in np.unique(keep): g.add(np.nonzero(keep == w)[0].tolist(), float(1 - w), 'REPLACE')
     d = o.modifiers.new('d', 'DECIMATE'); d.ratio = MANY[name] / len(f); d.vertex_group = 'slim'; d.vertex_group_factor = .05
     bpy.context.view_layer.objects.active = o; bpy.ops.object.modifier_apply(modifier='d'); o.vertex_groups.clear(); me = o.data
+    if name == 'legs':  # what the coat always hides goes: all of his seat, and the outside and the back of his thighs
+        bm = bmesh.new(); bm.from_mesh(me); gone = []
+        for q in bm.faces:
+            c_ = q.calc_center_median(); n_ = q.normal; s_ = 1 if c_.x > 0 else -1
+            if c_.z > .70 or (c_.z > .50 and abs(c_.x) > .092 and n_.x * s_ > -.75) or (c_.z > .52 and n_.x * s_ > .0 and n_.y > -.80) or (c_.z > .66 and n_.y > .10 and abs(c_.x) > .10): gone.append(q)
+        bmesh.ops.delete(bm, geom=gone, context='FACES'); bm.to_mesh(me); bm.free()
     # crumbs of the field, bad triangles
     bm = bmesh.new(); bm.from_mesh(me); bmesh.ops.dissolve_degenerate(bm, dist=2e-4, edges=bm.edges[:]); bmesh.ops.triangulate(bm, faces=[q for q in bm.faces if len(q.verts) > 3])
     left = set(bm.verts); drop = []

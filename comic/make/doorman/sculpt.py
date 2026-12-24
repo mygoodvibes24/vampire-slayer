@@ -180,8 +180,8 @@ A_ = [np.array(S0[k]) for k in ('sh', 'el', 'wr')]
 def torso(X, Y, Z):
     """distance to his trunk with the coat on, by its breadth and depth at every height; and the way round him"""
     z_ = [.36, .62, .85, 1.02, 1.15, 1.30, 1.42, 1.55, 1.68, 1.80, 1.90, 1.97, 2.05]
-    a = soft(Z, z_, [.415, .375, .332, .300, .280, .272, .294, .328, .346, .312, .220, .140, .10]).astype(F)
-    f = soft(Z, z_, [.320, .300, .278, .262, .256, .256, .262, .264, .246, .205, .150, .110, .08]).astype(F)
+    a = soft(Z, z_, [.415, .372, .325, .288, .262, .254, .284, .330, .352, .318, .220, .140, .10]).astype(F)
+    f = soft(Z, z_, [.320, .300, .276, .256, .246, .246, .258, .264, .248, .205, .150, .110, .08]).astype(F)
     b = soft(Z, z_, [.330, .300, .268, .240, .222, .214, .222, .240, .256, .248, .222, .165, .10]).astype(F)
     c = soft(Z, z_, [.005, .0, .0, -.004, -.006, -.004, .0, .004, .008, .012, .016, .018, .02]).astype(F)
     y = Y - c; b_ = np.where(y < 0, f, b); e = 2.35
@@ -203,15 +203,18 @@ def coat_():
     arm = {}
     for s in (1, -1):
         sh, el, wr = (a * [s, 1, 1] for a in A_)
-        yoke = cone(X, Y, Z, (.06 * s, .022, 1.862), sh + [-.022 * s, 0, .022], .112, .138)
+        yoke = cone(X, Y, Z, (.06 * s, .022, 1.852), (.300 * s, .022, 1.852), .108, .106)
         d = smin(d, yoke, .055)
+        # the shoulder itself: padded, flat on top, and a corner to it
+        q = np.sqrt(np.maximum(np.abs(X - .345 * s) - .072, 0) ** 2 + (np.maximum(np.abs(Y - .020) - .062, 0) * .92) ** 2 + np.maximum(np.abs(Z - 1.862 + .05 * np.abs(X - .1 * s)) - .050, 0) ** 2) - .042
+        pad = q.astype(F)
         up, t = seg(X, Y, Z, sh, el); up = up - (.142 - .026 * t + .006 * np.sin(t * 3.14))
-        end = wr + (wr - el) * .015; lo, t2 = seg(X, Y, Z, el, end); lo = lo - (.114 - .012 * t2 + .006 * np.sin(t2 * 3.14))
+        end = wr + (wr - el) * .015; lo, t2 = seg(X, Y, Z, el, end); lo = lo - (.106 - .012 * t2 + .006 * np.sin(t2 * 3.14))
         u = unit(end - el); past = (X - end[0]) * u[0] + (Y - end[1]) * u[1] + (Z - end[2]) * u[2]
         cuff = ((X - el[0]) * u[0] + (Y - el[1]) * u[1] + (Z - el[2]) * u[2]) / np.linalg.norm(end - el)
         lo = lo - .007 * ss(.735, .752, cuff)  # a turned-up cuff
-        lo = np.maximum(lo, past); lo = np.maximum(lo, -np.maximum(seg(X, Y, Z, el, end + u * .05)[0] - .078, -(past + .05)))  # hollow at its end
-        sl = smin(up, lo, .020); d = smin(d, sl, .034); arm[s] = sl
+        lo = np.maximum(lo, past); lo = np.maximum(lo, -np.maximum(seg(X, Y, Z, el, end + u * .05)[0] - .074, -(past + .05)))  # hollow at its end
+        sl = smin(up, lo, .020); sl = smin(sl, pad, .022); d = smin(d, sl, .034); arm[s] = sl
     # ---- worn cloth: broken slanting folds, deepest where a limb bends
     def crumple(a, b, c, w): q = a + 1.4 * np.sin(b) + .8 * np.sin(c); return ((1 - np.abs(np.sin(q)) ** .6) - .32) * ss(-.25, .55, np.sin(w))
     for s in (1, -1):
@@ -294,6 +297,8 @@ def coat_():
     t0 = np.array([0, .018, 0]); rs = np.sqrt((X * 1.02) ** 2 + ((Y - .012 + .10 * (Z - 1.86)) / 1.02) ** 2)
     band = np.maximum(np.abs(rs - (.118 - .05 * (Z - 1.86))) - .007, np.maximum(Z - (1.962 + .10 * np.clip(Y + .02, -.12, .05)), 1.80 - Z)); front_cut = np.where(Y < 0, .010 + .22 * np.clip(Z - 1.872, 0, 1) - np.abs(X), -1); band = np.maximum(band, front_cut)
     d = np.minimum(d, band).astype(F)
+    # ---- the pin of the house, the folded list in his breast pocket
+    d -= flat(.009 * step(np.hypot(x2 - PIN[0], z2 - PIN[1]) - PIN_R)) * ahead; d -= flat(.010 * step(poly(x2, z2, LIST)) + .009 * step(poly(x2, z2, WELT))) * ahead
     # ---- pockets, seams
     for s in (1, -1): p = poly(x2, z2, [(.105 * s, 1.090), (.245 * s, 1.150), (.252 * s, 1.108), (.112 * s, 1.048)]); d -= .007 * flat(step(p)) * ahead
     g.d = nd.gaussian_filter(d.astype(F), .45); d = g.d
@@ -319,7 +324,9 @@ def coat_():
 def front_y(g, x, z, back=0):
     """where the coat's skin is at (x, z), seen from ahead or from behind"""
     i = int(round((x - g.lo[0]) / g.h)); k = int(round((z - g.lo[2]) / g.h)); c = g.d[i, :, k]
-    j = np.nonzero(c < 0)[0]; j = j[-1] if back else j[0]; o = min(max(j + (1 if back else -1), 0), len(c) - 1)
+    j = np.nonzero(c < 0)[0]
+    if not len(j): return front_y(g, x * .95, z, back)  # (beside him: the nearest there is)
+    j = j[-1] if back else j[0]; o = min(max(j + (1 if back else -1), 0), len(c) - 1)
     return float(g.ax[1][j] + (g.ax[1][o] - g.ax[1][j]) * (c[j] / (c[j] - c[o] + 1e-9)))
 
 
@@ -328,7 +335,7 @@ def legs_():
     g = Grid((-.36, -.24, .02), (.36, .26, 1.32), .0045); X, Y, Z = g.at(); d = np.sqrt((X / 1.55) ** 2 + ((Y - .0) / 1.15) ** 2 + ((Z - 1.17) / 1.0) ** 2) - .150
     for s in (1, -1):
         hip, kn, an = (np.array(S[k]) * [s, 1, 1] for k in ('hip', 'knee', 'ank'))
-        a, t = seg(X, (Y) * 1.0, Z, hip, kn); a = a - soft(t, [0, .25, .6, 1], [.152, .150, .130, .113])
+        a, t = seg(X, (Y) * 1.0, Z, hip, kn); a = a - soft(t, [0, .25, .6, 1], [.112, .116, .114, .111])
         foot = np.array([an[0], .022, .060]); b, u = seg(X, Y, Z, kn, foot); b = b - soft(u, [0, .3, .7, .92, 1], [.113, .116, .106, .110, .118])
         q = smin(a, b, .03); d = smin(d, q, .028)
     def crumple(a, b, c, w): q = a + 1.4 * np.sin(b) + .8 * np.sin(c); return ((1 - np.abs(np.sin(q)) ** .6) - .32) * ss(-.25, .55, np.sin(w))

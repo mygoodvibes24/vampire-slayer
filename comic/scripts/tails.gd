@@ -9,6 +9,8 @@ const WAYS_OUT := [Vector3.DOWN, Vector3(1, -1, 0), Vector3(-1, -1, 0), Vector3(
 
 var a # body_anim.gd
 var skel: Skeleton3D
+var exact := false # it goes sideways just as far as the thigh under it (doorman.gd)
+var wrap := 0.0 # how far the left front, which lies over the right one, is carried by the right thigh too
 var _coat := [] # [upper bone, lower bone, thigh, shin, front, side, rest way of the thigh]
 var _hair := PackedInt32Array()
 var _front := -1 # her hair over her shoulders: it lies on her breast
@@ -136,6 +138,14 @@ func update(delta: float, go: Vector3) -> void:
 			var thigh := atan2(th.z, maxf(-th.y, 0.02))
 			var shin := atan2(sh.z, maxf(-sh.y, 0.05))
 			var side: float = clampf((atan2(th.x, maxf(-th.y, 0.3)) - atan2(c[6].x, -c[6].y)) * 0.62 + _swing.y * 0.4, -0.5, 0.5)
+			if exact:
+				side = clampf(asin(clampf(th.x, -1.0, 1.0)) - asin(clampf(c[6].x, -1.0, 1.0)) + _swing.y * 0.4, -0.7, 0.7)
+			if wrap > 0.0 and c[4] and c[2] == "LeftUpLeg":
+				var other: Quaternion = back * a.bone_at("RightUpLeg").basis.get_rotation_quaternion() * (_rest[a.joint("RightUpLeg")] as Quaternion).inverse()
+				var o: Vector3 = other * (c[6] as Vector3)
+				thigh = maxf(thigh, atan2(o.z, maxf(-o.y, 0.02)) * wrap)
+				o = back * a.bone_at("RightLeg").basis.get_rotation_quaternion() * (_rest[a.joint("RightLeg")] as Quaternion).inverse() * (c[6] as Vector3)
+				shin = maxf(shin, atan2(o.z, maxf(-o.y, 0.05)) * wrap)
 			var up: float
 			var low: float
 			if c[4]:

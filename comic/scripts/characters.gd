@@ -82,7 +82,7 @@ const ALL := {
 		"bulk": 1.75,
 		"idle": "ref_doorman_guard",
 		"pics": "res://assets/doorman/doorman",
-		"middles": Vector4(0.0061, 0.0007, 0.0029, 0.020),
+		"middles": Vector4(0.0036, 0.0005, 0.0013, 0.020),
 		"wear": [{}],
 	},
 }

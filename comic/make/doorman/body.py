@@ -2,7 +2,7 @@
 2.30 m, with the head of a man of 2.05: what makes a giant is that everything else grew more than it."""
 import numpy as np
 H = 2.30
-S0 = dict(clav=(.045, .010, 1.850), sh=(.318, .020, 1.752), el=(.548, .034, 1.440), wr=(.742, -.062, 1.150),
+S0 = dict(clav=(.045, .010, 1.850), sh=(.330, .020, 1.800), el=(.552, .034, 1.468), wr=(.742, -.062, 1.165),
          hip=(.142, .000, 1.120), knee=(.168, -.022, .600), ank=(.186, .030, .128), ball=(.214, -.128, .040), toe=(.232, -.215, .034))
 def lift(z): t = np.clip((np.asarray(z, float) - 1.05) / .70, 0, 1); return z + .055 * t * t * (3 - 2 * t)  # the coat's shoulders, up to his chin
 S = {k: (v[0], v[1], float(lift(v[2]))) for k, v in S0.items()}
@@ -47,6 +47,11 @@ HAND = {n: to_world(p) for n, p in joints_local().items()}
 # ---- his head was the coat vampire's before it was reshaped: from that one's metres to his
 HEAD_K, HEAD_FROM, HEAD_TO = 1.13, np.array([0, -.062, 1.768]), np.array([0, -.062, H])
 def head(p): return (np.asarray(p, float) - HEAD_FROM) * HEAD_K + HEAD_TO
+SINK = np.array([0, -.036, -.030])  # his head, when all is done: between his shoulders, and ahead of them (rig.py)
+# what hangs on his left breast, seen from ahead (x, height before `lift`): the club's pin, and the list of who may come in
+PIN = (.176, 1.700); PIN_R = .034
+LIST = [(.196, 1.606), (.254, 1.620), (.262, 1.684), (.236, 1.672), (.204, 1.668)]
+WELT = [(.184, 1.584), (.268, 1.604), (.263, 1.626), (.179, 1.606)]
 # what every point of him is
 def slit(z): return np.interp(z, [.40, .80, 1.0, 1.475, 1.60], [-.150, -.112, -.075, -.070, -.070])  # where his left front lies over his right
 def gap(z): return np.interp(z, [.40, .80, .985, 1.0], [.050, .020, .0040, -.02])  # and how far they stand apart, half of it
