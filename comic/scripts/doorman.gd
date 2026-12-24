@@ -1,5 +1,5 @@
 extends Node3D
-## The doorman of The Lantern: his body and how he moves, nothing else yet (his fight comes later). He stands guard and
+## The doorman of The Lantern: his body and how he moves (his fight: door_keeper.gd). He stands guard and
 ## watches the hero, walks to a place, and reaches out with one huge hand. No boot of his ever slides: one that stands
 ## stays where it is till the clip lifts it, and one that is left standing wrong is put right with a step.
 
@@ -19,12 +19,15 @@ const TURN := 1.15 # radians a second, walking
 const LOOK := Vector2(0.95, 0.40) # how far his head goes round, and down
 const OFF := 0.07 # metres a boot may stand from where it belongs before he puts it right
 const STEP := 0.50 # seconds of such a step
+const FAR_OFF := 0.17 # so far and his leg is too short for it: in the middle of a blow as well, and quickly
+const HASTY := 0.24
 const FINGERS := ["Index", "Middle", "Ring", "Pinky", "Thumb"]
 ## how his fingers are bent, degrees at each joint, and spread: hanging, and out to take hold
 const HANG := [[0, 5, -10, 2], [3, 7, -10, 0], [6, 9, -9, -1], [8, 11, -8, -3], [2, 4, 0, 0]]
 const CLAW := [[-18, 34, 54, 9], [-12, 38, 58, 2], [-8, 40, 58, -5], [-6, 38, 56, -13], [-14, 16, 40, 0]]
 const GRIP := [30, 16, 4] # and how much further they bend while they close on nothing
 
+var names: Array = NAMES.duplicate() # his clips, by state (door_keeper.gd has more)
 var hero: Node3D
 var model: Node3D
 var mesh: MeshInstance3D
@@ -55,8 +58,8 @@ func setup(at: Vector3, facing: float) -> void:
 	mesh.material_override = mat
 	mesh.extra_cull_margin = 1.0
 	mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	anim.setup_clips(model, NAMES)
-	for n in NAMES:
+	anim.setup_clips(model, names)
+	for n in names:
 		_clips.append(anim.steps(anim.clips[n]))
 	tails.exact = true # (his legs are thick and his coat is heavy: it goes wherever they go)
 	tails.wrap = 1.3
@@ -94,7 +97,7 @@ func walk_to(at: Vector3) -> void:
 	_to = at
 	if state != WALK:
 		# (his right boot leaves the ground first, the left one stands about where it does at that moment)
-		_begin(WALK, 0.66 * float(anim.clips[NAMES[WALK]].len) - 0.5 * float(anim.clips[NAMES[WALK]].len) + 0.02, 0.55)
+		_begin(WALK, 0.66 * float(anim.clips[names[WALK]].len) - 0.5 * float(anim.clips[names[WALK]].len) + 0.02, 0.55)
 
 
 ## One long step, and his left hand comes out.
@@ -121,14 +124,14 @@ func _process(delta: float) -> void:
 	if delta <= 0.0 or model == null:
 		return
 	var was := global_position
-	var n: float = anim.clips[NAMES[state]].len
+	var n: float = anim.clips[names[state]].len
 	if state == WALK and _to != null:
 		var way: Vector3 = ((_to as Vector3) - global_position) * Vector3(1, 0, 1)
 		if way.length() < 0.5:
 			guard()
 		else:
 			yaw += clampf(wrapf(atan2(way.x, way.z) - yaw, -PI, PI) * 2.5, -TURN, TURN) * delta
-	n = anim.clips[NAMES[state]].len
+	n = anim.clips[names[state]].len
 	_t += delta
 	var c: Dictionary = _clips[state]
 	var go := Vector2.ZERO
@@ -137,7 +140,7 @@ func _process(delta: float) -> void:
 			reached.emit()
 			_begin(GUARD, 0.0, 0.5)
 			c = _clips[GUARD]
-			n = anim.clips[NAMES[GUARD]].len
+			n = anim.clips[names[GUARD]].len
 		else:
 			go = BodyAnim.at(c.root, n) - _root
 			_t -= n
@@ -190,7 +193,7 @@ func _boots(delta: float) -> void:
 		var want := _wants(s)
 		var stands := _stands(s)
 		if b.mends: # a step of his own, to where it belongs
-			b.k += delta / STEP
+			b.k += delta / (STEP if state == GUARD else HASTY)
 			if b.k >= 1.0 or not stands:
 				b.mends = false
 				b.on = stands
@@ -206,7 +209,7 @@ func _boots(delta: float) -> void:
 				b.on = true
 				b.at = want + (b.from as Vector3) * 0.0
 				stepped.emit(want)
-			elif state == GUARD and not other.mends and ((b.at - want) * Vector3(1, 0, 1)).length() > OFF:
+			elif not other.mends and ((b.at - want) * Vector3(1, 0, 1)).length() > (OFF if state == GUARD else FAR_OFF) or state == GUARD and ((b.at - want) * Vector3(1, 0, 1)).length() > FAR_OFF:
 				b.mends = true
 				b.from = b.at
 				b.k = 0.0
@@ -218,7 +221,7 @@ func _boots(delta: float) -> void:
 
 
 func _pose(delta: float) -> void:
-	var c: Dictionary = anim.clips[NAMES[state]]
+	var c: Dictionary = anim.clips[names[state]]
 	anim.mix(c, _t, 1.0, PackedFloat32Array(), true)
 	_eyes(delta)
 	anim.fade_in(delta)
@@ -238,16 +241,21 @@ func _pose(delta: float) -> void:
 		places[s] = Vector3(p.x, ball.y + low + (0.085 * sin(PI * b.k) if b.mends else 0.0), p.z)
 	anim.balls_to(places)
 	anim.show_pose()
-	var out := 0.0
-	if state == REACH:
-		out = smoothstep(0.55, 1.15, _t) * (1.0 - smoothstep(2.75, 3.5, _t))
-	open = out if delta <= 0.0 else move_toward(open, out, delta * 5.0)
-	grip = open * smoothstep(1.45, 2.85, _t) if state == REACH else 0.0
+	var want := _claw()
+	open = want.x if delta <= 0.0 else move_toward(open, want.x, delta * 5.0)
+	grip = open * want.y
 	for b in _bones:
 		var a: Array = b[4]
 		var k: float = open if b[6] else open * 0.8
 		model.get_node("Skeleton3D").set_bone_pose_rotation(b[0], (b[1] * Quaternion(b[3], deg_to_rad(lerpf(a[1], b[5][1], k))) * Quaternion(b[2], deg_to_rad(lerpf(a[0], b[5][0], k) + (b[7] * grip if b[6] else 0.0)))).normalized())
 	tails.update(delta, _went.rotated(Vector3.UP, -yaw))
+
+
+## His fingers now: how far they are out like claws, and how far they close.
+func _claw() -> Vector2:
+	if state != REACH:
+		return Vector2.ZERO
+	return Vector2(smoothstep(0.55, 1.15, _t) * (1.0 - smoothstep(2.75, 3.5, _t)), smoothstep(1.45, 2.85, _t))
 
 
 ## His head goes round to the hero, slowly, the neck with it; and stays looking when the rest of him turns.

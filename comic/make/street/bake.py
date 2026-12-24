@@ -11,7 +11,7 @@ import kit
 Z0, Z1, PX, HIGH, WIDE = -128.0, 76.0, 5.0, 25.6, 25.6  # (= shaders/town.gdshaderinc)
 
 
-def tree(chunks, leave=("far", "cathedral")):
+def tree(chunks, leave=("far", "cathedral", "leaf0", "leaf1", "post")):
     P, I = [], []
     for k, m in chunks.items():
         if k in leave: continue
@@ -74,7 +74,7 @@ def light(chunks, lamps, reds, out):
                     im[j, i, 2] = v
         strips.append(im)
     # what shines: draw the lit faces of each wall into it
-    for m in (chunks[k] for k in chunks if k not in ("far", "cathedral")):
+    for m in (chunks[k] for k in chunks if k not in ("far", "cathedral", "leaf0", "leaf1", "post")):
         P, N, Cc = np.array(m.p), np.array(m.n), np.array(m.c)
         i = np.array(m.i).reshape(-1, 3)
         kd = np.round(Cc[:, 3] * 255)

@@ -138,6 +138,9 @@ var _act := "" # the clip of his hurt
 var _act_t := 0.0
 var _act_was := Vector2.ZERO
 var _held_t := 0.0
+var off_feet := false # and holds him up by the throat: the doorman (door_keeper.gd)
+var _held_shot := false # GUN was pressed meanwhile
+var _fall_costs := 0.0 # what it costs him when he comes down
 var _bite_t := 0.0
 var binding := -1.0 # seconds into putting on a bandage, -1: not
 var since_hurt := 99.0
@@ -220,6 +223,9 @@ func kick_down() -> void:
 
 ## GUN: a tap fires at once at whoever is before him, whatever he is doing; held, he aims, and letting go fires.
 func gun_down() -> void:
+	if off_feet and state == HELD and pistol.rounds > 0: # (into the one who holds him up)
+		_held_shot = true
+		return
 	if _tapped():
 		return
 	_gun = 0.0
@@ -359,7 +365,7 @@ func safe() -> bool:
 	if state != SWING:
 		return false
 	var m: Dictionary = Swings.ALL[swing]
-	return (m.has("dash") and _since_dash < SAFE_DASH) or m.has("grab") or m.has("down") or swing == "ref_behead"
+	return (m.has("dash") and _since_dash < SAFE_DASH) or m.has("grab") or m.has("down") or m.has("ends") or swing == "ref_behead"
 
 
 ## A blow, if it finds him: from which side decides how he takes it.
@@ -427,6 +433,103 @@ func _taken(n: String) -> void:
 	freeze = 0.0
 	anim.raise = 0.0
 	anim.begin(0.07)
+
+
+## One hand has him by the throat and his feet are off the ground.
+func lifted(who: Node3D) -> bool:
+	if safe():
+		return false
+	leap.reset()
+	anim.flying = false
+	velocity = Vector3.ZERO
+	_taken("ref_lifted")
+	state = HELD
+	held_by = who
+	off_feet = true
+	_held_shot = false
+	taps = 0
+	_held_t = 0.0
+	_closer(who)
+	grabbed.emit(who)
+	return true
+
+
+## It hangs him where its hand is. Any button often enough, or a shot, and he is loose.
+func _hangs(delta: float) -> void:
+	_held_t += delta
+	var to := held_by.global_position - global_position
+	heading = lerp_angle(heading, atan2(to.x, to.z), 1.0 - exp(-14.0 * delta))
+	model.rotation.y = heading
+	var hand: Vector3 = held_by.palm()
+	var neck: Vector3 = anim.bone_at("neck").origin * model.scale.x
+	var at := hand - Vector3.UP * (neck.y - 0.02) - Vector3(neck.x, 0, neck.z).rotated(Vector3.UP, heading)
+	at -= to.normalized() * Vector3(1, 0, 1) * 0.09
+	at.y = maxf(at.y, Street.ground_y(at.x, at.z))
+	global_position = global_position.lerp(at, 1.0 - exp(-(9.0 + 60.0 * minf(_held_t * 3.0, 1.0)) * delta))
+	anim.throat = held_by.wrist() if not _held_shot else null
+	if _held_shot:
+		pistol.draw()
+		pistol.style = "close"
+		pistol.point = held_by.chest_at()
+		pistol.want_up = true
+	anim.act("ref_lifted", fposmod(_held_t, anim.clips["ref_lifted"].len), delta)
+	if _held_shot and pistol.ready() or _held_t > 0.35 and taps >= TAPS:
+		var who := held_by
+		if _held_shot:
+			shoot(1.0)
+		_off(who, "ref_break")
+		safe_t = SAFE_AFTER + 0.4
+		freed.emit(who)
+
+
+## Out of its hand, and down on to his feet.
+func _off(who: Node3D, n: String) -> void:
+	held_by = null
+	off_feet = false
+	_taken(n)
+	var away := ((global_position - who.global_position) * Vector3(1, 0, 1)).normalized()
+	leap.launch(away * 1.7, 0.03)
+	leap.jumped = false
+	who.off_him(5.2)
+
+
+func let_fall() -> void:
+	if state == HELD and off_feet:
+		var who := held_by
+		_off(who, "ref_hurt_front")
+		safe_t = SAFE_AFTER
+		freed.emit(who)
+
+
+## It throws him, that way.
+func flung(way: Vector3, costs: float) -> void:
+	var who := held_by
+	held_by = null
+	off_feet = false
+	_taken("ref_flung")
+	heading = atan2(-way.x, -way.z)
+	_closer(who) # (out past the arm that threw him)
+	safe_t = 3.0
+	_fall_costs = costs
+	leap.launch(way * 6.4, 0.42)
+	leap.jumped = false
+
+
+## And he lands, on his back.
+func _comes_down() -> void:
+	_closer(null)
+	safe_t = 2.0
+	health -= _fall_costs
+	since_hurt = 0.0
+	rage.hurt(_fall_costs)
+	hurt.emit(_fall_costs, global_position + Vector3(sin(heading), 0, cos(heading)), "thrown")
+	_fall_costs = 0.0
+	if health <= 0.0: # (and there he stays)
+		health = 0.0
+		state = DEAD
+		_act = "ref_flung_dead"
+		_act_was = HeroAnim.at(anim.hurts[_act], _act_t)
+		died.emit()
 
 
 ## One of them leaps on him and has him.
@@ -511,11 +614,15 @@ func _hurting(delta: float) -> void:
 	if _act == "ref_rage" and _act_t < Rage.ROAR and _act_t + delta >= Rage.ROAR:
 		_roars()
 	_act_t += delta
-	var len: float = anim.clips[_act].len
 	if leap.air:
-		_act_t = minf(_act_t, 0.30) if _act != "ref_dead" else _act_t
+		if _act != "ref_dead":
+			_act_t = minf(_act_t, 0.46 if _act == "ref_flung" else 0.30)
 		if leap.fly(delta, null):
 			landed.emit(leap.hard)
+			if _act == "ref_flung":
+				_act_t = 0.50
+				_comes_down()
+	var len: float = anim.clips[_act].len
 	var now := HeroAnim.at(anim.hurts[_act], _act_t)
 	var step := now - _act_was
 	_act_was = now
@@ -527,7 +634,7 @@ func _hurting(delta: float) -> void:
 	if state == DEAD or leap.air:
 		return
 	# (up again as soon as he wants something: nobody is held still by being hurt)
-	var enough: float = {"ref_thrown": 0.80, "ref_break": 0.36, "ref_rage": Rage.FREE, "ref_rage_end": 0.05}.get(_act, 0.34)
+	var enough: float = {"ref_thrown": 0.80, "ref_flung": 1.34, "ref_break": 0.36, "ref_rage": Rage.FREE, "ref_rage_end": 0.05}.get(_act, 0.34)
 	if _act_t >= len or (_act_t > enough and (stick.length() > 0.3 or not _queue.is_empty())):
 		state = MOVE
 		_act = ""
@@ -544,6 +651,7 @@ func rages() -> void:
 	if state == HELD and is_instance_valid(held_by): # (off him)
 		var who := held_by
 		held_by = null
+		off_feet = false
 		who.off_him(5.2)
 		freed.emit(who)
 	_taken("ref_rage")
@@ -625,6 +733,8 @@ func revive() -> void:
 	since_hurt = 99.0
 	safe_t = 0.0
 	held_by = null
+	off_feet = false
+	_fall_costs = 0.0
 	taps = 0
 	binding = -1.0
 	_act = ""
@@ -658,7 +768,9 @@ func _process(delta: float) -> void:
 	if state == HELD or state == DEAD:
 		leap.tick(delta)
 		anim.watch = null
-		if state == HELD:
+		if state == HELD and off_feet:
+			_hangs(delta)
+		elif state == HELD:
 			_held(delta)
 		else:
 			_hurting(delta)
@@ -698,7 +810,7 @@ func _loose() -> bool:
 	if state == MOVE:
 		return true
 	if state == HURT:
-		return _act_t > (0.62 if _act == "ref_thrown" else 0.20) and not leap.air
+		return _act_t > (0.62 if _act == "ref_thrown" else 1.16 if _act == "ref_flung" else 0.20) and not leap.air
 	var m: Dictionary = Swings.ALL[swing]
 	if m.has("dash"):
 		return swing_t > 0.14
@@ -809,7 +921,7 @@ func _clear_way(way: Vector3, most: float) -> float:
 	var b := SphereShape3D.new()
 	b.radius = 0.24
 	q.shape = b
-	q.collision_mask = 3
+	q.collision_mask = 3 | (collision_mask & 32) # (32: the end of the ground of a fight, door_fight.gd)
 	q.transform = Transform3D(Basis(), global_position + Vector3.UP * (KNEE + 0.30))
 	q.motion = way * most
 	var space := get_world_3d().direct_space_state
@@ -920,7 +1032,7 @@ func _choose() -> String:
 		if low != null:
 			_row = 0
 			_kicks = 0
-			if _flat(low.global_position - global_position) > (Swings.NECK if low.kneeling() else Swings.PIN):
+			if low.get("ends") or _flat(low.global_position - global_position) > (Swings.NECK if low.kneeling() else Swings.PIN):
 				_after = {"who": low, "t": 0.0}
 				if state == SWING:
 					_stop_swing(0.2)
@@ -1015,14 +1127,22 @@ func _grab_at(v: Node3D, wall: bool) -> bool:
 ## At a run to one who is down, and the end of it; pulling the stick away, or his getting up, calls it off.
 func _run_up(delta: float) -> void:
 	var v: Node3D = _after.who
-	var to: Vector3 = v.global_position - global_position
+	var last: bool = v.get("ends") == true
+	var to: Vector3 = (v.front() if last else v.global_position) - global_position
 	var yaw := atan2(to.x, to.z)
 	_after.t += delta
-	if not (v.kneeling() or v.lying()) or _after.t > 1.1 or aiming or not _queue.is_empty() or (stick.length() > 0.3 and absf(wrapf(_stick_yaw() - yaw, -PI, PI)) > 1.2):
+	if last and v.kneeling() and (_flat(to) < 0.42 or _after.t > 1.1): # (the picture changes here: he is where he has to be)
+		_after.clear()
+		target = v
+		place(v.front(), v.yaw + PI)
+		model.rotation.y = heading
+		_begin("ref_door_stab")
+		return
+	if not (v.kneeling() or v.lying()) or _after.t > 1.3 or aiming or not _queue.is_empty() or (stick.length() > 0.3 and absf(wrapf(_stick_yaw() - yaw, -PI, PI)) > 1.2):
 		_after.clear()
 		_move(delta)
 		return
-	if _flat(to) < (Swings.NECK if v.kneeling() else Swings.PIN) * 0.85:
+	if _flat(to) < (Swings.NECK if v.kneeling() else Swings.PIN) * 0.85 and not last:
 		_after.clear()
 		target = v
 		_begin("ref_behead" if v.kneeling() else "ref_stab_pin")
@@ -1699,12 +1819,14 @@ func _hold(m: Dictionary, was: float) -> void:
 ## Only the one in his grip may be nearer than two bodies stand apart; null once he has let go.
 func _closer(v: Node3D) -> void:
 	if is_instance_valid(_near_one):
-		remove_collision_exception_with(_near_one)
-		_near_one.remove_collision_exception_with(self)
+		var it = _near_one.body if _near_one.get("body") != null else _near_one
+		remove_collision_exception_with(it)
+		it.remove_collision_exception_with(self)
 	_near_one = v
 	if v != null:
-		add_collision_exception_with(v)
-		v.add_collision_exception_with(self)
+		var it = v.body if v.get("body") != null else v
+		add_collision_exception_with(it)
+		it.add_collision_exception_with(self)
 
 
 func _spacing() -> float:

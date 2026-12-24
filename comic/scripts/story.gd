@@ -6,6 +6,7 @@ extends Node
 ## come, what is told him, where the cars must not go, and where he begins again.
 
 const Street = preload("res://scripts/street.gd")
+const DoorFight = preload("res://scripts/door_fight.gd")
 
 const START := Vector3(10.7, 0, -81.0)
 const START_YAW := -0.13
@@ -40,6 +41,7 @@ const HINT := 4.0 # seconds one stands there
 const CARS := [7, 5] # how many drive (the second: Phone Mode)
 
 var main: Node
+var door: DoorFight # what happens at The Lantern's door once the street is his
 var on := false
 var fight := 0
 var running := false # they are after him
@@ -78,6 +80,9 @@ func setup(m: Node) -> void:
 	_frame.visible = false
 	main.hud.add_child(_frame)
 	_make_card()
+	door = DoorFight.new()
+	add_child(door)
+	door.setup(main)
 	main.hero.hurt.connect(func(_d, _f, _h): _hurts += 1)
 	main.hero.dashed.connect(func(): known["dash"] = true)
 	main.hero.rage.broke.connect(func(): known["rage"] = true)
@@ -132,10 +137,20 @@ func begin(n := 0, here := false) -> void:
 	ended = false
 	fight = n
 	tries = 0
+	door.stop()
 	if n == 0:
 		smiled = false
 		rested = false
 	_card.visible = false
+	if n >= FIGHTS.size(): # (the doorman's)
+		running = false
+		rested = true
+		_box.visible = false
+		_end_cut()
+		main.hero.revive()
+		main.traffic.drive(CARS[1 if Settings.phone_mode else 0], main.hero.global_position)
+		door.begin(true)
+		return
 	_place(here)
 	main.traffic.drive(CARS[1 if Settings.phone_mode else 0], main.hero.global_position)
 	_remind = 7.0
@@ -145,6 +160,7 @@ func begin(n := 0, here := false) -> void:
 func stop() -> void:
 	on = false
 	running = false
+	door.stop()
 	main.touch.show_me = ""
 	_end_cut()
 	_card.visible = false
@@ -187,6 +203,9 @@ func _stand_ready() -> void:
 ## Lost: this fight again.
 func again() -> void:
 	tries += 1
+	if fight >= FIGHTS.size():
+		door.again()
+		return
 	for k in LEARNT: # (told again if it was that)
 		known.erase("not " + k)
 	_place()
@@ -204,6 +223,9 @@ func tick(delta: float) -> void:
 		_card.modulate.a = clampf(_card_t / 1.2, 0.0, 1.0)
 		if _card_t > 1.2 and _card.get_viewport().gui_get_focus_owner() == null and not Controls.by_touch():
 			_again.grab_focus()
+		return
+	if fight >= FIGHTS.size():
+		door.tick(delta)
 		return
 	_first_aid(p, delta)
 	if _cut >= 0.0:
@@ -250,13 +272,9 @@ func tick(delta: float) -> void:
 			main._say(_errand(), 4.0)
 		elif h.ground_speed >= 0.3:
 			_remind = maxf(_remind, 9.0)
-	if fight >= FIGHTS.size() and Vector2(p.x - Street.DOOR.x, p.z - Street.DOOR.z).length() < 1.7:
-		_end()
 
 
 func _errand() -> String:
-	if fight >= FIGHTS.size():
-		return "The Lantern: go to the door under the red lantern"
 	if fight == 2 and not rested:
 		return "There are bandages on the bench under the lamp"
 	return "On down the street, toward the cathedral"
@@ -270,7 +288,8 @@ func _after() -> void:
 	tries = 0
 	_remind = 12.0
 	if fight >= FIGHTS.size():
-		main._say("The door is free. Go into The Lantern", 5.0)
+		main._say("The door. Go into The Lantern", 4.0)
+		door.begin()
 		return
 	_stand_ready()
 	if fight == 2 and not rested:
@@ -347,12 +366,14 @@ func _end_cut() -> void:
 
 
 func cutting() -> bool:
-	return _cut >= 0.0
+	return _cut >= 0.0 or door.cutting()
 
 
 ## Any button: he has seen enough of her.
 func skip() -> void:
-	if _cut > 0.3:
+	if door.cutting():
+		door.skip()
+	elif _cut > 0.3:
 		_cut = maxf(_cut, SMILE - 0.01)
 
 
@@ -433,7 +454,7 @@ func _make_card() -> void:
 	box.grow_vertical = Control.GROW_DIRECTION_BOTH
 	box.add_theme_constant_override("separation", 18)
 	_card.add_child(box)
-	for l in [["THE LANTERN", 62, Color(0.86, 0.14, 0.11)], ["To be continued", 36, Color(0.93, 0.91, 0.86)], ["", 10, Color.WHITE]]:
+	for l in [["TO BE CONTINUED:", 40, Color(0.93, 0.91, 0.86)], ["THE LANTERN", 68, Color(0.86, 0.14, 0.11)], ["", 10, Color.WHITE]]:
 		var t := Label.new()
 		t.text = l[0]
 		t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -441,7 +462,7 @@ func _make_card() -> void:
 		t.add_theme_color_override("font_color", l[2])
 		box.add_child(t)
 	_again = Button.new()
-	for b in [[_again, "Play it again", func(): main.begin("street")], [Button.new(), "The last fight again", func(): main.begin("street", FIGHTS.size() - 1)]]:
+	for b in [[_again, "Play it again", func(): main.begin("street")], [Button.new(), "The doorman again", func(): main.begin("street", FIGHTS.size())]]:
 		b[0].text = b[1]
 		b[0].custom_minimum_size = Vector2(380, 70)
 		b[0].add_theme_font_size_override("font_size", 28)

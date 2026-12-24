@@ -84,6 +84,9 @@ const ALL := {
 		"extra": 1.0, "less": -0.6, "damage": 40.0, "heavy": true, "stop": 0.12, "drag": 0.14, "kick": 1.2},
 	"ref_stab_pin": {"play": [[0.0, 0.0], [1.02, 1.02]], "hit": [0.19, 0.30], "chain": 0.56, "cancel": 0.60, "ideal": 0.56, "boot": 0.26, "down": true, "dip": -0.26, "round": 0.3,
 		"extra": 1.5, "less": -0.8, "damage": 40.0, "heavy": true, "stop": 0.12, "kick": 1.0},
+	# the doorman, on his knee for the third time (door_keeper.gd)
+	"ref_door_stab": {"play": [[0.0, 0.0], [2.05, 2.05]], "hit": [0.33, 0.42], "chain": 1.75, "cancel": 1.80, "ideal": 1.62, "ends": true,
+		"extra": 1.6, "less": -1.2, "damage": 40.0, "heavy": true, "stop": 0.14, "kick": 1.4},
 	# by the throat and down on the road, or up against a wall (hero.gd _grab_at())
 	"ref_grab_road": {"play": [[0.0, 0.0], [2.0, 2.0]], "hit": [0.50, 0.50], "grab": "ref_grab_down", "chain": 1.15, "cancel": 1.22, "ideal": 0.24,
 		"extra": 1.8, "less": -1.0, "damage": 40.0, "heavy": true, "stop": 0.10, "kick": 1.3, "round": 0.50, "dip": -0.36},

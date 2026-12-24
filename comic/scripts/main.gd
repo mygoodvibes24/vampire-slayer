@@ -412,11 +412,14 @@ func _input(e: InputEvent) -> void:
 	if opening.on and e.is_pressed():
 		sound.start()
 	# (only on the title: Controls.press() uses a trigger's press up, and later it is to take his sword)
-	if opening.on and opening.part == "title" and not get_tree().paused and Controls.press(e):
+	if opening.on and opening.part == "title" and not get_tree().paused and (Controls.press(e) or e is InputEventJoypadButton and e.pressed and Controls.is_pause(e)): # (a pad's Start is any button there)
 		if opening.pressed():
 			touch.reset()
 			_grab_mouse()
 			_layout()
+			get_viewport().set_input_as_handled()
+			return
+		if e is InputEventJoypadButton: # (too soon: but it does not open Pause either)
 			get_viewport().set_input_as_handled()
 			return
 	if story.cutting() and not get_tree().paused and Controls.press(e, true):
@@ -463,7 +466,7 @@ func _pause_menu() -> void:
 	for c: VBoxContainer in cols:
 		c.add_theme_constant_override("separation", 12)
 		two.add_child(c)
-	for k in [[0, "Go on", "", 0], [0, "Merrow Street, from the start", "street", 0], [0, "Controls", "controls", 0], [1, "From the lair", "lair", 0], [1, "Fight one vampire", "fight", 0], [1, "Fight a group", "fight", 1], [1, "The woman in red", "fight", 0, "woman"], [1, "Two men, two women", "fight", 0, "mixed"], [1, "Practice dummies", "dummies", 0]]:
+	for k in [[0, "Go on", "", 0], [0, "Merrow Street, from the start", "street", 0], [0, "Controls", "controls", 0], [1, "From the lair", "lair", 0], [1, "The doorman", "street", 4], [1, "Fight one vampire", "fight", 0], [1, "Fight a group", "fight", 1], [1, "The woman in red", "fight", 0, "woman"], [1, "Two men, two women", "fight", 0, "mixed"], [1, "Practice dummies", "dummies", 0]]:
 		var b := Button.new()
 		b.text = k[1]
 		b.custom_minimum_size = Vector2(410, 62)
@@ -562,7 +565,7 @@ func _hurt(damage: float, from: Vector3, how: String) -> void:
 # ---------------------------------------------------------------- what is heard and seen of it
 func _heard() -> void:
 	hero.hurt.connect(_hurt)
-	hero.grabbed.connect(func(who): sound.play("hiss", who.global_position + Vector3.UP * 1.5, 6.0, 0.8))
+	hero.grabbed.connect(func(who): if who in vampires: sound.play("hiss", who.global_position + Vector3.UP * 1.5, 6.0, 0.8))
 	hero.freed.connect(func(who): sound.play("flesh", who.global_position + Vector3.UP, 2.0, 0.8))
 	hero.bound.connect(func(): sound.play("cloth", null, 2.0, 0.85))
 	hero.died.connect(func(): sound.play("fall", null, 4.0, 0.8))
@@ -600,6 +603,9 @@ func _struck(who, point: Vector3, along: Vector3, swing: Dictionary) -> void:
 	if who in folk:
 		cam.heed(who, true)
 	var back: Vector3 = ((hero.global_position - who.global_position) * Vector3(1, 0, 1)).normalized()
+	if who.get("shrugged"): # (the doorman: it did nothing, door_fight.gd shows it)
+		cam.knock(-along, swing.kick * 0.8)
+		return
 	effects.hit(point, along, back, swing.heavy or swing.has("limb"))
 	cam.knock(-back if swing.has("limb") else along, swing.kick)
 	hero.rage.spill(point, swing.damage)
@@ -619,7 +625,9 @@ func _shot(from: Vector3, to: Vector3, who: Node, _zone: String, normal: Vector3
 	if pack != null:
 		pack.noise(from, pack.SHOT_HEARD)
 	cam.knock(Vector3.UP * 0.9 + g.basis.x * randf_range(-0.3, 0.3), 0.75)
-	if who != null:
+	if who != null and who.get("shrugged"):
+		pass
+	elif who != null:
 		if who in folk:
 			cam.heed(who, true)
 		effects.hit(to, d * 0.7, -d, false)
@@ -884,8 +892,9 @@ func _process(delta: float) -> void:
 	cam.fight = near or hero.attacking()
 	_whom(delta)
 	var now: Dictionary = hero.Swings.ALL[hero.swing] if hero.state == hero.SWING and hero.swing_r < 0.75 else {}
-	cam.round_to = 0.7 if r.breaking() else now.get("round", 0.0)
-	cam.dip_to = -0.30 if hero.dead() else now.get("dip", 0.0) # (down to where he lies)
+	cam.round_to = 0.7 if r.breaking() else now.get("round", story.door.round_())
+	cam.dip_to = -0.30 if hero.dead() else now.get("dip", story.door.dip()) # (down to where he lies)
+	cam.back_to = story.door.back()
 	cam.fury = r.look
 	cam.update_view(delta)
 	shades.tick(delta, folk)

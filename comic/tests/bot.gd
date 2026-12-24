@@ -3,7 +3,9 @@ extends RefCounted
 ## every third of a second, the way a thumb does. `lazy`: he only stands there. In the story he also walks on down the
 ## street: to the bandages, to the next ones, to the door.
 const ROWS := ["attack attack kick gun", "attack kick gun", "kick attack attack", "gun attack kick", "attack attack attack", "heavy kick gun"]
+const DoorBot = preload("res://tests/door_bot.gd")
 var main: Node
+var _door: DoorBot
 var lazy := false
 var rows: Array = ROWS
 var heals := false
@@ -30,6 +32,11 @@ func tick(delta: float) -> void:
 			h.call(k)
 	if h.dead() or lazy:
 		_stick(Vector2.ZERO)
+		return
+	if main.stage == "street" and main.story.fight >= main.story.FIGHTS.size(): # (the doorman wants another way with him)
+		if _door == null:
+			_door = DoorBot.new(main)
+		_door.tick(delta)
 		return
 	_t -= delta
 	if h.held_by != null:

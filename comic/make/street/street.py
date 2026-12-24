@@ -349,14 +349,23 @@ def lantern():
     m.face([q(hi, 0, -D), q(hi, 0, 0), q(hi, spring, 0), q(hi, spring, -D)], STONE, st)
     m.face([q(lo, 0.012, 0.6), q(hi, 0.012, 0.6), q(hi, 0.012, -D), q(lo, 0.012, -D)], PLAIN, (0.45, 0.06, 0.06), lines=True)
     # inside: doors between two red windows, a beam over them
-    m.rect(f, lo, hi, 0, spring, -D, PLAIN, (0.14, 0.12, 0.13), lines=False)
+    gap, top = 1.06, 2.60  # (behind the doors it goes on: a red-lit passage, seen once they are open: scripts/door_fight.gd)
+    for a, b, c0, c1 in ((lo, mid - gap, 0, spring), (mid + gap, hi, 0, spring), (mid - gap, mid + gap, top, spring)):
+        m.rect(f, a, b, c0, c1, -D, PLAIN, (0.14, 0.12, 0.13), lines=False)
+    B = D + 4.2
+    m.face([q(mid - gap, 0.014, -D), q(mid + gap, 0.014, -D), q(mid + gap, 0.014, -B), q(mid - gap, 0.014, -B)], PLAIN, (0.60, 0.07, 0.07), lines=False)
+    m.face([q(mid - gap, 0, -D), q(mid - gap, 0, -B), q(mid - gap, top, -B), q(mid - gap, top, -D)], GLOW, (0.34, 0.035, 0.04), lines=False)
+    m.face([q(mid + gap, 0, -B), q(mid + gap, 0, -D), q(mid + gap, top, -D), q(mid + gap, top, -B)], GLOW, (0.30, 0.03, 0.035), lines=False)
+    m.face([q(mid - gap, top, -B), q(mid + gap, top, -B), q(mid + gap, top, -D), q(mid - gap, top, -D)], GLOW, (0.16, 0.02, 0.025), lines=False)
+    m.rect(f, mid - gap, mid + gap, 0, top, -B, GLOW, (0.92, 0.12, 0.08), lines=False)
+    m.rect(f, mid - 0.62, mid + 0.62, 0, 2.15, -B + 0.02, GLOW, (1.0, 0.42, 0.24), lines=False)
+    for w in (-D - 1.2, -D - 2.6):  # (its ribs)
+        for a, b in ((mid - gap, mid - gap + 0.12), (mid + gap - 0.12, mid + gap)):
+            m.box(f, a, b, 0, top, w - 0.12, w, BLACK, (0, 0, 0), skip="tb", lines=False)
+        m.box(f, mid - gap, mid + gap, top - 0.16, top, w - 0.12, w, BLACK, (0, 0, 0), skip="t", lines=False)
     m.box(f, lo, hi, spring - 0.45, spring - 0.05, -D, -D + 0.25, PLAIN, pale)
     for s in (-1, 1):
-        u = mid + s * 0.52
-        m.rect(f, u - 0.50, u + 0.50, 0.02, 2.55, -D + 0.06, WOOD, (0.13, 0.12, 0.14))
-        for v0, v1 in ((0.22, 1.05), (1.25, 2.40)):
-            m.rect(f, u - 0.36, u + 0.36, v0, v1, -D + 0.075, WOOD, (0.17, 0.15, 0.17))
-        m.bar(q(mid + s * 0.13, 0.95, -D + 0.14), q(mid + s * 0.13, 1.55, -D + 0.14), 0.05, CHROME, (0.75, 0.58, 0.32))
+        leaf(s)
         a = mid + s * 1.72
         m.rect(f, a - 0.52, a + 0.52, 0.35, 2.55, -D + 0.05, SHOP_LIT, (1.0, 0.5, 0.2 + 0.3 * s))
         m.box(f, mid + s * 1.12 - 0.07, mid + s * 1.12 + 0.07, 0, 2.7, -D, -D + 0.16, PLAIN, pale, skip="kbt")
@@ -396,35 +405,35 @@ def lantern():
     m.box(f, 0, lo - 1.32, 0, 0.7, 0, 0.12, STONE, pale, skip="kb")
     m.box(f, hi + 1.32, wide, 0, 0.7, 0, 0.12, STONE, pale, skip="kb")
     # the lantern on its bracket, out over the pavement
-    c = np.array([mid, 4.15, 1.45])
-    m.bar(q(mid, 6.1, 0.1), q(mid, 6.1, 1.55), 0.09)
-    m.bar(q(mid, 5.4, 0.1), q(mid, 6.05, 1.1), 0.06)
-    m.bar(q(mid, 6.1, 1.45), q(mid, 5.72, 1.45), 0.05)
-    lo_, up = 0.30, 0.44
+    c = np.array([mid, 3.55, 1.45])
+    m.bar(q(mid, 6.1, 0.1), q(mid, 6.1, 1.55), 0.11)
+    m.bar(q(mid, 5.3, 0.1), q(mid, 6.05, 1.2), 0.07)
+    m.bar(q(mid, 6.1, 1.45), q(mid, 5.55, 1.45), 0.06)
+    lo_, up = 0.44, 0.62
     corners = lambda r, v: [q(c[0] + a * r, v, c[2] + b * r) for a, b in ((-1, 1), (1, 1), (1, -1), (-1, -1))]
-    A, B, T = corners(lo_, 4.15), corners(up, 5.15), corners(up + 0.10, 5.15)
-    top = q(mid, 5.55, 1.45)
+    A, B, T = corners(lo_, 3.55), corners(up, 4.85), corners(up + 0.13, 4.85)
+    top = q(mid, 5.36, 1.45)
     for k in range(4):
         n = (k + 1) % 4
-        m.face([A[k], A[n], B[n], B[k]], SHOP_LIT, (0.55, 0.5, 0.95), lines=False)
-        m.bar(A[k], B[k], 0.06, GLOW, red)
-        m.bar(A[k], A[n], 0.06, GLOW, red)
-        m.bar(T[k], T[n], 0.07, GLOW, red)
-        m.bar(T[k], top, 0.06, GLOW, red)
+        m.face([A[k], A[n], B[n], B[k]], SHOP_LIT, (0.42, 0.5, 0.95), lines=False)
+        m.bar(A[k], B[k], 0.075, GLOW, red)
+        m.bar(A[k], A[n], 0.075, GLOW, red)
+        m.bar(T[k], T[n], 0.085, GLOW, red)
+        m.bar(T[k], top, 0.075, GLOW, red)
         m.face([T[k], T[n], top], IRON, IRONC, lines=False)
     m.face(A[::-1], IRON, IRONC)
     for a in (0, np.pi / 2):  # its flame: two crossed leaves
-        g = Frame(q(mid, 4.2, 1.45), (np.cos(a) * f.u + np.sin(a) * f.w), np.cos(a) * f.w - np.sin(a) * f.u)
-        for r, h, cc, w in ((0.20, 0.80, (1.0, 0.30, 0.10), 0.0), (0.12, 0.50, (1.0, 0.80, 0.42), 0.006)):
+        g = Frame(q(mid, 3.6, 1.45), (np.cos(a) * f.u + np.sin(a) * f.w), np.cos(a) * f.w - np.sin(a) * f.u)
+        for r, h, cc, w in ((0.30, 1.08, (1.0, 0.36, 0.10), 0.0), (0.18, 0.68, (1.0, 0.84, 0.46), 0.006)):
             for s in (1, -1):
                 pts = [(0, 0), (r, h * 0.3), (r * 0.5, h * 0.62), (r * 0.15, h), (-r * 0.55, h * 0.55), (-r, h * 0.25)]
                 for k in range(1, 5):
                     t = [g.at(*pts[0], s * w), g.at(*pts[k], s * w), g.at(*pts[k + 1], s * w)]
                     m.face(t if s > 0 else t[::-1], GLOW, cc, lines=False)
-    reds.append([*q(mid, 4.6, 1.9), 2.6])
+    reds.append([*q(mid, 4.2, 2.1), 2.6])
     reds.append([*q(mid, 1.9, -0.6), 1.5])
     reds.append([*q(mid, 7.2, 1.6), 0.9])
-    glows.append([*q(mid, 4.7, 1.5), 3.2, 1.0, 0.10, 0.05])
+    glows.append([*q(mid, 4.25, 1.5), 3.6, 1.0, 0.10, 0.05])
     # a second sign, to be read from far down the street
     g = f.moved(0.6, 0)
     blade(m, g, 8.6, 13.0, 0.45, 1.35, 9, (0.12, 0.05, 0.05))
@@ -432,7 +441,8 @@ def lantern():
     # ropes on brass posts
     posts = [(mid - 2.5, 1.35), (mid - 2.5, 2.75), (mid + 2.5, 1.35), (mid + 2.5, 2.75)]
     for u, w in posts:
-        m.lathe(q(u, 0, w), [[0.17, 0], [0.17, 0.03], [0.03, 0.07], [0.03, 0.95], [0.055, 0.99], [0.0, 1.07]], 8, CHROME, (0.62, 0.47, 0.26))
+        his = (u, w) == posts[3]  # (this one the doorman tears out: a piece of its own, from its foot)
+        (chunks.setdefault("post", Mesh()) if his else m).lathe((0, 0, 0) if his else q(u, 0, w), [[0.17, 0], [0.17, 0.03], [0.03, 0.07], [0.03, 0.95], [0.055, 0.99], [0.0, 1.07]], 8, CHROME, (0.62, 0.47, 0.26))
         p = q(u, 0, w)
         hard(p[0], 0.7, p[2], 0.2, 1.1, 0.2)
     for a, b in ((0, 1), (2, 3)):
@@ -441,8 +451,26 @@ def lantern():
         for k in range(1, 9):
             t = k / 8
             p = p0 + (p1 - p0) * t - f.v * 0.30 * 4 * t * (1 - t)
-            m.bar(last, p, 0.055, PLAIN, (0.50, 0.06, 0.06))
+            (chunks.setdefault("rope", Mesh()) if a == 2 else m).bar(last, p, 0.055, PLAIN, (0.50, 0.06, 0.06))
             last = p
+
+
+def leaf(s):
+    """One of its two doors, from its hinge (scripts/street.gd hangs it): black boards both sides, a brass handle."""
+    m = chunks.setdefault("leaf%d" % (0 if s < 0 else 1), Mesh())
+    f = Frame((0, 0, 0), (0, 0, 1), (-1, 0, 0))
+    a, b = sorted((0.0, -s * 1.03))
+    for g, u0, u1 in ((f, a, b), (Frame((0, 0, 0), (0, 0, -1), (1, 0, 0)), -b, -a)):
+        m.rect(g, u0, u1, 0.02, 2.57, 0.03, WOOD, (0.13, 0.12, 0.14))
+        for v0, v1 in ((0.22, 1.05), (1.25, 2.40)):
+            m.rect(g, u0 + 0.14, u1 - 0.14, v0, v1, 0.042, WOOD, (0.17, 0.15, 0.17))
+    for u in (a, b):
+        o = 1 if u == b else -1
+        m.face([f.at(u, 0.02, 0.03 * o), f.at(u, 0.02, -0.03 * o), f.at(u, 2.57, -0.03 * o), f.at(u, 2.57, 0.03 * o)], PLAIN, (0.10, 0.09, 0.10), lines=False)
+    u = -s * 0.90
+    m.bar(f.at(u, 0.95, 0.11), f.at(u, 1.55, 0.11), 0.055, CHROME, (0.75, 0.58, 0.32))
+    for v in (1.0, 1.5):
+        m.bar(f.at(u, v, 0.03), f.at(u, v, 0.11), 0.035, CHROME, (0.75, 0.58, 0.32))
 
 
 # ---------------------------------------------------------------- what stands about
@@ -885,8 +913,13 @@ cathedral(chunks.setdefault("cathedral", Mesh()), 205.0)
 
 # ---------------------------------------------------------------- what stops him
 WALLS = [(1, -126.0, CROSS[0]), (-1, -126.0, CROSS[0]), (1, CROSS[1], 72.0), (-1, CROSS[1], 72.0)]
-for s, a, b in WALLS:
+DOOR = (32.0 - 2.35, 32.0 + 2.35)  # The Lantern's arch: shut by a wall of its own, which goes when its doors burst (scripts/street.gd open_doors())
+for s, a, b in WALLS[:2] + [(1, CROSS[1], DOOR[0]), (1, DOOR[1], 72.0)] + WALLS[3:]:
     hard(s * (WALL + 3), 10, (a + b) / 2, 6, 40, b - a, on=1)
+hard(WALL + 3, 10, sum(DOOR) / 2, 6, 40, DOOR[1] - DOOR[0], on=1)
+for s in (1, -1):  # (and behind it the passage)
+    hard(WALL + 4.35, 5, 32.0 + s * 1.75, 3.3, 10, 1.34, on=1)
+hard(WALL + 6.2, 5, 32.0, 1.0, 10, 2.3, on=1)
 for s in (1, -1):
     hard(s * 17.6, 10, sum(CROSS) / 2, 2.0, 40, CROSS[1] - CROSS[0], on=2)
     hard(s * 34.0, 10, sum(CROSS) / 2, 2.0, 40, CROSS[1] - CROSS[0], on=1)

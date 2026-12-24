@@ -22,7 +22,7 @@ const CLIPS := [
 	["run", RUN, 2.86, 1.0, 0.092],
 	["sprint", SPRINT, 2.29, 1.0, 0.492],
 ]
-const HURTS := ["ref_hurt_front", "ref_hurt_back", "ref_hurt_left", "ref_hurt_right", "ref_thrown", "ref_held", "ref_break", "ref_dead", "ref_rage", "ref_rage_end"]
+const HURTS := ["ref_hurt_front", "ref_hurt_back", "ref_hurt_left", "ref_hurt_right", "ref_thrown", "ref_held", "ref_break", "ref_dead", "ref_rage", "ref_rage_end", "ref_lifted", "ref_flung", "ref_flung_dead"]
 const BACK := 96 # samples of the planted boot's speed per clip
 const BLADE := [0.07, 0.930] # guard to tip along the grip, metres
 ## how much of the raised sword each bone takes while he still walks: trunk, arms and head, no legs

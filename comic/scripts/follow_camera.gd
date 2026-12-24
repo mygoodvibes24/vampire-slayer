@@ -51,8 +51,12 @@ var _drift := 0.0
 var inside := false # it stands in a house
 var past_to := 0.0 # 0..1: a Doorman is at arm's length, so it looks past Dominic from a little further out to the side
 var _past := 0.0
+var shy: Node3D # somebody as big as a door: the lens keeps out of him
+const SHY := 0.92 # metres from the middle of him
 var dip_to := 0.0 # radians it looks further down, at something on the ground
 var _dip := 0.0
+var back_to := 0.0 # metres it stands farther off, for two who are both to be seen
+var _back := 0.0
 var _knock := Vector3.ZERO # pitch, yaw, roll from the last hit, and how fast it moves
 var _knock_v := Vector3.ZERO
 var yaw := 0.0
@@ -141,6 +145,8 @@ func snap_behind(heading: float) -> void:
 	_round_v = 0.0
 	dip_to = 0.0
 	_dip = 0.0
+	back_to = 0.0
+	_back = 0.0
 	_low = 0.0
 	_low_v = 0.0
 	_under = 0.0
@@ -179,6 +185,8 @@ func update_view(delta: float) -> void:
 	want -= 0.16 * fury
 	_sinks(delta)
 	want += _low * AWAY
+	_back = lerpf(_back, back_to, 1.0 - exp(-delta * 5.0))
+	want += _back
 	want = lerpf(want, GUN_DIST, smoothstep(0.0, 1.0, gun_in))
 	dist = lerpf(dist, want, 1.0 - exp(-delta * (7.0 + 9.0 * gun_in)))
 	var h := frame_height(dist)
@@ -209,6 +217,11 @@ func update_view(delta: float) -> void:
 	var free := maxf(_free(shoulder, b.z * dist) * dist, minf(STAY, dist))
 	arm = lerpf(arm, free, 1.0 - exp(-delta * (14.0 if free < arm else 5.0))) if delta > 0.0 else free
 	var p := shoulder + b.z * arm
+	if shy != null and is_instance_valid(shy) and p.y < 2.75:
+		var off := (p - shy.global_position) * Vector3(1, 0, 1)
+		if off.length() < SHY:
+			var out := off.normalized() if off.length() > 0.05 else b.x
+			p += out * _free(p, out * (SHY - off.length())) * (SHY - off.length())
 	if p.y < 0.35: # looking up: slide along the street rather than under it
 		p.y = 0.35
 	var left := delta
@@ -223,6 +236,13 @@ func update_view(delta: float) -> void:
 		live = Vector3(sin(_shiver * 7.3) + 0.6 * sin(_shiver * 12.1), sin(_shiver * 6.1 + 1.0) + 0.6 * sin(_shiver * 10.7), sin(_shiver * 4.3)) * 0.0021 * fury * (1.0 - 0.7 * gun_in)
 	global_transform = Transform3D(b * Basis.from_euler(_knock + live), p)
 	inside = _in_wall(p)
+
+
+## What it is seen round by becomes the way it looks: it does not swing back.
+func stays_round() -> void:
+	yaw = wrapf(yaw + _round, -PI, PI)
+	_round = 0.0
+	round_to = 0.0
 
 
 # ---------------------------------------------------------------- whom one must see
@@ -249,11 +269,14 @@ func _see_past() -> float:
 		return 0.0
 	var best := 0.0
 	var least := INF
+	var big := at_who == shy # (he takes room: to the right of Dominic, where there is most)
 	for i in range(-22, 23):
 		var t := i * 0.05
 		var s := _shows(at_who.global_position, t)
-		var bad := maxf(PAST - absf(s[0]), 0.0) * 6.0 if s[2] > -0.3 else 0.0
-		bad += maxf(absf(s[1]) - 0.8, 0.0) * 5.0
+		var bad := maxf((0.85 if big else PAST) - absf(s[0]), 0.0) * 6.0 if s[2] > -0.3 else 0.0
+		if big and s[0] < 0.0:
+			bad += 1.0
+		bad += maxf(absf(s[1]) - (0.55 if big else 0.8), 0.0) * 5.0
 		var cost := bad + absf(t) * 0.5 + absf(t - _round) * 0.8
 		if cost < least:
 			least = cost

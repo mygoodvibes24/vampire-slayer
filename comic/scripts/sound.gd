@@ -29,6 +29,8 @@ const CLIPS := {
 	"case": [["case_drop"], -17.0],
 	"ricochet": [["ricochet"], -9.0],
 	"silver": [["silver_burn"], -11.0],
+	"doors": [["door_big"], -4.0],
+	"crowd": [["crowd_hiss"], -9.0],
 	"horn": [["horn_1", "horn_2"], -13.0],
 	"brakes": [["brakes"], -14.0],
 }

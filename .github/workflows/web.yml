@@ -34,6 +34,7 @@ jobs:
           - { suite: comic opening, comic: opening_checks }
           - { suite: comic controls, comic: controls_checks }
           - { suite: comic doorman, comic: doorman_checks }
+          - { suite: comic doorfight, comic: doorfight_checks }
     name: checks (${{ matrix.suite }})
     steps:
       - uses: actions/checkout@v4

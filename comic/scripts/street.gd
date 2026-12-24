@@ -19,6 +19,13 @@ var _houses: Array[MeshInstance3D] = []
 var _open := false
 var stands := ShaderMaterial.new() # lamp posts, bins and the like
 var walls: StaticBody3D # houses and ends, and whatever else stops the camera
+var leaves: Array[MeshInstance3D] = [] # the two doors of The Lantern, each at its hinge
+var post: MeshInstance3D # the brass post its doorman tears out, and the rope that hangs on it
+var rope: MeshInstance3D
+var shut: CollisionShape3D # what stands in its arch while they are shut
+var _post_on: CollisionShape3D
+const HINGES := [Vector3(14.44, WS.CURB, 30.97), Vector3(14.44, WS.CURB, 33.03)]
+const POST := Vector3(10.25, WS.CURB, 34.5)
 var props: StaticBody3D # lamp posts, bins, parked cars: they stop people and bullets
 
 
@@ -53,7 +60,15 @@ func build() -> void:
 	add_child(all)
 	for mi: MeshInstance3D in all.find_children("*", "MeshInstance3D", true, false):
 		mi.material_override = stands if String(mi.name).begins_with("p") else town
-		if mi.material_override == town:
+		if String(mi.name).begins_with("post") or String(mi.name).begins_with("leaf") or String(mi.name).begins_with("rope"):
+			mi.material_override = town
+		if String(mi.name).begins_with("leaf"):
+			leaves.append(mi)
+		elif String(mi.name).begins_with("post"):
+			post = mi
+		elif String(mi.name).begins_with("rope"):
+			rope = mi
+		elif mi.material_override == town:
 			_houses.append(mi)
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	walls = StaticBody3D.new()
@@ -69,7 +84,31 @@ func build() -> void:
 		c.position = Vector3(s[1], s[2], s[3])
 		c.rotation.y = s[7]
 		(walls if s[0] == 1 else props).add_child(c)
+		if s[0] == 1 and s[1] > 0.0 and is_equal_approx(s[3], DOOR.z) and is_equal_approx(s[4], 6.0):
+			shut = c
+		elif Vector2(s[1] - POST.x, s[3] - POST.z).length() < 0.05:
+			_post_on = c
+	leaves.sort_custom(func(a, b): return String(a.name) < String(b.name))
+	open_doors(0.0)
+	stand_post(true)
 	_air()
+
+
+## The doors of The Lantern: 0 shut .. 1 thrown open, inwards; past that they stand a little beyond, as they swing. Once
+## they are open one can walk in.
+func open_doors(k: float) -> void:
+	for i in 2:
+		leaves[i].position = HINGES[i]
+		leaves[i].rotation.y = k * (1.0 if i == 0 else -1.0) * 1.62
+	shut.set_deferred("disabled", k > 0.5)
+
+
+## The brass post at his right stands in its place, with the rope, or he has it.
+func stand_post(yes: bool) -> void:
+	if yes:
+		post.transform = Transform3D(Basis(), POST)
+	rope.visible = yes
+	_post_on.set_deferred("disabled", not yes)
 
 
 ## The camera stands in a wall: what of the houses is between it and him is not drawn.
