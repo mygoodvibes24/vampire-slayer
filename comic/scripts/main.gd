@@ -20,6 +20,7 @@ const HeroHud = preload("res://scripts/hero_hud.gd")
 const Traffic = preload("res://scripts/traffic.gd")
 const Story = preload("res://scripts/story.gd")
 const ControlsPage = preload("res://scripts/controls_page.gd")
+const Bike = preload("res://scripts/bike.gd")
 const MOUSE_LOOK := 0.0023
 const TOUCH_LOOK := 0.0042
 const PAD_LOOK := 2.4
@@ -76,6 +77,7 @@ var _heart := 0.0
 var _beats := 0
 var traffic: Traffic
 var story: Story
+var bike: Bike # his motorcycle, by the kerb where he begins
 
 
 func _ready() -> void:
@@ -83,6 +85,10 @@ func _ready() -> void:
 	street = Street.new()
 	add_child(street)
 	street.build()
+	bike = Bike.new()
+	add_child(bike)
+	bike.setup()
+	bike.park(Bike.PARK, Bike.PARK_YAW)
 	hero = Hero.new()
 	hero.process_mode = Node.PROCESS_MODE_PAUSABLE
 	add_child(hero)

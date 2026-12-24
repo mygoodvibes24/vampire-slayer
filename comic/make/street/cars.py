@@ -1,4 +1,4 @@
-"""The cars of Merrow Street, the bus and Dominic's motorcycle. +Z is their front, +X their left. Paint is left to the game (kit.PAINT)."""
+"""The cars of Merrow Street, the bus. +Z is their front, +X their left. Paint is left to the game (kit.PAINT)."""
 import numpy as np
 from kit import *
 
@@ -263,111 +263,9 @@ def tube(m, pts, r, n=7, kind=CHROME, col=STEEL):
 
 
 def bike():
-    """Heavy, black, round: fat tyres, a long tank like a drop, a fork of two bright tubes, two cylinders in a V."""
-    m = Mesh()
-    blk, grey, dark = (0.24, 0.24, 0.28), (0.42, 0.42, 0.45), (0.25, 0.25, 0.28)
-    tyre = (0.21, 0.21, 0.23)
-    FZ, RZ = 0.80, -0.74
-    n = 20
-    p = lambda z, r, a, q, x: np.array([x, r + np.sin(a) * q, z + np.cos(a) * q])
-    for z, r, w in ((FZ, 0.345, 0.072), (RZ, 0.335, 0.095)):
-        # the tyre, round across too
-        cut = [(-0.62 * w, r * 0.70), (-w, r * 0.80), (-0.86 * w, r * 0.93), (-0.40 * w, r), (0.40 * w, r), (0.86 * w, r * 0.93), (w, r * 0.80), (0.62 * w, r * 0.70)]
-        nor = [(-1, -.2), (-1, 0), (-.8, .6), (-.3, .95), (.3, .95), (.8, .6), (1, 0), (1, -.2)]
-        for k in range(n):
-            a, b = 2 * np.pi * k / n, 2 * np.pi * (k + 1) / n
-            for (x0, q0), (x1, q1), g0, g1 in zip(cut, cut[1:], nor, nor[1:]):
-                v = lambda t, g: np.array([g[0], np.sin(t) * g[1], np.cos(t) * g[1]]) / np.hypot(*g)
-                m.face([p(z, r, a, q0, x0), p(z, r, b, q0, x0), p(z, r, b, q1, x1), p(z, r, a, q1, x1)], PLAIN, tyre, lines=False, normals=[v(a, g0), v(b, g0), v(b, g1), v(a, g1)])
-            for s in (1, -1): # the rim: a bright lip and a dark bed
-                for q0, q1, x0, x1, c, kd in ((0.71, 0.64, 0.60, 0.50, STEEL, CHROME), (0.64, 0.58, 0.50, 0.12, dark, PLAIN)):
-                    f = [p(z, r, a, r * q0, s * w * x0), p(z, r, b, r * q0, s * w * x0), p(z, r, b, r * q1, s * w * x1), p(z, r, a, r * q1, s * w * x1)]
-                    m.face(f[::-1] if s > 0 else f, kd, c, lines=False)
-        for k in range(5): # cast spokes
-            a = 2 * np.pi * (k + 0.25) / 5
-            for s in (0.16, -0.16):
-                m.bar(p(z, r, a + s * 1.6, 0.03, 0), p(z, r, a + s, r * 0.63, 0), 0.026, PLAIN, grey, deep=0.03)
-        tube(m, [(-w - 0.02, r, z), (w + 0.02, r, z)], 0.050, 10, PLAIN, grey)
-        for s in (1, -1): # the disc of the brake
-            m.disc((s * (w * 0.62), r, z), (s, 0, 0), 0.115, 14, CHROME, (0.42, 0.42, 0.45))
-            m.disc((s * (w * 0.62 + 0.004), r, z), (s, 0, 0), 0.066, 10, BLACK, INK)
-    # the fork: lower legs, bright upper tubes, two clamps
-    top, foot = np.array([0, 0.98, 0.45]), np.array([0, 0.345, FZ])
-    at = lambda t, x: (x, *(foot + (top - foot) * t)[1:])
-    for s in (1, -1):
-        x = s * 0.115
-        tube(m, [at(0.0, x), at(0.05, x), at(0.50, x)], [0.030, 0.037, 0.037], 8, PLAIN, grey)
-        tube(m, [at(0.50, x), at(1.0, x)], 0.025, 8, CHROME, (0.62, 0.62, 0.66))
-        tube(m, [at(0.49, x), at(0.53, x)], 0.044, 8, BLACK, INK)
-        tube(m, [(s * 0.075, 0.345, FZ), (s * 0.145, 0.345, FZ)], 0.036, 8, CHROME, STEEL)
-    for t in (0.70, 0.97):
-        a = np.array(at(t, 0))
-        m.bar(a - [0.15, 0, 0], a + [0.15, 0, 0], 0.075, PLAIN, dark, deep=0.045, ends=True)
-    # bars, grips, mirrors
-    for s in (1, -1):
-        tube(m, [(s * 0.03, 1.01, 0.44), (s * 0.10, 1.05, 0.42), (s * 0.22, 1.10, 0.36), (s * 0.34, 1.09, 0.25)], 0.016, 6, CHROME, STEEL)
-        tube(m, [(s * 0.32, 1.092, 0.27), (s * 0.44, 1.07, 0.15)], 0.024, 7, BLACK, INK)
-        tube(m, [(s * 0.31, 1.10, 0.30), (s * 0.44, 1.08, 0.215)], 0.008, 4, CHROME, STEEL)
-        tube(m, [(s * 0.29, 1.10, 0.30), (s * 0.34, 1.21, 0.31), (s * 0.38, 1.26, 0.29)], 0.008, 4, BLACK, INK)
-        m.lathe((s * 0.41, 1.285, 0.30), [[0.0, 0.045], [0.045, 0.035], [0.066, 0.0]], 10, PAINT, blk, up=(0, 0, 1), smooth=True, lines=False)
-        m.disc((s * 0.41, 1.285, 0.300), (0, 0, -1), 0.064, 10, GLASS, (0.3, 0.3, 0.3))
-    # the lamp, and two clocks behind it
-    m.lathe((0, 0.885, 0.52), [[0.0, -0.10], [0.055, -0.085], [0.098, -0.03], [0.112, 0.045]], 14, PAINT, blk, up=(0, 0, 1), smooth=True, lines=False)
-    m.lathe((0, 0.885, 0.52), [[0.112, 0.045], [0.112, 0.065], [0.094, 0.070]], 14, CHROME, STEEL, up=(0, 0, 1), lines=False)
-    m.disc((0, 0.885, 0.585), (0, 0, 1), 0.098, 14, GLASS, (0.42, 0.42, 0.42))
-    for s in (1, -1):
-        m.lathe((s * 0.062, 1.045, 0.475), [[0.040, -0.05], [0.050, 0.0]], 10, PAINT, blk, up=(0, 0.86, -0.5), smooth=True, lines=False)
-        m.disc(np.array([s * 0.062, 1.045, 0.475]), (0, 0.86, -0.5), 0.050, 10, GLASS, (0.30, 0.30, 0.30))
-    # mudguards that follow the wheels
-    for z, r, w, a0, a1 in ((FZ, 0.345, 0.095, 0.30, 2.45), (RZ, 0.335, 0.115, 0.95, 3.05)):
-        a = np.linspace(a0, a1, 9)
-        for t, u in zip(a, a[1:]):
-            q = r + 0.035
-            pr = [(-w, -0.045), (-0.75 * w, 0.004), (0, 0.022), (0.75 * w, 0.004), (w, -0.045)]
-            nr = [(-1, .1), (-.7, .7), (0, 1), (.7, .7), (1, .1)]
-            for (x0, d0), (x1, d1), g0, g1 in zip(pr, pr[1:], nr, nr[1:]):
-                v = lambda t_, g: np.array([g[0], np.sin(t_) * g[1], np.cos(t_) * g[1]]) / np.hypot(*g)
-                f = [p(z, r, t, q + d0, x0), p(z, r, u, q + d0, x0), p(z, r, u, q + d1, x1), p(z, r, t, q + d1, x1)]
-                nn = [v(t, g0), v(u, g0), v(u, g1), v(t, g1)]
-                m.face(f, PAINT, blk, lines=False, normals=nn)
-                m.face(f[::-1], BLACK, INK, lines=False)
-    # tank: a drop, broad and high in front; the seat dips behind it and rises
-    blob(m, [[0.42, 0.865, 0.030, 0.030], [0.385, 0.868, 0.095, 0.075], [0.30, 0.872, 0.150, 0.115], [0.17, 0.866, 0.172, 0.128], [0.03, 0.848, 0.160, 0.117], [-0.09, 0.822, 0.125, 0.092], [-0.18, 0.800, 0.080, 0.060], [-0.21, 0.795, 0.030, 0.030]], 16, PAINT, blk, 2.2)
-    m.lathe((0, 0.985, 0.17), [[0.040, 0.0], [0.040, 0.018], [0.0, 0.022]], 10, CHROME, STEEL, lines=False)
-    blob(m, [[-0.13, 0.785, 0.075, 0.030], [-0.22, 0.765, 0.125, 0.045], [-0.38, 0.755, 0.150, 0.050], [-0.52, 0.785, 0.140, 0.055], [-0.62, 0.830, 0.115, 0.050], [-0.80, 0.835, 0.095, 0.040], [-0.88, 0.835, 0.045, 0.025]], 12, PLAIN, (0.27, 0.17, 0.14), 2.8)
-    # frame
-    for s in (1, -1):
-        tube(m, [(s * 0.03, 0.80, 0.44), (s * 0.085, 0.45, 0.36), (s * 0.115, 0.21, 0.22), (s * 0.125, 0.19, -0.20), (s * 0.120, 0.335, -0.42)], 0.020, 6, PLAIN, dark)
-        tube(m, [(s * 0.120, 0.335, -0.36), (s * 0.125, 0.335, RZ)], 0.026, 6, PLAIN, dark)
-        tube(m, [(s * 0.115, 0.70, -0.52), (s * 0.130, 0.355, -0.70)], 0.018, 6, CHROME, STEEL)
-        tube(m, [(s * 0.115, 0.64, -0.55), (s * 0.128, 0.42, -0.665)], 0.036, 8, PLAIN, dark)
-        tube(m, [(s * 0.05, 0.72, -0.10), (s * 0.115, 0.70, -0.52), (s * 0.095, 0.80, -0.82)], 0.018, 6, PLAIN, dark)
-        m.bar((s * 0.13, 0.24, -0.02), (s * 0.27, 0.24, -0.02), 0.028, BLACK, INK, ends=True)
-    # engine: the case with its round covers, two cylinders in a V with fins
-    blob(m, [[0.24, 0.33, 0.06, 0.07], [0.19, 0.33, 0.115, 0.115], [0.02, 0.33, 0.125, 0.125], [-0.20, 0.35, 0.120, 0.120], [-0.32, 0.36, 0.075, 0.08]], 12, PLAIN, dark, 3.0)
-    for s in (1, -1):
-        m.lathe((s * 0.118, 0.33, 0.06), [[0.105, 0.0], [0.098, 0.026], [0.045, 0.038], [0.0, 0.038]], 14, CHROME, (0.44, 0.44, 0.47), up=(s, 0, 0), smooth=True, lines=False)
-        m.lathe((s * 0.112, 0.36, -0.19), [[0.075, 0.0], [0.068, 0.024], [0.0, 0.030]], 12, PLAIN, grey, up=(s, 0, 0), smooth=True, lines=False)
-    for a in (0.42, -0.42):
-        up = np.array([0, np.cos(a), np.sin(a)])
-        foot_ = np.array([0, 0.42, 0.0])
-        prof = [[0.070, 0.0]]
-        for k in range(6):
-            h = 0.045 + k * 0.034
-            prof += [[0.072, h], [0.102, h + 0.004], [0.102, h + 0.014], [0.072, h + 0.018]]
-        prof += [[0.088, 0.262], [0.080, 0.315], [0.040, 0.330], [0.0, 0.330]]
-        m.lathe(foot_, prof, 12, PLAIN, grey, up=up, lines=False)
-    m.lathe((0.075, 0.625, 0.0), [[0.078, 0.0], [0.078, 0.055], [0.050, 0.070], [0.0, 0.070]], 14, CHROME, STEEL, up=(1, 0, 0), smooth=True, lines=False) # air cleaner
-    # exhausts: out of the front cylinder in a bow, back low on the right; the second above it
-    tube(m, [(-0.06, 0.64, 0.17), (-0.12, 0.60, 0.29), (-0.155, 0.42, 0.33), (-0.165, 0.25, 0.22), (-0.170, 0.215, 0.02), (-0.172, 0.215, -0.25), (-0.175, 0.235, -0.40), (-0.180, 0.275, -1.02)], [0.024, 0.026, 0.026, 0.026, 0.026, 0.028, 0.046, 0.050], 9)
-    tube(m, [(-0.07, 0.64, -0.13), (-0.150, 0.58, -0.19), (-0.178, 0.42, -0.22), (-0.182, 0.345, -0.36), (-0.186, 0.350, -0.46), (-0.190, 0.390, -1.00)], [0.024, 0.026, 0.026, 0.027, 0.044, 0.048], 9)
-    # rear lamp, number plate (blank), side stand
-    m.lathe((0, 0.755, -1.02), [[0.040, 0.0], [0.040, 0.035]], 10, PAINT, blk, up=(0, 0, -1), lines=False)
-    m.disc((0, 0.755, -1.057), (0, 0, -1), 0.040, 10, TAIL, (0.5, 0.05, 0.04))
-    m.bar((0, 0.70, -0.98), (0, 0.755, -1.02), 0.03, PAINT, blk)
-    m.face([(0.08, 0.62, -1.075), (-0.08, 0.62, -1.075), (-0.08, 0.71, -1.06), (0.08, 0.71, -1.06)], PLAIN, (0.30, 0.29, 0.27))
-    m.bar((0.13, 0.22, -0.10), (0.27, 0.01, -0.04), 0.026, PLAIN, dark)
-    return m
+    """Dominic's motorcycle, all in one (bike.py)."""
+    import bike as B
+    return B.whole()
 
 
 if __name__ == "__main__":
