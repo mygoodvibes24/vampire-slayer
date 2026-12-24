@@ -745,14 +745,17 @@ func _whole() -> void:
 	ok(d.part == d.DOORWAY and not v.visible and main.cam.current and main.folk.is_empty(), "he burns to ash on the threshold")
 	var in_time := 0.0
 	d.entered.connect(func(): tale["entered"] = true)
+	var astray := 0
 	while d.part == d.DOORWAY and in_time < 15.0:
 		await step(bot)
+		astray += 1 if d.pointer.visible and not main.cam.is_position_behind(d.OPEN_DOORS) and main.cam.is_position_in_frustum(d.OPEN_DOORS) and d.pointer._k > 0.5 else 0
 		in_time += TICK
 	_stick(Vector2.ZERO)
 	ok(tale.get("entered", false) and main.story.ended and main.story._card.visible, "and Dominic walks in after him: %.1f s" % in_time)
 	var words: Array = main.story._card.find_children("*", "Label", true, false).map(func(l): return l.text)
 	ok("TO BE CONTINUED:" in words and "THE LANTERN" in words, "\"%s\"" % " ".join(words.filter(func(w): return w != "")))
 	await wait(1.4)
+	ok(astray == 0 and not d.pointer.visible, "nothing pointed at the open doors while they were before him, nor stands on the card")
 	var again: Button = main.story._card.find_children("*", "Button", true, false).filter(func(b): return b.text == "The doorman again")[0]
 	again.pressed.emit()
 	await step()

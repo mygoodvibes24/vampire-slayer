@@ -11,6 +11,7 @@ const HIGH := 0.29 # of the picture's height: under CAM and Pause, over RAGE
 
 var main: Node
 var on := false # there is somewhere to go
+var place := LANTERN # what must be in the picture: the lantern, or the open doors
 var side := 0.0 # -1 left, 1 right, 0: it is in the picture
 var _k := 0.0
 var _t := 0.0
@@ -26,13 +27,13 @@ func _process(delta: float) -> void:
 	if get_tree().paused:
 		return
 	_t += delta
-	var to := _side() if on else 0.0
+	var to := _side() if on and not main.story.ended else 0.0
 	if to != 0.0 and (_k <= 0.0 or side == 0.0):
 		side = to
 	_k = move_toward(_k, 1.0 if to != 0.0 and to == side else 0.0, delta * 5.0)
 	if _k <= 0.0:
 		side = to
-	visible = _k > 0.0
+	visible = _k > 0.0 and not main.story.ended
 	if visible:
 		queue_redraw()
 
@@ -42,9 +43,9 @@ func _side() -> float:
 	var cam := get_viewport().get_camera_3d()
 	if cam == null or cam != main.cam:
 		return 0.0
-	var by: Vector3 = cam.global_transform.affine_inverse() * LANTERN
-	if not cam.is_position_behind(LANTERN):
-		var at := cam.unproject_position(LANTERN)
+	var by: Vector3 = cam.global_transform.affine_inverse() * place
+	if not cam.is_position_behind(place):
+		var at := cam.unproject_position(place)
 		var room := 20.0 if side == 0.0 else 90.0
 		if at.x > room and at.x < size.x - room:
 			return 0.0

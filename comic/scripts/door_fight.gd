@@ -20,6 +20,7 @@ const HOME_YAW := -PI * 0.5
 const FROM := Vector3(5.6, 0, 31.2) # and Dominic, when it begins
 const FROM_YAW := PI * 0.5
 const NEAR := 11.5 # metres from the door: they see him come
+const OPEN_DOORS := Vector3(14.6, 1.6, 32.0)
 const AGAIN := 9.0 # seconds, and he is told again where to go
 const BREATH := 2.4 # seconds after the last of the four
 const AREA := Rect2(-4.0, 22.5, 14.1, 19.0) # x, z: nobody leaves it while it lasts (and the camera keeps clear of the houses opposite)
@@ -741,6 +742,7 @@ func _walking_in(delta: float) -> void:
 # ---------------------------------------------------------------- every frame (story.gd)
 func tick(delta: float) -> void:
 	pointer.on = part in [WAIT, DOORWAY]
+	pointer.place = pointer.LANTERN if part == WAIT else OPEN_DOORS
 	_doors(delta)
 	_music(delta)
 	match part:
