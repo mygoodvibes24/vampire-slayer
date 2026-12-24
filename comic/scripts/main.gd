@@ -267,6 +267,7 @@ func begin(what: String, first := 0, who := "men", here := false) -> void:
 		begin("street")
 		opening.begin("lair")
 		_layout()
+		opening.warm()
 		return
 	stage = what
 	var hunt := what != "dummies"
@@ -659,6 +660,7 @@ func _next_cam() -> void:
 func _pause() -> void:
 	var on := not get_tree().paused
 	get_tree().paused = on
+	opening.skipping = -1.0 # (it may be let go while nobody listens)
 	touch.reset()
 	hero.stick = Vector2.ZERO
 	hero.attack_clear()

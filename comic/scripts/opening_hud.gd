@@ -83,7 +83,7 @@ func _wrap(s: String, px: int, wide: float) -> Array:
 func _text(s: String, at: Vector2, px: int, col: Color, rim := 0) -> void: # (at: the middle of its foot)
 	var w := font.get_string_size(s, HORIZONTAL_ALIGNMENT_LEFT, -1, px).x
 	if rim > 0:
-		draw_string_outline(font, at - Vector2(w * 0.5, 0), s, HORIZONTAL_ALIGNMENT_LEFT, -1, px, rim, INK)
+		draw_string_outline(font, at - Vector2(w * 0.5, 0), s, HORIZONTAL_ALIGNMENT_LEFT, -1, px, rim, Color(INK, col.a))
 	draw_string(font, at - Vector2(w * 0.5, 0), s, HORIZONTAL_ALIGNMENT_LEFT, -1, px, col)
 
 

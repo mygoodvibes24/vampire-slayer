@@ -428,6 +428,14 @@ func _stops() -> void:
 		if not held or paused or o.part != p or o.t <= t:
 			all.append(p)
 	ok(all.is_empty(), "Pause and Controls stop every part, and it goes on where it was %s" % [all])
+	await fresh("lair")
+	o.skip_down()
+	await step()
+	main._pause()
+	await process_frame
+	main._pause()
+	await _secs(1.5)
+	ok(o.part == "lair", "SKIP let go during Pause skips nothing afterwards")
 	await fresh("bridge")
 	await _secs(0.5)
 	main._pause()

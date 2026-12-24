@@ -51,6 +51,7 @@ var eye := Camera3D.new()
 var t := 0.0 # seconds into this part
 var idle := 0.0 # seconds the player has done nothing
 var skipping := -1.0 # seconds SKIP has been down, -1: not
+var _since := 0 # and when it went down
 var took := {} # what he has taken
 var done := {} # (the checks: how each part ended: "through", "skipped")
 var _shots: Array = []
@@ -144,7 +145,7 @@ func begin(from := "title") -> void:
 
 ## Every picture of it once, small, before anybody sees it: so that nothing has to be made ready while he rides.
 func warm() -> void:
-	if not on:
+	if not on or DisplayServer.get_name() == "headless": # (nothing is drawn there)
 		return
 	_warming = true
 	ride.visible = true
@@ -158,8 +159,8 @@ func warm() -> void:
 	_warming = false
 	if not on:
 		return
-	ride.visible = false
-	if lair != null:
+	if lair != null and not _shots.is_empty():
+		ride.visible = false
 		main.bike.park(Lair.AT + Lair.BIKE, Lair.BIKE_YAW)
 		_set_shot()
 
@@ -209,6 +210,7 @@ func stop() -> void:
 		n.visible = true
 	main.gun_hud.hidden_ = false
 	on = false
+	_warming = false
 	film = false
 	on_street = false
 	part = ""
@@ -317,6 +319,7 @@ func _buttons() -> void:
 func skip_down() -> void:
 	if on and skipping < 0.0:
 		skipping = 0.0
+		_since = Time.get_ticks_msec()
 
 
 func skip_up() -> void:
@@ -371,7 +374,7 @@ func tick(delta: float) -> void:
 		return
 	t += delta
 	if skipping >= 0.0:
-		skipping += delta
+		skipping = maxf(skipping + get_process_delta_time(), (Time.get_ticks_msec() - _since) / 1000.0) # (by the clock, however slowly the pictures come)
 		if skipping >= HOLD:
 			skipping = -1.0
 			finish(true)
@@ -401,7 +404,7 @@ func _at(secs: float, key: String) -> bool:
 
 
 func _tell(n: int) -> void:
-	hud.say(LINES[n], ear.say(n) + 0.4)
+	hud.say(LINES[n], ear.say(n) + 0.15)
 
 
 func _black(to: float, secs := 0.4) -> void:
@@ -557,8 +560,8 @@ func _on_take(delta: float) -> void:
 		hud.ask("Get on the motorcycle" if n == "bike" else "Take %s from the bench" % what)
 	main.touch.use = what if near else ""
 	main.touch.show_me = "use" if near else ("stick" if t < 9.0 and idle > 1.5 else "")
-	var at: Vector3 = {"sword": lair.sword.global_position + Vector3(0.35, 0.10, 0), "pistol": lair.gun.global_position + Vector3(0, 0.10, 0), "bike": main.bike.global_position + Vector3.UP * 1.25}[n]
-	hud.mark = main.cam.unproject_position(at) if not main.cam.is_position_behind(at) else null
+	var at: Vector3 = {"sword": lair.sword.global_position + Vector3(0.70, 0.10, 0), "pistol": lair.gun.global_position + Vector3(0, 0.10, 0), "bike": main.bike.global_position + Vector3.UP * 1.25}[n]
+	hud.mark = main.cam.unproject_position(at) if not near and not main.cam.is_position_behind(at) else null
 	main.cam.update_view(delta)
 
 

@@ -12,6 +12,7 @@ The game: a Godot 4.3 project. The older game (`game/`, its `tools/`, checks and
 - `assets/hero/`: Dominic (`dominic.glb`, one mesh, one picture), his gear, his moves
 - `assets/vampire/`: the vampire (`man.glb`: long coat and short jacket in one file), his pictures, his moves
 - `assets/woman/`: the woman in red (`woman.glb`: hair down and hair up in one file), her pictures, her moves
+- `assets/opening/`: the lair, the road, his motorcycle, the opening's sounds and lettering
 - `assets/street/`: Merrow Street, its cars, its light, its signs
 - `scenes/street.tscn`: the game starts here: down Merrow Street to The Lantern (`scripts/story.gd`). `scenes/fight.tscn`: Dominic against one, then three, then four. Pause also offers the woman in red alone, and two men with two women (`scripts/main.gd` `LOTS`). `scenes/main.tscn`: the three practice dummies. Pause leads from one to the other
 - `shaders/`: `shade` (the red shadows in his rage), `ink` (flat light in steps, hatching fixed to the cloth, a rim of red or blue), `line` (the ink line round him), `flat`, `street`, `town`, `stands`, `car`, `wet`, `glow`, `beam`, `steam`, `rain`, `sky` (clouds and the moon, sharp at any size); `vamp` (ink for him, with his colours) and `vamp_burn` (he turns to ash)
@@ -21,7 +22,7 @@ The game: a Godot 4.3 project. The older game (`game/`, its `tools/`, checks and
 - `tests/checks.gd`: what must hold for Dominic. `tests/vamp_checks.gd`: for the vampires, with whole fights played. `tests/woman_checks.gd`: for the woman in red, her two deaths and the mixed group. `tests/street_checks.gd`: for the street, its story and cars, the camera, the hints, Pause, and that one button alone loses the last fight. `tests/controls_checks.gd`: for the buttons and the page that changes them. `tests/bot.gd` plays him there. `tests/look.gd`: pictures and films of any row of button presses
 
 Play it: `godot --path comic`. For the browser: `comic/tools/build_web.sh`, then serve `build/comic/`.
-Check it: `godot --headless --path comic --fixed-fps 60 -s res://tests/checks.gd`, and the same with `vamp_checks.gd`, `woman_checks.gd`, `street_checks.gd` and `controls_checks.gd`
+Check it: `godot --headless --path comic --fixed-fps 60 -s res://tests/checks.gd`, and the same with `vamp_checks.gd`, `woman_checks.gd`, `street_checks.gd`, `controls_checks.gd` and `opening_checks.gd`
 
 ## The vampire in the long coat
 - 1.78 m, 13,500 triangles (11,300 with the short jacket). Four at once with Dominic and the street: at most about 55 draw calls and 165,000 triangles.
@@ -45,6 +46,17 @@ Check it: `godot --headless --path comic --fixed-fps 60 -s res://tests/checks.gd
 - To rebuild: `cd comic/make/street && python street.py ../../assets/street ../../scripts/street_plan.gd` with a Python that has Blender's `bpy`, `numpy` and `Pillow`, then `godot --headless --path comic --import`.
 - Budget: the biggest fight takes about 65 draw calls and 220,000 triangles, cars included. The street adds 1.8 MB to the download (about 1.4 as the server packs it).
 - `tests/street_checks.gd` plays it: end to end, every fight lost and won, 18 minutes of cars, both sides and ends of the street.
+
+## The opening: lair, ride, arrival
+The first time the game opens with its title; then `scripts/opening.gd` runs a row of parts (`PARTS`), about 95 s if nobody hurries or skips.
+- **Lair** (`lair.gd`, `lair.gdshader`, `make/opening/lair.py`): a scene; then the player walks Dominic to his sword and his pistol, takes them (USE, or attack) and gets on the motorcycle. After 14 s without a touch Dominic does the next thing himself.
+- **Ride** (`ride.gd`, `way`, `roadside`, `ride_car`, `skyline`, `water`, `spray`, `streak`; `make/opening/ride.py`): 1,160 m of harbour road, iron bridge and city. Left and right (stick, thumb, keys) lean him; run or forward is faster, back slower. About to hit a car, he is thrown past it: a wobble, less speed. The rail scrapes. Nothing ends it. Two scenes are cut in: the bridge, and the woman in red.
+- **Arrival**: he turns off, the street takes the road's place, he stops at `Bike.PARK`, gets off, and `story.gd` goes on with him where he stands.
+- **SKIP** is the Camera button, whatever the player has made of it, and stands where CAM is on a phone. Tapped: this part. Held 0.7 s: everything.
+- Seen once (or skipped as a whole), it does not come by itself again: a returning player begins on Merrow Street. Pause has "From the lair". Dying never leads back to it.
+- `bike.gd` is the motorcycle and his seat on it; `make/street/bike.py` makes it, for the street too. `opening_sound.gd`: voice, engine, wind, music (all fall back while he speaks). `opening_hud.gd`: the caption boxes and prompts. `make/opening/papers.py` draws the map and the photographs.
+- All of it is built when it begins and freed part by part. Each scene keeps its cameras on his left. At the most 68 draw calls and 250,000 triangles.
+- `tests/opening_checks.gd` plays it well, badly, not at all, skipped at every moment and paused in every part.
 
 ## How his swings are made
 - Posed by hand for his build and his sword in `tools/ref_moves.gd`, baked with `tools/bake_moves.gd -- --who=hero`; when each one hurts, how far it steps and when the next may start stand in `scripts/swings.gd`.

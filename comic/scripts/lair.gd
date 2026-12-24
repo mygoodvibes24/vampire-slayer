@@ -145,7 +145,9 @@ func tick(delta: float) -> void:
 	mat.set_shader_parameter("him", Vector4(h.x, h.y, h.z, 1.0 if hero.posed.is_null() else 0.0))
 	var b: Vector3 = bike.global_position - AT
 	mat.set_shader_parameter("bike", Vector4(b.x, b.z, sin(bike.yaw), cos(bike.yaw)))
-	_cone.set_shader_parameter("on", on)
+	var cam := get_viewport().get_camera_3d() # (from within, its light is no wall of brown)
+	var off := 9.0 if cam == null else ((cam.global_position - lamp.global_position) * Vector3(1, 0, 1)).length()
+	_cone.set_shader_parameter("on", on * smoothstep(1.9, 3.0, off))
 
 
 ## How high the way out lies, `z` in here, and how steep: it goes up from the door.
