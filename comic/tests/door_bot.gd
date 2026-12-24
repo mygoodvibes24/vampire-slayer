@@ -91,8 +91,9 @@ func tick(delta: float) -> void:
 		_stood = h.global_position
 		_idle = 0.0
 	_idle += delta
-	if _idle > 1.4 and not v.ends and not v.striking() and h.state == h.MOVE and h._press < 0.0: # (nobody stands on one spot for ever)
-		_go((-ahead + beside * _side).normalized())
+	if _idle > 1.0 and not (v.ends and v.kneeling()) and not v.striking() and h.state == h.MOVE and h._press < 0.0: # (nobody stands on one spot for ever)
+		var road: Vector3 = (Vector3(3.0, 0, 32.0) - h.global_position) * Vector3(1, 0, 1)
+		_go((beside * (1.0 if beside.dot(road) > 0.0 else -1.0) + road.normalized() * 0.3).normalized()) # (never into the house)
 		return
 	match how:
 		"light":
@@ -112,7 +113,7 @@ func tick(delta: float) -> void:
 			return
 	if v.kneeling():
 		_go(ahead if far > 3.6 else Vector3.ZERO)
-		if _t <= 0.0:
+		if _t <= 0.0 and (v.ends or _idle < 1.0):
 			_t = 0.8
 			_press("attack")
 		return
@@ -145,7 +146,7 @@ func tick(delta: float) -> void:
 	_what = -1
 	if v.open_now() and far < 3.4:
 		_go(ahead * 0.7 if far > 1.7 and h.state == h.MOVE and h._press < 0.0 else Vector3.ZERO)
-		if _t <= 0.0 and h._press < 0.0 and _idle < 1.4: # (then a step to one side)
+		if _t <= 0.0 and h._press < 0.0 and _idle < 1.0: # (then a step to one side)
 			_t = 0.62
 			_press("heavy")
 		return
