@@ -2,10 +2,10 @@ extends SceneTree
 ## Pictures and films of the doorman before The Lantern's door, with Dominic for scale, by the game's own shaders and light:
 ##   godot --path comic --rendering-driver opengl3 --fixed-fps 60 -s res://tests/doorman_look.gd -- out=/tmp/x size=1280x720 do="0:guard 1:walk 4:reach" at=0.5,2 [film=1 to=8]
 ## do: guard, reach, walk:x,z ; stroll, stop (Dominic) ; at=x,z,yaw,... where he stands; hero=x,z,yaw (or none); seen=x,y,z where from, on=x,y,z what at, fov=43;
-## film=1 to=<s> [every=2 first=<number>] keeps every frame; seen=game is the player's own camera behind Dominic; clip=<a move of Dominic's>,<second> holds him in it; draw=1: his sword is out; with=1: the eye goes
+## film=1 to=<s> [every=2 first=<number>] keeps every frame; seen=game is the player's own camera behind Dominic; clip=<a move of Dominic's>,<second> holds him in it; draw=1: his sword is out; flat=1: coat green, lining blue, trousers red; with=1: the eye goes
 ## along with him; bone=<one of his joints>: it looks at that, `seen` metres from it. Says at the end what is drawn.
 const Doorman = preload("res://scripts/doorman.gd")
-var o := {"out": "/tmp/doorman", "size": "1280x720", "do": "0:guard", "at": "1.0", "film": "", "to": "5", "every": "1", "man": "11.0,32,-1.5708", "hero": "8.2,33.4,1.9", "seen": "7.4,1.05,33.9", "on": "10.9,1.35,32.1", "fov": "43", "clip": "", "with": "", "bone": "", "first": "0", "draw": "", "wait": "20"}
+var o := {"out": "/tmp/doorman", "size": "1280x720", "do": "0:guard", "at": "1.0", "film": "", "to": "5", "every": "1", "man": "11.0,32,-1.5708", "hero": "8.2,33.4,1.9", "seen": "7.4,1.05,33.9", "on": "10.9,1.35,32.1", "fov": "43", "clip": "", "with": "", "bone": "", "first": "0", "draw": "", "wait": "20", "flat": ""}
 var main: Node
 var he: Node3D
 
@@ -50,6 +50,12 @@ func _run() -> void:
 	var m: PackedFloat64Array = o.man.split_floats(",")
 	he.setup(Vector3(m[0], 0, m[1]), m[2])
 	he.hero = h if o.hero != "none" else null
+	if o.flat != "": # what is coat (green), lining (blue) and trousers (red), to see one come through the other
+		var f := ShaderMaterial.new()
+		f.shader = Shader.new()
+		f.shader.code = "shader_type spatial; render_mode unshaded; uniform sampler2D wear; void fragment() { vec3 w = texture(wear, UV).rgb; ALBEDO = vec3(w.b, w.r, w.g) * 0.7 + 0.1; }"
+		f.set_shader_parameter("wear", load("res://assets/doorman/doorman_wear.png"))
+		he.mesh.material_override = f
 	if o.clip != "":
 		var c: PackedStringArray = o.clip.split(",")
 		h.posed = func(d): _hold(h, c[0], float(c[1]), d)
@@ -132,4 +138,6 @@ func _hold(h: Node3D, clip: String, at: float, delta: float) -> void:
 	var a = h.anim
 	a.mix(a.clips[clip], at, 1.0, PackedFloat32Array(), true)
 	a.fade_in(delta)
+	a.sheath.update(delta)
 	a.show_pose()
+	a.sheath.place(delta)

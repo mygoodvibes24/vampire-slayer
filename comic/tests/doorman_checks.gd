@@ -73,6 +73,93 @@ func _stretch(he, now: PackedVector3Array) -> Array:
 	return [most, float(many) / ix.size()]
 
 
+var _cloth := [] # what of him is coat (corners of its faces), and what is trousers: [point, side]
+
+
+func _sort_cloth(he) -> void:
+	var sk: Skeleton3D = he.model.get_node("Skeleton3D")
+	var a: Array = he.mesh.mesh.surface_get_arrays(0)
+	var b: PackedInt32Array = a[Mesh.ARRAY_BONES]
+	var w: PackedFloat32Array = a[Mesh.ARRAY_WEIGHTS]
+	var n: int = a[Mesh.ARRAY_VERTEX].size()
+	var each := b.size() / n
+	var leg := PackedFloat32Array()
+	var coat := PackedFloat32Array()
+	var side := PackedInt32Array()
+	leg.resize(n)
+	coat.resize(n)
+	side.resize(n)
+	for i in n:
+		for k in each:
+			var u := w[i * each + k]
+			if u <= 0.0:
+				continue
+			var c := b[i * each + k]
+			var bone: String = he.mesh.skin.get_bind_name(c) if he.mesh.skin.get_bind_name(c) != &"" else sk.get_bone_name(he.mesh.skin.get_bind_bone(c))
+			if bone.ends_with("UpLeg") or bone.ends_with("Leg"):
+				leg[i] += u
+				side[i] = 1 if bone.begins_with("Left") else -1
+			elif bone.begins_with("Coat") or bone.begins_with("Spine"):
+				coat[i] += u
+	var coats := PackedInt32Array()
+	var ix: PackedInt32Array = a[Mesh.ARRAY_INDEX]
+	for i in range(0, ix.size(), 3):
+		var on := 0.0
+		var not_ := 0.0
+		for k in 3:
+			on += coat[ix[i + k]]
+			not_ += leg[ix[i + k]]
+		if on > 0.1 and not_ == 0.0:
+			coats.append_array([ix[i], ix[i + 1], ix[i + 2]])
+	var legs := []
+	for i in n:
+		if leg[i] > 0.3:
+			legs.append([i, side[i]])
+	_cloth = [coats, legs, a[Mesh.ARRAY_VERTEX]]
+
+
+## Points of his trousers that have come out through the coat, left and right: between the bone in his leg and such a
+## point lies the cloth of the coat.
+func _through(he, now: PackedVector3Array) -> Array:
+	var c: PackedInt32Array = _cloth[0]
+	var cells := {} # which faces of the coat are where, in boxes of 8 cm
+	for i in range(0, c.size(), 3):
+		var lo := (now[c[i]].min(now[c[i + 1]]).min(now[c[i + 2]]) / 0.08).floor()
+		var hi := (now[c[i]].max(now[c[i + 1]]).max(now[c[i + 2]]) / 0.08).floor()
+		for u in range(int(lo.x), int(hi.x) + 1):
+			for v in range(int(lo.y), int(hi.y) + 1):
+				for w in range(int(lo.z), int(hi.z) + 1):
+					cells.get_or_add(Vector3i(u, v, w), []).append(i)
+	var out := [0, 0, Vector3.ZERO]
+	for l in _cloth[1]:
+		var s := "Left" if l[1] > 0 else "Right"
+		var x: Transform3D = he.model.global_transform
+		var p := now[l[0]]
+		var hip: Vector3 = x * he.anim.bone_at(s + "UpLeg").origin
+		var knee: Vector3 = x * he.anim.bone_at(s + "Leg").origin
+		var foot: Vector3 = x * he.anim.bone_at(s + "Foot").origin
+		var on := Geometry3D.get_closest_point_to_segment(p, hip, knee)
+		var on2 := Geometry3D.get_closest_point_to_segment(p, knee, foot)
+		if p.distance_to(on2) < p.distance_to(on):
+			on = on2
+		if _crosses(now, c, cells, on, p):
+			out[0 if l[1] > 0 else 1] += 1
+			out[2] = _cloth[2][l[0]]
+	return out
+
+
+func _crosses(now: PackedVector3Array, c: PackedInt32Array, cells: Dictionary, a: Vector3, b: Vector3) -> bool:
+	var lo := (a.min(b) / 0.08).floor()
+	var hi := (a.max(b) / 0.08).floor()
+	for u in range(int(lo.x), int(hi.x) + 1):
+		for v in range(int(lo.y), int(hi.y) + 1):
+			for w in range(int(lo.z), int(hi.z) + 1):
+				for i in cells.get(Vector3i(u, v, w), []):
+					if Geometry3D.segment_intersects_triangle(a, b, now[c[i]], now[c[i + 1]], now[c[i + 2]]) != null:
+						return true
+	return false
+
+
 func _run() -> void:
 	var hero := Node3D.new()
 	root.add_child(hero)
@@ -212,5 +299,26 @@ func _run() -> void:
 	check("no boot slides", worst < 0.004, "%.1f mm a frame" % (worst * 1000))
 	check("and nothing is pulled out of shape", pull[0] < 0.16 and pull[1] < 0.02, "%.0f cm, %.2f%% of the edges" % [pull[0] * 100, pull[1] * 100])
 	check("then he stands guard again", done[0] and he.state == Doorman.GUARD)
+
+	# ---- his coat over his trousers, through all three moves
+	_sort_cloth(he)
+	hero.global_position = Vector3(7, 0, 32)
+	for m in ["on guard", "walking", "in the reach"]:
+		he.place(Vector3(11, 0, 28) if m == "walking" else Vector3(11, 0, 32), 0.0 if m == "walking" else -PI / 2)
+		if m == "walking":
+			he.walk_to(Vector3(11, 0, 40))
+		elif m == "in the reach":
+			he.reach()
+		var most := [0, 0]
+		var where := Vector3.ZERO
+		for i in 280:
+			he._process(DT)
+			if i % 8 == 0:
+				var o := _through(he, _skin(he))
+				if o[0] + o[1] > most[0] + most[1]:
+					where = o[2]
+				most = [maxi(most[0], o[0]), maxi(most[1], o[1])]
+		check("%s no trousers come through the coat, left" % m, most[0] == 0, "%d points of %d, one lies at %s" % [most[0], _cloth[1].size(), where])
+		check("%s no trousers come through the coat, right" % m, most[1] == 0, "%d points" % most[1])
 	print(ok, " ok, ", bad, " failed")
 	quit(1 if bad > 0 else 0)
