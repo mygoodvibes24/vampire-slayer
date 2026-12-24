@@ -115,12 +115,16 @@ func watch() -> void:
 		return
 	var v = d.him
 	var p: Vector3 = h.global_position
+	if OS.has_environment("SAY") and main.street.ground_y(p.x, p.z) - p.y > 0.03:
+		print("    sunk %s st %d act %s held %s air %s" % [p, h.state, h._act, h.held_by != null, h.leap.air])
 	sunk = maxf(sunk, main.street.ground_y(p.x, p.z) - p.y)
 	if _count % 20 == 0:
 		_cost()
 	if d.part == d.FIGHT:
 		var a: Rect2 = d.AREA.grow(0.02)
 		out += 0 if a.has_point(Vector2(p.x, p.z)) else 1
+		if OS.has_environment("SAY") and not a.has_point(Vector2(p.x, p.z)):
+			print("    out %s st %d act %s held %s air %s" % [p, h.state, h._act, h.held_by != null, h.leap.air])
 		if p.distance_to(v.global_position) < 20.0 and not v.ends:
 			his_out += 0 if a.has_point(Vector2(v.global_position.x, v.global_position.z)) else 1
 		if h.held_by == null and h._near_one == null and not h.leap.air:
@@ -131,6 +135,8 @@ func watch() -> void:
 		_ball.transform = Transform3D(Basis(), c)
 		if main.cam.current and main.get_world_3d().direct_space_state.intersect_shape(_ball, 1).size() > 0:
 			in_wall += 1
+			if OS.has_environment("SAY"):
+				print("    wall cam %s hero %s inside %s him %s" % [c, p, main.cam.inside, v.global_position])
 			walls = "; last with Dominic at %s" % p
 		if v.striking():
 			warned += 1

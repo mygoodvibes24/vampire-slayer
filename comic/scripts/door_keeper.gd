@@ -50,7 +50,7 @@ const DOWN := 2.5 # seconds on his knee
 const LAST := Vector3(11.2, 0, 32.0) # before his doors: there he goes down the third time
 const MOST_ON_KNEE := 0.30 # so much of the next meter can be cut out of him there
 
-var ground := Rect2(-5.0, 23.7, 16.2, 16.7) # x, z: he goes no farther from his door than this
+var ground := Rect2(-5.0, 23.7, 15.0, 16.7) # x, z: he goes no farther from his door than this
 var fights := false
 var meter := 0.0 # 0..1
 var knees := 0
