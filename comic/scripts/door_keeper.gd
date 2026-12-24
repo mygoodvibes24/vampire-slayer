@@ -759,8 +759,8 @@ func _falls() -> void:
 ## In his open doors all the light of the club falls on him.
 func lit(yes: bool) -> void:
 	for m in [mat, burn_mat]:
-		m.set_shader_parameter("gain", 2.3 if yes else 1.25)
-		m.set_shader_parameter("red_dir", Vector3(-0.35, 0.85, 0.40) if yes else Vector3(-0.95, 0.15, -0.35))
+		m.set_shader_parameter("gain", 1.0 if yes else 1.25)
+		m.set_shader_parameter("red_dir", Vector3(0.7, 0.7, 0.1) if yes else Vector3(-0.95, 0.15, -0.35))
 
 
 ## How far he is burnt, 0..1; gone at the end.
@@ -771,6 +771,8 @@ func burn(k: float) -> void:
 		mesh.material_override = burn_mat
 		for m in [burn_mat, burn_mat.next_pass]:
 			(m as ShaderMaterial).set_shader_parameter("veil", 0.0)
+	for m in [burn_mat, burn_mat.next_pass]: # (from the wound outwards: his head and his claw go last)
+		(m as ShaderMaterial).set_shader_parameter("burn_from", chest_at())
 	for m in [burn_mat, burn_mat.next_pass]:
 		(m as ShaderMaterial).set_shader_parameter("burn", k * 1.15)
 	if k >= 1.0:

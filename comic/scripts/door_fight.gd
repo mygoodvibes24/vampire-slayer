@@ -25,6 +25,7 @@ const GATE := 2 # the third of those walls, along the houses, goes when the door
 const EXTRA := 32 # the layer of those walls: only Dominic minds them
 const SHOTS := [2.5, 5.5, 8.6] # when each picture of the scene ends
 const LINE := "Not on the list."
+const INSIDE := 2.96 # of his fall: the doors have burst, and we see him from within
 const FALLS := 0.30 # of the stab: the blade is in
 const HINT := 4.2
 const HINTS := {
@@ -621,21 +622,22 @@ func _finishing(delta: float) -> void:
 	else:
 		if _said.get("eye") != "b":
 			_said["eye"] = "b"
-			_said["from"] = Vector3(7.7, 0.80, 33.45)
+			_said["from"] = Vector3(6.75, 0.85, 34.05)
 			_said["t"] = _t
-		var k: float = smoothstep(0.0, 4.5, _t - float(_said["t"]))
-		_shot_at((_said["from"] as Vector3).lerp(Vector3(9.7, 1.05, 33.0), k), Vector3(12.6, 1.45, 31.9).lerp(Vector3(14.6, 0.85, 32.0), k), 40.0)
-	if _said.has("wide"): # (nearer, and low: he lies on his own threshold, the club behind him)
+		var k: float = smoothstep(0.0, 3.0, _t - float(_said["t"])) # (Dominic whole beside him, all the way to the doors)
+		_shot_at((_said["from"] as Vector3).lerp(Vector3(7.35, 0.95, 34.0), k), Vector3(11.6, 1.45, 32.3).lerp(Vector3(12.6, 1.45, 32.1), k), 40.0)
+	if _said.has("wide") and him._t > INSIDE: # (from inside: he falls towards us and lies on his own threshold, head and claw to us, Dominic beyond)
 		if not _said.has("low_t"):
 			_said["low_t"] = _t
+			him.lit(true)
 		var k: float = smoothstep(0.0, 3.5, _t - float(_said["low_t"]))
-		_shot_at(Vector3(11.0, 0.75, 33.0).lerp(Vector3(12.0, 0.80, 32.75), k), Vector3(14.9, 1.15, 31.95).lerp(Vector3(14.9, 0.62, 31.95), k), 42.0)
+		_shot_at(Vector3(17.35, 1.22, 31.75).lerp(Vector3(17.15, 1.30, 31.78), k), Vector3(14.6, 0.66, 32.0), 46.0)
 	if _said.has("wide") and him.lies():
 		_burnt = maxf(_burnt, 0.0) + delta
-		if _burnt > 0.15 and _once("ash"):
+		if _once("ash"):
 			main.effects.burn(him)
 			main.sound.play("burn", him.middle(), 3.0, 0.8)
-		him.burn(clampf((_burnt - 0.15) / 2.6, 0.0, 1.0))
+		him.burn(0.15 * smoothstep(0.0, 0.22, _burnt) + 0.85 * clampf((_burnt - 0.75) / 2.2, 0.0, 1.0)) # (it glows at once; then one has time to see him)
 		if _burnt > 1.5 and _once("ash2"):
 			main.effects.burn(him)
 	hud.tick(delta)
@@ -645,7 +647,6 @@ func _finishing(delta: float) -> void:
 
 func _doors_burst() -> void:
 	_said["wide"] = true
-	him.lit(true)
 	_leaf_to = 1.0
 	_leaf_v = 11.0
 	_stiff = 70.0
