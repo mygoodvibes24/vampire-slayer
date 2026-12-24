@@ -69,6 +69,22 @@ const ALL := {
 			{"up": true, "tall": 1.0, "coat": Color(0.60, 0.55, 0.47, 1.0), "lining": Color(0.24, 0.17, 0.14, 1.0), "skin": Color(0.90, 0.93, 0.95)},
 			{"tall": 1.03, "coat": Color(0.31, 0.20, 0.36, 1.0), "lining": Color(0.15, 0.13, 0.17, 1.0), "hair": Color(0.72, 0.73, 0.79, 1.0)}],
 	},
+	# the doorman of The Lantern (make/doorman/). Not in the story yet: scripts/doorman.gd is his body, and he knows only
+	# his own three moves ("keeper"). "rig": "vampire" would bake him what all the others share as well, "kin": "doorman" the
+	# swing, the shove and the walk an earlier doorman had
+	"doorman": {
+		"scene": "res://assets/doorman/doorman.glb",
+		"clips": "res://assets/doorman/clips.res",
+		"moves": "res://assets/doorman/moves.res",
+		"rig": "keeper",
+		"kin": "keeper",
+		"height": 2.30,
+		"bulk": 1.75,
+		"idle": "ref_doorman_guard",
+		"pics": "res://assets/doorman/doorman",
+		"middles": Vector4(0.0061, 0.0007, 0.0029, 0.020),
+		"wear": [{}],
+	},
 }
 
 

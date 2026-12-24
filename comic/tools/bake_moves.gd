@@ -21,6 +21,8 @@ extends SceneTree
 ##     r, l  [turn, up, reach]  right / left hand seen from its shoulder; the turn counts from the chest's
 ##           own turn, reach 1 = straight arm
 ##     re, le [x, y, z]  which way that elbow points (x to his left, z ahead of the chest)
+##     rh, lh [bend, roll, aside]  that hand at its wrist, when it holds nothing: bent back (+), rolled palm up (+), to
+##           its thumb's side (+)
 ##     blade [turn, up]  where the sword points, the turn from the chest's
 ##   "left", "right": what each foot does, in order:
 ##     ["on", from, to, x, z, turn, turn at the end]   stands there (the ball of the foot), the last one only
@@ -40,7 +42,7 @@ const EASY_WRIST := 40.0 # degrees the sword's wrist bends freely, and never pas
 const WRIST := 58.0
 const LEG := 0.80 # the leg the ground distances are written for
 const DEF := {"hip": [0, 0, 0], "pel": [0, 0, 0], "chest": [0, 0, 0], "look": [0, 0], "r": [-20, -75, 0.93], "l": [20, -75, 0.93],
-	"re": [-0.6, -0.2, -0.8], "le": [0.6, -0.2, -0.8], "blade": [-15, -50]}
+	"re": [-0.6, -0.2, -0.8], "le": [0.6, -0.2, -0.8], "blade": [-15, -50], "rh": [0, 0, 0], "lh": [0, 0, 0]}
 
 var a: BodyAnim
 var sk: Skeleton3D
@@ -186,6 +188,10 @@ func rest(joint: String) -> Transform3D:
 	return _rest[joint]
 
 
+func _at_rest(bone: String) -> Vector3:
+	return sk.get_bone_global_rest(sk.find_bone(bone)).origin
+
+
 ## Gives a bone its turn in skeleton space.
 func put(bone: String, g: Basis) -> void:
 	var i := a.joint(bone)
@@ -321,6 +327,14 @@ func solve(m: Dictionary, t: float) -> Dictionary:
 			if not has_sword: # a hand that hangs has its palm to the thigh
 				var f := (a.bone_at(s + "Hand").origin - a.bone_at(s + "ForeArm").origin).normalized()
 				hand = Basis(f, (-0.42 if s == "Left" else 0.42) * smoothstep(0.55, 0.92, -f.y)) * hand
+				var w := track(m, k + "h", t - lag * 2.0)
+				if w[0] != 0.0 or w[1] != 0.0 or w[2] != 0.0: # (its own axes, from how it lies at rest: along the fingers, and across to the thumb)
+					var was := hand.orthonormalized() * rest(s + "Hand").basis.inverse()
+					var along := (_at_rest(s + "HandMiddle1") - rest(s + "Hand").origin).normalized()
+					var over := _at_rest(s + "HandIndex1") - _at_rest(s + "HandPinky1")
+					over = (over - along * over.dot(along)).normalized()
+					var back := over.cross(along) * (1.0 if s == "Left" else -1.0) # out of the back of the hand
+					hand = was * Basis(along, deg_to_rad(w[1]) * (1.0 if s == "Left" else -1.0)) * Basis(along.cross(back).normalized(), deg_to_rad(w[0])) * Basis(back, deg_to_rad(w[2]) * (1.0 if s == "Left" else -1.0)) * rest(s + "Hand").basis
 			put(s + "Hand", hand)
 	return out
 
