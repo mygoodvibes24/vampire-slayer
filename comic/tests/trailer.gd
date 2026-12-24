@@ -21,6 +21,12 @@ class Unveil extends Node:
 				v._burn("veil", 0.0)
 				if v.alive():
 					v._wear(v.mat)
+		if film.shot.has("soft"): # how dark what lies on the wet road under them is
+			var g = film.main.street.ground
+			var l = g.get_shader_parameter("folk")
+			for i in l.size():
+				l[i].w *= film.shot.soft
+			g.set_shader_parameter("folk", l)
 
 
 var o := {"shot": "combo", "out": "/tmp/trailer", "tall": "", "size": "", "every": "1", "a": "0", "b": "99"}
@@ -108,6 +114,16 @@ func _run() -> void:
 	if shot.has("bot"):
 		bot = load("res://tests/bot.gd").new(main)
 		bot.rows = shot.bot
+	if o.get("only", "") == "hud": # (the bars by themselves on black, to lay over an upright cut-out of the same seconds)
+		root.disable_3d = true
+		RenderingServer.set_default_clear_color(Color.BLACK)
+	if shot.has("soft"): # (the picture of whoever stands on the wet road, which ends in a hard edge close by: here it runs out)
+		var wet := Shader.new()
+		var hard := "(1.0 - edge(0.23 + 0.05 * hand.g - 0.10 * step(1.45, high), off)) * step(high, 1.78)"
+		var was: String = main.street.ground.shader.code
+		assert(hard in was)
+		wet.code = was.replace(hard, "0.40 * smoothstep(0.42, 0.06, off + 0.10 * (hand.g - 0.5)) * smoothstep(1.7, 0.5, high)")
+		main.street.ground.shader = wet
 	base = h.global_position
 	var last := Unveil.new() # (after everybody else)
 	last.film = self
