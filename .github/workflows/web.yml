@@ -27,19 +27,11 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { suite: scale }
           - { suite: comic hero, comic: checks }
           - { suite: comic vampire, comic: vamp_checks }
           - { suite: comic woman, comic: woman_checks }
           - { suite: comic street, comic: street_checks }
           - { suite: comic controls, comic: controls_checks }
-          - { suite: combat }
-          - { suite: hunt }
-          - { suite: traffic }
-          - { suite: rage, strict: "yes" }
-          - { suite: ride, strict: "yes" }
-          - { suite: story, args: "-- --rate=30", strict: "yes" }
-          - { suite: club, args: "-- --rate=30", strict: "yes" }
     name: checks (${{ matrix.suite }})
     steps:
       - uses: actions/checkout@v4
@@ -66,21 +58,14 @@ jobs:
           rm Godot_v${GODOT_VERSION}-stable_*
       - run: echo "$HOME/godot" >> "$GITHUB_PATH"
       - name: Import
-        run: godot --headless --path ${{ matrix.comic && 'comic' || 'game' }} --import
-      # The new comic game has its own project and checks (docs/COMIC.md); they are timed at 60 pictures a second.
-      - name: Checks of the comic game
-        if: matrix.comic
+        run: godot --headless --path comic --import
+      # They are timed at 60 pictures a second (docs/COMIC.md).
+      - name: Checks
         run: |
           set -o pipefail
           timeout 1200 godot --headless --fixed-fps 60 --path comic -s res://tests/${{ matrix.comic }}.gd 2>&1 | tee out.txt
           ! grep -E "SCRIPT ERROR|^ *FAIL" out.txt
           grep -E "[0-9]+ ok, 0 failed" out.txt
-      - name: Checks
-        if: ${{ !matrix.comic }}
-        run: |
-          set -o pipefail
-          timeout 2400 godot --headless --fixed-fps 2000 --path game -s res://tests/${{ matrix.suite }}_checks.gd ${{ matrix.args }} 2>&1 | tee out.txt
-          if [ -n "${{ matrix.strict }}" ]; then ! grep "SCRIPT ERROR" out.txt; fi
 
   build:
     runs-on: ubuntu-latest
@@ -110,16 +95,17 @@ jobs:
           rm Godot_v${GODOT_VERSION}-stable_*
       - run: echo "$HOME/godot" >> "$GITHUB_PATH"
       - name: Import
-        run: godot --headless --path game --import
+        run: godot --headless --path comic --import
       - name: Build
-        run: WEB_VERSION=${GITHUB_SHA::10} tools/build_web.sh
-      - name: Build the comic game, at <link>/comic/
+        run: WEB_VERSION=${GITHUB_SHA::10} comic/tools/build_web.sh
+      # The game was at <link>/comic/ until Dec 2026: that address leads to it still.
+      - name: The earlier address
         run: |
-          WEB_VERSION=${GITHUB_SHA::10} comic/tools/build_web.sh
-          cp -r build/comic build/web/comic
+          mkdir -p build/comic/comic
+          cp comic/web/moved.html build/comic/comic/index.html
       - uses: actions/upload-pages-artifact@v3
         with:
-          path: build/web
+          path: build/comic
 
   # Needs Pages on, with GitHub Actions as its source (Settings, Pages).
   deploy:

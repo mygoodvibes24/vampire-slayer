@@ -1,7 +1,7 @@
 #!/bin/bash
-# Builds the comic game for the browser into build/comic: index.html and its files. The live game in game/ has
-# its own script and is not touched. Needs Godot 4.3 with its web export templates. The engine is cut into parts
-# (hosts take files up to a certain size) and the data pack goes along as base64 text, as for the live game.
+# Builds the game for the browser into build/comic: index.html and its files. Needs Godot 4.3 with its web export
+# templates. The engine is cut into parts
+# (hosts take files up to a certain size) and the data pack goes along as base64 text.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 mkdir -p build/comic
@@ -31,7 +31,7 @@ find . \( -name index.wasm -o -name index.pck -o -name index.png \) -delete
 parts=$(ls engine?.wasm | sed 's/.*/"&"/' | paste -sd,)
 sed -i "s|\$VS_WASM_PARTS|[$parts]|" index.html
 cp ../../comic/web/loading.jpg .
-# WEB_VERSION=<commit> stamps the files, as for the live game, so that no browser mixes an old engine with new data.
+# WEB_VERSION=<commit> stamps the files, so that no browser mixes an old engine with new data.
 if [ -n "${WEB_VERSION:-}" ]; then
 	sed -i -E "s/\"(engine[0-9]\.wasm|loading\.jpg|index\.js)\"/\"\1?v=$WEB_VERSION\"/g; s/'game-data\.json'/'game-data.json?v=$WEB_VERSION'/" index.html
 	for f in engine0.wasm engine1.wasm loading.jpg index.js game-data.json; do

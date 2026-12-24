@@ -1,5 +1,7 @@
 # Tasks
 
+**Everything below is the older game, deleted in December 2026** (git history up to `d2e49fa`). The game now is the comic one: [`COMIC.md`](COMIC.md). The story carries over.
+
 One at a time, in order. **Play link:** https://mygoodvibes24.github.io/vampire-slayer/ (opens without Claude; every push to `main` updates it)
 
 **Backup link:** https://claude.ai/artifact/Vc2oHFr9kgD5usCaLxAbSj (private to the owner) - artifact slug: `e7a405bf-15fd-4660-b813-ca1dad357514`
