@@ -12,6 +12,7 @@ The game: a Godot 4.3 project. The older game (`game/`, its `tools/`, checks and
 - `assets/hero/`: Dominic (`dominic.glb`, one mesh, one picture), his gear, his moves
 - `assets/vampire/`: the vampire (`man.glb`: long coat and short jacket in one file), his pictures, his moves
 - `assets/woman/`: the woman in red (`woman.glb`: hair down and hair up in one file), her pictures, her moves
+- `assets/doorman/`: the doorman of The Lantern (`doorman.glb`), his pictures, his three moves. Nothing in the game loads him yet
 - `assets/opening/`: the lair, the road, his motorcycle, the opening's sounds and lettering
 - `assets/street/`: Merrow Street, its cars, its light, its signs
 - `scenes/street.tscn`: the game starts here: down Merrow Street to The Lantern (`scripts/story.gd`). `scenes/fight.tscn`: Dominic against one, then three, then four. Pause also offers the woman in red alone, and two men with two women (`scripts/main.gd` `LOTS`). `scenes/main.tscn`: the three practice dummies. Pause leads from one to the other
@@ -19,10 +20,10 @@ The game: a Godot 4.3 project. The older game (`game/`, its `tools/`, checks and
 - `scripts/`: his moves, cameras and buttons as in the live game; new are `characters`, `street`, `story`, `traffic`, `dummy`, `effects`, `main`. The vampire: `vampire` (his body), `hunter` (his mind), `pack` (whose turn it is), `tails` (his coat)
 - `make/`: the scripts he, they and the street are made with
 - `source/`: the slimmed, cleaned models all three are built from (Godot does not look in there)
-- `tests/checks.gd`: what must hold for Dominic. `tests/vamp_checks.gd`: for the vampires, with whole fights played. `tests/woman_checks.gd`: for the woman in red, her two deaths and the mixed group. `tests/street_checks.gd`: for the street, its story and cars, the camera, the hints, Pause, and that one button alone loses the last fight. `tests/controls_checks.gd`: for the buttons and the page that changes them. `tests/bot.gd` plays him there. `tests/look.gd`: pictures and films of any row of button presses
+- `tests/checks.gd`: what must hold for Dominic. `tests/vamp_checks.gd`: for the vampires, with whole fights played. `tests/woman_checks.gd`: for the woman in red, her two deaths and the mixed group. `tests/street_checks.gd`: for the street, its story and cars, the camera, the hints, Pause, and that one button alone loses the last fight. `tests/controls_checks.gd`: for the buttons and the page that changes them. `tests/doorman_checks.gd`: for the doorman's body and his three moves; `tests/doorman_look.gd` takes his pictures. `tests/bot.gd` plays him there. `tests/look.gd`: pictures and films of any row of button presses
 
 Play it: `godot --path comic`. For the browser: `comic/tools/build_web.sh`, then serve `build/comic/`.
-Check it: `godot --headless --path comic --fixed-fps 60 -s res://tests/checks.gd`, and the same with `vamp_checks.gd`, `woman_checks.gd`, `street_checks.gd`, `controls_checks.gd` and `opening_checks.gd`
+Check it: `godot --headless --path comic --fixed-fps 60 -s res://tests/checks.gd`, and the same with `vamp_checks.gd`, `woman_checks.gd`, `street_checks.gd`, `controls_checks.gd`, `opening_checks.gd` and `doorman_checks.gd`
 
 ## The vampire in the long coat
 - 1.78 m, 13,500 triangles (11,300 with the short jacket). Four at once with Dominic and the street: at most about 55 draw calls and 165,000 triangles.
@@ -36,6 +37,14 @@ Check it: `godot --headless --path comic --fixed-fps 60 -s res://tests/checks.gd
 - 26 health to his 34 (the one in red 145: see "The fight"), runs 3.9 m/s to his 3.3, turns faster. Double claw 9 and 9, spinning claw 16 (she winds up for it), high leap 16 (it throws him), grab and bite 8 and more while she holds on. Numbers in `scripts/hunter.gd` `BLOWS` and `WAYS`.
 - Her moves stand in `tools/ref_moves.gd` between "the woman in red" and "END woman". How she is hit, thrown and killed she shares with the man. After a change: `tools/bake_moves.gd -- --who=woman`.
 - Rebuild her like the vampire, with `make/woman/` and `source/woman/`.
+
+## The doorman of The Lantern
+- Only his body and how he moves; his fight and the club come later, and neither story nor menu knows him. After the picture of him before the door: 2.30 m (`DOORMAN_H`) beside Dominic's 1.83, shoulders three heads wide, a small bald grey head deep in a black double-breasted overcoat, and hands as long as his head with black claws.
+- One mesh, 31,000 triangles, 67 bones by the same names as the others, two draw calls with his ink line, the same shaders. No lighter version for far away: none of the others has one, and there is only one of him. With Dominic and the street before the door: at most 37 draw calls and 171,000 triangles, no cars counted. 3.1 MB in `assets/doorman/`. The biggest street fight already draws 220,000 triangles: with him in it it would pass 250,000, so give him a fight with few others.
+- `scripts/doorman.gd` moves him: `guard()` (he breathes, and his head follows the `hero` within 14 m), `walk_to(place)` (0.8 m/s), `reach()` (a long step and his left hand comes out; `reached` when he stands again, `hand_at()` is where the hand is). A boot that stands is held where it stands, over kerbs too; one left standing wrong is put right with a small step. Whoever puts him into a scene must also give his feet to the wet road's `folk`, or there is no dark under him (`tests/doorman_look.gd` `_dark`).
+- His moves stand in `tools/ref_moves.gd` between "the doorman of The Lantern" and "END doorman". After a change: `tools/bake_moves.gd -- --who=doorman`. His `rig` is "keeper", so he is baked nothing else; "vampire" would give him what the others share. New for him, and free for all: `rh` and `lh` bend and roll an empty hand at its wrist.
+- To look at him: `godot --path comic --rendering-driver opengl3 --fixed-fps 60 -s res://tests/doorman_look.gd -- out=/tmp/x do="0:reach" at=1.8 seen=game`; what else it can is at the top of the file.
+- To rebuild him, with a Python that has `bpy`, `numpy`, `scipy`, `scikit-image` and `Pillow`, in `make/doorman/`: `sculpt.py ../../source/doorman/base.npz WORK`, `slim.py WORK`, `rig.py WORK ../../assets/doorman/doorman.glb`, `paint.py WORK ../../assets/doorman` (it prints the `middles` for `scripts/characters.gd`), then import and bake. About four minutes. `body.py` has his measures. Head and shoes began as the coat vampire's; coat, hands and trousers are sculpted there from nothing.
 
 ## Merrow Street
 - After the story's third picture, with the layout and sizes of the live game's street and nothing of its models. Coordinates: he walks along +Z, his left is +X; the road is 18 m wide, house fronts at 13 m; he may walk from z -101 to 46; Canal Street crosses at -56; The Lantern's door is at (12, 32) on his left; the cathedral and the moon stand at the end.

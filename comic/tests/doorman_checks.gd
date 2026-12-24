@@ -1,0 +1,216 @@
+extends SceneTree
+## Checks of the doorman's body and his three moves (his fight is not made yet): godot --headless --path comic --fixed-fps 60 -s res://tests/doorman_checks.gd
+const Doorman = preload("res://scripts/doorman.gd")
+const Characters = preload("res://scripts/characters.gd")
+const Street = preload("res://scripts/street.gd")
+const DT := 1.0 / 60.0
+var ok := 0
+var bad := 0
+
+
+func check(what: String, good: bool, more := "") -> void:
+	if good:
+		ok += 1
+	else:
+		bad += 1
+	print(("ok      " if good else "FAILED  ") + what + ("" if more == "" else "  (" + more + ")"))
+
+
+func _initialize() -> void:
+	_run.call_deferred()
+
+
+func _ball(he, s: String) -> Vector3:
+	return he.model.global_transform * he.anim.bone_at(s + "ToeBase").origin
+
+
+## Every point of him as he stands now, in the world.
+func _skin(he) -> PackedVector3Array:
+	var sk: Skeleton3D = he.model.get_node("Skeleton3D")
+	var a: Array = he.mesh.mesh.surface_get_arrays(0)
+	var v: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
+	var b: PackedInt32Array = a[Mesh.ARRAY_BONES]
+	var w: PackedFloat32Array = a[Mesh.ARRAY_WEIGHTS]
+	var skin: Skin = he.mesh.skin
+	var x := []
+	for i in skin.get_bind_count():
+		var n: int = sk.find_bone(skin.get_bind_name(i)) if skin.get_bind_name(i) != &"" else skin.get_bind_bone(i)
+		x.append(he.model.global_transform * sk.get_bone_global_pose(n) * skin.get_bind_pose(i))
+	var out := PackedVector3Array()
+	var each := b.size() / v.size()
+	for i in v.size():
+		var p := Vector3.ZERO
+		for k in each:
+			if w[i * each + k] > 0.0:
+				p += (x[b[i * each + k]] * v[i]) * w[i * each + k]
+		out.append(p)
+	return out
+
+
+func _low(p: PackedVector3Array) -> float:
+	var y := INF
+	for q in p:
+		y = minf(y, q.y)
+	return y
+
+
+## The most any edge of the mesh is longer than at rest: [how many times, share of edges beyond twice their length].
+func _stretch(he, now: PackedVector3Array) -> Array:
+	var a: Array = he.mesh.mesh.surface_get_arrays(0)
+	var v: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
+	var ix: PackedInt32Array = a[Mesh.ARRAY_INDEX]
+	var most := 0.0
+	var many := 0
+	for i in range(0, ix.size(), 3):
+		for k in 3:
+			var p := ix[i + k]
+			var q := ix[i + (k + 1) % 3]
+			var l := v[p].distance_to(v[q])
+			var more := now[p].distance_to(now[q]) - l
+			most = maxf(most, more)
+			if more > l and more > 0.01:
+				many += 1
+	return [most, float(many) / ix.size()]
+
+
+func _run() -> void:
+	var hero := Node3D.new()
+	root.add_child(hero)
+	var he = Doorman.new()
+	root.add_child(he)
+	he.setup(Vector3(11, 0, 32), -PI / 2)
+	he.set_process(false)
+	hero.global_position = Vector3(7, 0, 32)
+	he.hero = hero
+	var sk: Skeleton3D = he.model.get_node("Skeleton3D")
+	check("he loads, in ink", he.mesh != null and he.mat != null and he.mat.next_pass != null)
+	check("his pictures are there", he.mat.get_shader_parameter("tex") != null and he.mat.get_shader_parameter("face_tex") != null and he.mat.get_shader_parameter("wear") != null)
+	var box: AABB = he.mesh.mesh.get_aabb()
+	check("he is 2.30 m tall", absf(box.size.y - 2.30) < 0.03, "%.2f" % box.size.y)
+	var tris: int = he.mesh.mesh.surface_get_arrays(0)[Mesh.ARRAY_INDEX].size() / 3
+	check("at most 45 000 triangles", tris <= 45000, str(tris))
+	check("one surface: two calls with his line", he.mesh.mesh.get_surface_count() == 1)
+	check("no bone too many", sk.get_bone_count() <= 70, str(sk.get_bone_count()))
+	var missing := []
+	for n in he.anim.JOINTS:
+		if he.anim.joint(n) < 0:
+			missing.append(n)
+	for s in ["Left", "Right"]:
+		for f in Doorman.FINGERS:
+			for j in 3:
+				if sk.find_bone(s + "Hand" + f + str(j + 1)) < 0:
+					missing.append(s + f + str(j + 1))
+	for c in ["CoatFL1", "CoatFL2", "CoatFR1", "CoatFR2", "CoatBL1", "CoatBL2", "CoatBR1", "CoatBR2"]:
+		if sk.find_bone(c) < 0:
+			missing.append(c)
+	check("he has the bones the others have", missing.is_empty(), str(missing))
+	var wide := absf(sk.get_bone_global_rest(sk.find_bone("LeftArm")).origin.x - sk.get_bone_global_rest(sk.find_bone("RightArm")).origin.x)
+	var head := 2.30 - sk.get_bone_global_rest(sk.find_bone("Head")).origin.y
+	check("a giant, not a man enlarged: his shoulders are three heads wide between the joints", wide / head > 2.8, "%.1f" % (wide / head))
+
+	# ---- on guard
+	var was := {"Left": _ball(he, "Left"), "Right": _ball(he, "Right")}
+	var slid := 0.0
+	var chest := [INF, -INF]
+	for i in 460:
+		he._process(DT)
+		for s in was:
+			slid = maxf(slid, (_ball(he, s) - was[s]).length())
+		var y: float = he.anim.bone_at("neck").origin.y
+		chest = [minf(chest[0], y), maxf(chest[1], y)]
+	check("on guard his boots do not move", slid < 0.01, "%.1f mm" % (slid * 1000))
+	check("he breathes", chest[1] - chest[0] > 0.01 and chest[1] - chest[0] < 0.08, "%.1f cm" % ((chest[1] - chest[0]) * 100))
+	check("he stands on the pavement", absf(_low(_skin(he)) - Street.ground_y(he.global_position.x, he.global_position.z)) < 0.025, "%.3f" % (_low(_skin(he)) - Street.ground_y(he.global_position.x, he.global_position.z)))
+	var looks := []
+	for z in [28.5, 35.5]:
+		hero.global_position = Vector3(7.5, 0, z)
+		for i in 150:
+			he._process(DT)
+		var f: Vector3 = he.model.global_transform.basis * (he.anim.bone_at("Head").basis.get_rotation_quaternion() * sk.get_bone_global_rest(sk.find_bone("Head")).basis.get_rotation_quaternion().inverse() * Vector3.BACK)
+		var to: Vector3 = hero.global_position - he.global_position
+		looks.append(absf(wrapf(atan2(f.x, f.z) - atan2(to.x, to.z), -PI, PI)))
+	check("his head follows the hero to both sides", looks[0] < 0.15 and looks[1] < 0.15, "%.2f %.2f off" % looks)
+
+	# ---- walking
+	hero.global_position = Vector3(0, 0, 0)
+	he.place(Vector3(11, 0, 24), 0.0)
+	he.walk_to(Vector3(11, 0, 34))
+	var steps := [0]
+	he.stepped.connect(func(_p): steps[0] += 1)
+	var last := {}
+	var worst := 0.0
+	var total := 0.0
+	var sinks := 0.0
+	var floats := 0.0
+	var quick := 0.0
+	var pull := [0.0, 0.0]
+	var from: Vector3 = he.global_position
+	for i in 480:
+		he._process(DT)
+		quick = maxf(quick, he.speed)
+		for s in ["Left", "Right"]:
+			var p := _ball(he, s)
+			if he._boot[s].on:
+				if last.has(s):
+					var d: float = ((p - last[s]) * Vector3(1, 0, 1)).length()
+					worst = maxf(worst, d)
+					total += d
+				last[s] = p
+			else:
+				last.erase(s)
+		if i % 6 == 0:
+			var now := _skin(he)
+			var low := _low(now) - Street.ground_y(he.global_position.x, he.global_position.z)
+			sinks = minf(sinks, low)
+			floats = maxf(floats, low)
+			if i % 24 == 0:
+				var q := _stretch(he, now)
+				pull = [maxf(pull[0], q[0]), maxf(pull[1], q[1])]
+	check("he walks", from.distance_to(he.global_position) > 5.0, "%.1f m in 8 s, at most %.2f m/s, %d steps" % [from.distance_to(he.global_position), quick, steps[0]])
+	check("slowly", quick < 1.6)
+	check("a boot that stands stays where it stands", worst < 0.004, "at most %.1f mm a frame, %.0f mm in all" % [worst * 1000, total * 1000])
+	check("no boot sinks into the ground", sinks > -0.025, "%.1f cm" % (sinks * 100))
+	check("and one is always on it", floats < 0.025, "%.1f cm" % (floats * 100))
+	check("nothing of him is pulled out of shape", pull[0] < 0.16 and pull[1] < 0.02, "%.0f cm, %.2f%% of the edges" % [pull[0] * 100, pull[1] * 100])
+	for i in 400:
+		he._process(DT)
+	check("he gets there and stands guard", he.state == Doorman.GUARD and he.global_position.distance_to(Vector3(11, he.global_position.y, 34)) < 0.9, "%.2f m off" % he.global_position.distance_to(Vector3(11, he.global_position.y, 34)))
+	var apart := maxf(((he._boot.Left.at - he._wants("Left")) * Vector3(1, 0, 1)).length(), ((he._boot.Right.at - he._wants("Right")) * Vector3(1, 0, 1)).length())
+	check("with his boots back under him", apart < 0.09, "%.1f cm" % (apart * 100))
+
+	# ---- the reach
+	he.place(Vector3(11, 0, 32), -PI / 2)
+	for i in 30:
+		he._process(DT)
+	var done := [false]
+	he.reached.connect(func(): done[0] = true)
+	he.reach()
+	var far := 0.0
+	var claws := 0.0
+	var broad := 0.0
+	worst = 0.0
+	last.clear()
+	pull = [0.0, 0.0]
+	for i in 300:
+		he._process(DT)
+		var out: Vector3 = he.hand_at() - he.global_position
+		far = maxf(far, -out.x)
+		claws = maxf(claws, he.open)
+		broad = maxf(broad, _ball(he, "Left").distance_to(_ball(he, "Right")))
+		for s in ["Left", "Right"]:
+			if he._boot[s].on:
+				if last.has(s):
+					worst = maxf(worst, ((_ball(he, s) - last[s]) * Vector3(1, 0, 1)).length())
+				last[s] = _ball(he, s)
+			else:
+				last.erase(s)
+		if i % 24 == 0:
+			var q := _stretch(he, _skin(he))
+			pull = [maxf(pull[0], q[0]), maxf(pull[1], q[1])]
+	check("his hand comes out far ahead of him, claws open", far > 0.7 and claws > 0.95, "%.2f m" % far)
+	check("he steps wide", broad > 0.8, "%.2f m" % broad)
+	check("no boot slides", worst < 0.004, "%.1f mm a frame" % (worst * 1000))
+	check("and nothing is pulled out of shape", pull[0] < 0.16 and pull[1] < 0.02, "%.0f cm, %.2f%% of the edges" % [pull[0] * 100, pull[1] * 100])
+	check("then he stands guard again", done[0] and he.state == Doorman.GUARD)
+	print(ok, " ok, ", bad, " failed")
+	quit(1 if bad > 0 else 0)
