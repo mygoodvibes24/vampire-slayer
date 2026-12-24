@@ -27,7 +27,9 @@ const GENTLE := 3.4 # m/s/s
 const HARD := 9.0
 const PULL := 2.3
 const KEEP := 3.0 # metres it leaves before people
-const NEVER := 0.55 # and nearer than this to them it never comes
+const NEVER := 0.65 # and nearer than this to them it never comes
+const BESIDE := 0.22 # what it leaves between its side and their shoulders, or it does not go by
+const ROUND := 0.10 # and so much of the air round it nobody can step into
 const FIGHT := 17.0 # metres from the middle of a fight
 const AWAY := [2.4, 5.0] # m/s backwards: out of its edge, out of the midst of it
 const MOST := 8
@@ -200,7 +202,7 @@ func _send(c: Car, lane: int, z: float) -> void:
 	c.why = ""
 	var s: Vector3 = KINDS[c.kind][0]
 	c.half = Vector2(s.x, s.z) * 0.5
-	(c.tall.shape as BoxShape3D).size = Vector3(s.x, 2.1, s.z)
+	(c.tall.shape as BoxShape3D).size = Vector3(s.x + ROUND * 2.0, 2.1, s.z + ROUND * 2.0)
 	c.tall.disabled = false
 	_put(c)
 	seen.sent += 1
@@ -252,7 +254,7 @@ func room(c: Car, ahead: float, who: Array, soon: bool) -> Array:
 				most[2] = "car"
 	for p in who:
 		for at: Vector3 in [p[0], p[2]] if soon else [p[0]]:
-			if absf(at.x - c.x) > c.half.x + p[1] + 0.12:
+			if absf(at.x - c.x) > c.half.x + p[1] + BESIDE:
 				continue
 			var d: float = (at.z - c.z) * dir
 			if d > 0.0:

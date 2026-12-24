@@ -607,8 +607,7 @@ func _end_to_end_shut() -> void:
 func _rages() -> void:
 	print("HIS RAGE")
 	main.begin("fight", 1)
-	for v in main.vampires:
-		v.mind.awake = true
+	_tough(true)
 	h.safe_t = 99.0
 	h.rage.anger = 1.0
 	h.rage.let_out()
@@ -620,7 +619,7 @@ func _rages() -> void:
 	var fast := 0.0
 	for i in 60 * 20:
 		h.health = h.HEALTH
-		for v in main.vampires:
+		for v in main.vampires: # (nobody dies in it: a kill lengthens it, and that is looked at below)
 			v.health = v.health_max
 		if lasts > 1.0 and lasts < 4.0:
 			bot.tick(TICK)
@@ -647,7 +646,38 @@ func _rages() -> void:
 	for i in 40:
 		await step()
 	ok(main.shades.out == 0, "and none half a second after it is over")
+	_tough(false)
+	# one he kills in it lengthens it, by as much as it says and no more than it may
+	h.rage.reset()
+	h.rage.anger = 1.0
+	h.rage.let_out()
+	for i in 240:
+		if h.rage.left > 0.0 and h.rage.state == h.rage.RAGE:
+			break
+		await step()
+	var live: Array = main.vampires.filter(func(q): return q.alive())
+	var v: Node3D = live[0]
+	v.global_position = h.global_position + Vector3(1.6, 0, 0)
+	var left: float = h.rage.left
+	v.hurt(v.health * 0.5, false, v.global_position + Vector3.UP * 1.3, Vector3.FORWARD, h.global_position)
+	ok(v.alive() and h.rage.on() and h.rage.left == left, "a wound in it does not make it longer")
+	for k in 9: # (a tough one falls to his knees first, or tears himself loose)
+		if v.alive():
+			v.hurt(9999.0, true, v.global_position + Vector3.UP * 1.3, Vector3.FORWARD, h.global_position)
+	ok(not v.alive() and absf(h.rage.left - left - h.rage.PER_FOE) < 0.01, "one he kills lengthens it by %.1f s" % (h.rage.left - left))
+	for i in 9:
+		h.rage.spill(h.global_position + Vector3.UP, 30.0, true)
+	ok(absf(h.rage._more - h.rage.MORE) < 0.01, "and however many, by %.1f s at the most" % h.rage._more)
+	h.rage.reset()
 	h.safe_t = 0.0
+
+
+## So much life that no blow, not even one that takes a head, is the end of any of them.
+func _tough(yes: bool) -> void:
+	for v in main.vampires:
+		v.mind.awake = true
+		v.health_max *= 1000.0 if yes else 0.001
+		v.health = v.health_max
 
 
 func _budget() -> void:
