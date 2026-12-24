@@ -855,7 +855,7 @@ func _steps_aside(delta: float) -> void:
 		var to := (global_position - from) * Vector3(1, 0, 1)
 		var along := to.dot(line.normalized())
 		if along < line.length() - 0.3 and along > -0.6 and (to - line.normalized() * along).length() < 0.80:
-			want = 0.72
+			want = 0.42
 	var was := _veil
 	_veil = move_toward(_veil, want, delta * (8.0 if want > _veil else 5.0))
 	if _veil == was and (_veil > 0.0) == (mesh.material_override == burn_mat):

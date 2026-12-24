@@ -91,7 +91,7 @@ func tick(delta: float) -> void:
 		_stood = h.global_position
 		_idle = 0.0
 	_idle += delta
-	if _idle > 1.4 and not v.striking() and h.state == h.MOVE and h._press < 0.0: # (nobody stands on one spot for ever)
+	if _idle > 1.4 and not v.ends and not v.striking() and h.state == h.MOVE and h._press < 0.0: # (nobody stands on one spot for ever)
 		_go((-ahead + beside * _side).normalized())
 		return
 	match how:
