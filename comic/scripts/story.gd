@@ -99,7 +99,7 @@ func _cuts(_who, _at: Vector3, _along: Vector3, m: Dictionary) -> void:
 
 
 func _learnt(what: String) -> void:
-	if on and running and not known.has("not " + what):
+	if on and running and fight < FIGHTS.size() and not known.has("not " + what):
 		known["not " + what] = true
 		_hint_t = HINT + 1.0
 		main._say(Controls.say(LEARNT[what][0], LEARNT[what][1]), HINT)

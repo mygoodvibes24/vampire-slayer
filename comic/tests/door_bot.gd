@@ -13,7 +13,8 @@ var _late := 0.0
 var _up := {}
 var _side := 1.0
 var _cuts := 0
-var _heal := 0.0
+var _stood := Vector3.ZERO
+var _idle := 0.0
 
 
 func _init(m: Node, h := "good") -> void:
@@ -86,6 +87,13 @@ func tick(delta: float) -> void:
 			_t = 0.3
 			_press("attack")
 		return
+	if h.global_position.distance_to(_stood) > 0.4:
+		_stood = h.global_position
+		_idle = 0.0
+	_idle += delta
+	if _idle > 2.6 and not v.striking() and h.state == h.MOVE and h._press < 0.0: # (nobody stands on one spot for ever)
+		_go((-ahead + beside * _side).normalized())
+		return
 	match how:
 		"light":
 			_go(ahead * 0.6 if far > 1.5 else Vector3.ZERO)
@@ -109,7 +117,7 @@ func tick(delta: float) -> void:
 			_press("attack")
 		return
 	if v.ends: # (on his way to his door)
-		_go(Vector3.ZERO)
+		_go(ahead * 0.5 if far > 3.2 else Vector3.ZERO)
 		return
 	if how == "rage" and h.rage.ready():
 		_press("rage")

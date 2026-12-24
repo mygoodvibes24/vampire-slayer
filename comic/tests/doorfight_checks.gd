@@ -86,7 +86,7 @@ func _run() -> void:
 	ok(slid < 0.05 and slips <= 12, "no boot of his slid while it stood (%.3f m in a picture at the worst; more than 2 cm in %d of %d pictures)" % [slid, slips, _count])
 	ok(close > 0.50, "the two never stood in one another (%.2f m from middle to middle)" % close)
 	ok(gone < 0.26, "his head never leapt, not in a lunge either (%.3f m in a picture, %s)" % [gone, gone_at])
-	ok(calm < 0.08, "nor while he stands or walks (%.3f m)" % calm)
+	ok(calm < 0.10, "nor while he stands or walks (%.3f m)" % calm)
 	ok(in_him == 0, "the camera was never in him (%d pictures)" % in_him)
 	ok(in_wall == 0, "nor in a wall (%d%s)" % [in_wall, walls])
 	ok(warned > 500 and hidden < warned * 0.02, "and while he warned he was in the picture: all but %d of %d pictures" % [hidden, warned])

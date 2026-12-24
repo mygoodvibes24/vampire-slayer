@@ -276,7 +276,7 @@ func _see_past() -> float:
 		var bad := maxf((0.85 if big else PAST) - absf(s[0]), 0.0) * 6.0 if s[2] > -0.3 else 0.0
 		if big and s[0] < 0.0:
 			bad += 1.0
-		bad += maxf(absf(s[1]) - (0.55 if big else 0.8), 0.0) * 5.0
+		bad += maxf(absf(s[1]) - ((0.36 if Settings.phone_mode else 0.55) if big else 0.8), 0.0) * 5.0
 		var cost := bad + absf(t) * 0.5 + absf(t - _round) * 0.8
 		if cost < least:
 			least = cost

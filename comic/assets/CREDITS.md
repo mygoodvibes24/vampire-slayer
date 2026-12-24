@@ -20,5 +20,8 @@
 - `audio/intro_01` to `intro_11`: Dominic's narration, generated with Seed Audio 1.0 (Higgsfield) from a written description of an invented man, no real person's voice. The words are in `source/voice/lines.txt`.
 - `audio/`, all others (motorcycle, lair, ride music): our own, made from noise and sine waves for the older game.
 
+## The doorman's fight (`audio/`)
+- `club_wall`, `club_party` (the club's music, through the wall and in full), `door_big`, `crowd_hiss`: our own, made from noise and sine waves for the older game.
+
 ## Kept from the older game for the club (`source/sounds/`; not in the build yet)
 - `sword_swing_2`: Mirelo SFX (Higgsfield). `rain_patter`: synthesised for the earlier game. All others (club music, radio, doors, lift) are our own, made from noise and sine waves. Ogg only: WAV crashes iPhones in the web version.
