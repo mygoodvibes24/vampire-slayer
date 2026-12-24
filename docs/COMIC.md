@@ -58,6 +58,13 @@ Check it: `godot --headless --path comic --fixed-fps 60 -s res://tests/checks.gd
 - `tests/door_bot.gd` plays it in seven ways (good, ordinary, only light cuts, only the gun, running away, standing still, in rage); `tests/doorfight_checks.gd` uses it, and so does the bot of the street's checks.
 - Budget: at most about 40 draw calls and 155,000 triangles.
 
+- **Edges.** The ground of the fight (`AREA`) keeps a camera's length from the houses opposite. He does not choose the
+  grab where he would hold Dominic out over an edge (`_holds`), and steps no nearer to one than an arm (`REACHES`).
+- **Boots.** Where a lunge is longer than his leg, the boot comes off the ground and goes the rest of the way as a
+  short step (`falls` in doorman.gd); it never snaps into place.
+- **Try other seeds.** One seed of tests/doorfight_checks.gd passed while others found the corner cases above.
+  After a change to his moves run it with four or five.
+
 ## Merrow Street
 - After the story's third picture, with the layout and sizes of the live game's street and nothing of its models. Coordinates: he walks along +Z, his left is +X; the road is 18 m wide, house fronts at 13 m; he may walk from z -101 to 46; Canal Street crosses at -56; The Lantern's door is at (12, 32) on his left; the cathedral and the moon stand at the end.
 - Everything on it is made by the scripts in `comic/make/street/` (the houses, the Lantern, the bus, the parked cars, the motorcycle, every sign; all names invented). `street.py` also writes `scripts/street_plan.gd`: what is solid, where the lamps, red lights and steam are.

@@ -216,6 +216,8 @@ func update_view(delta: float) -> void:
 	var shoulder := centre + b.x * side_now
 	var free := maxf(_free(shoulder, b.z * dist) * dist, minf(STAY, dist))
 	arm = lerpf(arm, free, 1.0 - exp(-delta * (14.0 if free < arm else 5.0))) if delta > 0.0 else free
+	if shy != null: # (soft, but never to the wall itself)
+		arm = minf(arm, free + RADIUS - 0.10)
 	var p := shoulder + b.z * arm
 	if shy != null and is_instance_valid(shy) and p.y < 2.75:
 		var off := (p - shy.global_position) * Vector3(1, 0, 1)
