@@ -91,7 +91,7 @@ func tick(delta: float) -> void:
 		_stood = h.global_position
 		_idle = 0.0
 	_idle += delta
-	if _idle > 2.6 and not v.striking() and h.state == h.MOVE and h._press < 0.0: # (nobody stands on one spot for ever)
+	if _idle > 1.4 and not v.striking() and h.state == h.MOVE and h._press < 0.0: # (nobody stands on one spot for ever)
 		_go((-ahead + beside * _side).normalized())
 		return
 	match how:
@@ -145,7 +145,7 @@ func tick(delta: float) -> void:
 	_what = -1
 	if v.open_now() and far < 3.4:
 		_go(ahead * 0.7 if far > 1.7 and h.state == h.MOVE and h._press < 0.0 else Vector3.ZERO)
-		if _t <= 0.0 and h._press < 0.0:
+		if _t <= 0.0 and h._press < 0.0 and _idle < 1.4: # (then a step to one side)
 			_t = 0.62
 			_press("heavy")
 		return

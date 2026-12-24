@@ -32,6 +32,7 @@ const HINTS := {
 	"grab": ["His hand opens: tap RUN, dash aside", "His hand opens: dash aside ({sprint}, tapped)"],
 	"now": ["Now! Hold ATTACK for a heavy cut", "Now! Hold {attack} for a heavy cut"],
 	"light": ["Light cuts do nothing. Let him miss, then hold ATTACK, or KICK", "Light cuts do nothing. Let him miss, then hold {attack}, or kick ({kick})"],
+	"early": ["He is on his guard. Let him miss first", "He is on his guard. Let him miss first"],
 	"gun": ["Silver only stings him. Let him miss, then hit hard", "Silver only stings him. Let him miss, then hit hard"],
 	"back": ["His shoulder turns away: dash in under it", "His shoulder turns away: dash in under it ({sprint}, tapped)"],
 	"stamp": ["He lifts his boot: away from his feet", "He lifts his boot: away from his feet"],
@@ -49,6 +50,7 @@ var hud: Hud
 var meter: Meter
 var told := {} # hints given (the checks read it)
 var misses := 0
+var early := 0 # and hard blows while he was on his guard
 var light := 0 # light cuts that did nothing, since anything last did
 var _shots := 0
 var _t := 0.0
@@ -478,6 +480,11 @@ func _struck(who, _at, _along, m: Dictionary) -> void:
 		if light >= 4 and light % 4 == 0:
 			told.erase("light")
 			_hint("light", "attack")
+	elif him.shrugged:
+		early += 1
+		if early % 3 == 2:
+			told.erase("early")
+			_hint("early")
 
 
 func _shot(_from, _to, who, _zone, _n) -> void:
@@ -489,6 +496,7 @@ func _shot(_from, _to, who, _zone, _n) -> void:
 
 func _knelt(n: int) -> void:
 	light = 0
+	early = 0
 	meter.knee(n)
 	main.sound.play("growl", him.face_at(), 7.0, 0.5)
 	main.sound.play("fall", him.global_position, 6.0, 0.6)

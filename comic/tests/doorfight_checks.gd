@@ -462,6 +462,10 @@ func _rules() -> void:
 	await heavy()
 	await wait(0.8)
 	ok(v.meter == 0.0 and tale.get("refused", 0) >= 1, "a heavy cut at one on his guard: nothing either")
+	before(1.8)
+	await heavy()
+	await wait(0.8)
+	ok(d.told.has("early"), "and after the second he is told that, too")
 	var got := {}
 	for how in ["light", "kick", "heavy", "shot"]:
 		v.meter = 0.0
