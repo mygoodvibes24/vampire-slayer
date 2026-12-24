@@ -9,6 +9,7 @@ const Keeper = preload("res://scripts/door_keeper.gd")
 const Street = preload("res://scripts/street.gd")
 const Hud = preload("res://scripts/opening_hud.gd")
 const Meter = preload("res://scripts/door_meter.gd")
+const Pointer = preload("res://scripts/door_pointer.gd")
 
 signal entered # Dominic is through the door
 
@@ -19,6 +20,7 @@ const HOME_YAW := -PI * 0.5
 const FROM := Vector3(5.6, 0, 31.2) # and Dominic, when it begins
 const FROM_YAW := PI * 0.5
 const NEAR := 11.5 # metres from the door: they see him come
+const AGAIN := 9.0 # seconds, and he is told again where to go
 const BREATH := 2.4 # seconds after the last of the four
 const AREA := Rect2(-4.0, 22.5, 14.1, 19.0) # x, z: nobody leaves it while it lasts (and the camera keeps clear of the houses opposite)
 const GATE := 2 # the third of those walls, along the houses, goes when the doors are open
@@ -56,6 +58,10 @@ var light := 0 # light cuts that did nothing, since anything last did
 var _shots := 0
 var _t := 0.0
 var _hint_t := 0.0
+var _on := "" # the hint that stands there
+var _was_open := false
+var _say_in := 0.0
+var pointer: Pointer
 var _eye: Camera3D
 var _walls: StaticBody3D
 var _wall: AudioStreamPlayer
@@ -86,6 +92,10 @@ func setup(m: Node) -> void:
 	hud = Hud.new()
 	main.hud.add_child(hud)
 	hud.visible = false
+	pointer = Pointer.new()
+	pointer.main = main
+	pointer.visible = false
+	main.hud.add_child(pointer)
 	meter = Meter.new()
 	meter.main = main
 	main.hud.add_child(meter)
@@ -180,6 +190,7 @@ func begin(now := false) -> void:
 	part = WAIT
 	tries = 0
 	told.clear()
+	_say_in = AGAIN # (story.gd has just said it)
 	_t = 0.0 if not now else BREATH
 	_want = [0.55, 0.0]
 	_park()
@@ -213,6 +224,7 @@ func stop() -> void:
 	main.cam.past_to = 0.0
 	main.cam.shy = null
 	meter.visible = false
+	pointer.on = false
 	main.touch.show_me = ""
 	main.traffic.folk = []
 	if him in main.folk:
@@ -432,13 +444,25 @@ func _hint(n: String, button := "") -> bool:
 		return false
 	told[n] = true
 	_hint_t = HINT + 0.6
+	_on = n
 	main._say(Controls.say(HINTS[n][0], HINTS[n][1]), HINT)
 	main.touch.show_me = button if Controls.by_touch() else ""
 	return true
 
 
+## What stood there is over: the next blow is coming, or he has closed up again.
+func _hush() -> void:
+	if part != FIGHT or _on == "" or _on == "end":
+		return
+	_on = ""
+	_hint_t = minf(_hint_t, 0.0)
+	main.touch.show_me = ""
+	main._say("", 0.0)
+
+
 func _warns(what: int) -> void:
 	meter.warn(what)
+	_hush()
 	match what:
 		him.GRAB:
 			main.sound.play("growl", him.face_at(), 5.0, 0.72)
@@ -509,6 +533,11 @@ func _knelt(n: int) -> void:
 func _fighting(delta: float) -> void:
 	var h: Node3D = main.hero
 	_hint_t -= delta
+	if _hint_t <= 0.6:
+		_on = "" if _on != "end" else _on
+	if _was_open and not him.open_now() and _on not in ["light", "early", "gun"]:
+		_hush()
+	_was_open = him.open_now()
 	if _hint_t <= 0.6 and main.touch.show_me != "":
 		main.touch.show_me = ""
 	var to: Vector3 = (h.global_position - him.global_position) * Vector3(1, 0, 1)
@@ -532,6 +561,7 @@ func _fighting(delta: float) -> void:
 		if _push > 0.8 and _hint_t <= 0.0:
 			_push = 0.0
 			_hint_t = 4.0
+			_on = "push"
 			main._say("Not that way. The Lantern's door is behind him", 2.6)
 	else:
 		_push = 0.0
@@ -699,12 +729,17 @@ func _walking_in(delta: float) -> void:
 
 # ---------------------------------------------------------------- every frame (story.gd)
 func tick(delta: float) -> void:
+	pointer.on = part in [WAIT, DOORWAY]
 	_doors(delta)
 	_music(delta)
 	match part:
 		WAIT:
 			_t += delta
 			var h: Node3D = main.hero
+			_say_in -= delta
+			if _say_in <= 0.0 and not h.dead():
+				_say_in = AGAIN
+				main._say("The door. Go into The Lantern", 4.0)
 			if _t > BREATH and not h.dead() and not h.leap.air and h.state == h.MOVE and h.global_position.distance_to(Street.DOOR) < NEAR:
 				_scene()
 		SCENE:

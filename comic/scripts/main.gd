@@ -145,6 +145,15 @@ func _ready() -> void:
 	toast.add_theme_color_override("font_color", Color(0.93, 0.91, 0.86))
 	toast.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.9))
 	toast.add_theme_constant_override("outline_size", 10)
+	toast.autowrap_mode = TextServer.AUTOWRAP_OFF
+	var slip := StyleBoxFlat.new() # (a dark strip: the wall behind it is loud)
+	slip.bg_color = Color(0.02, 0.012, 0.016, 0.74)
+	slip.skew = Vector2(0.10, 0.0)
+	slip.set_content_margin_all(7.0)
+	slip.content_margin_left = 22.0
+	slip.content_margin_right = 22.0
+	toast.add_theme_stylebox_override("normal", slip)
+	toast.visible = false
 	hud.add_child(toast)
 	_pause_menu()
 	page = ControlsPage.new()
@@ -644,7 +653,7 @@ func _layout() -> void:
 	var m: Vector4 = Settings.safe_margins()
 	touch.margins = m
 	touch.visible = Settings.phone_mode and not get_tree().paused and not story.ended and not story.cutting() and opening.part != "title"
-	toast.offset_top = 34 if stage == "dummies" else 104 # (clear of what he has left)
+	_put_toast()
 	hero_hud.margins = m
 	hero_hud.phone = Settings.phone_mode
 	touch.queue_redraw()
@@ -656,6 +665,35 @@ func _layout() -> void:
 func _say(s: String, secs: float) -> void:
 	toast.text = s
 	_toast_t = secs
+	toast.visible = s != ""
+	_put_toast()
+
+
+## Where the line stands: at the top, clear of what he has left; against the doorman (he is tall, his head is there)
+## at the bottom, between the stick and the buttons, in two lines if it must.
+func _put_toast() -> void:
+	var low: bool = story != null and story.door.part == story.door.FIGHT
+	var font := toast.get_theme_font("font")
+	var room := (820.0 if Settings.phone_mode else 1000.0) if low else hud.get_viewport().get_visible_rect().size.x - 380.0
+	var big := 30
+	if not low and font.get_string_size(toast.text, HORIZONTAL_ALIGNMENT_LEFT, -1, big).x > room:
+		big = 24
+	toast.add_theme_font_size_override("font_size", big)
+	var wide := font.get_string_size(toast.text, HORIZONTAL_ALIGNMENT_LEFT, -1, big).x + 46.0
+	toast.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART if low and wide > room else TextServer.AUTOWRAP_OFF
+	toast.custom_minimum_size.x = 0.0 if wide <= room or not low else minf(wide * 0.5 + 90.0, room)
+	toast.set_anchors_preset(Control.PRESET_CENTER_BOTTOM if low else Control.PRESET_CENTER_TOP)
+	toast.grow_vertical = Control.GROW_DIRECTION_BEGIN if low else Control.GROW_DIRECTION_END
+	var aside := -82.0 if low and Settings.phone_mode else 0.0 # (the middle between the thumbs)
+	toast.offset_left = aside
+	toast.offset_right = aside
+	if low:
+		toast.offset_top = -30.0 - touch.margins.w
+		toast.offset_bottom = toast.offset_top
+	else:
+		toast.offset_top = 34.0 if stage == "dummies" else 100.0
+		toast.offset_bottom = toast.offset_top
+	toast.reset_size()
 
 
 func toast_busy() -> bool:
