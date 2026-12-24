@@ -558,9 +558,13 @@ func _draw() -> void:
 			at.basis = at.basis * Basis(Vector3.UP, PI)
 		var m: MultiMesh = _body[c.kind]
 		m.set_instance_transform(n[c.kind], at)
-		m.set_instance_custom_data(n[c.kind], Color(c.spin, 0.0, c.get("brakes", 0.0), c.paint + clampf(c.s / 2000.0, 0.0, 0.999)))
+		var there := 1.0 # (less, the nearer it is to whoever looks: car and shadow fade together)
+		if cam != null:
+			var e: Vector3 = at.affine_inverse() * cam.global_position
+			there = smoothstep(0.5, 1.6, maxf(absf(e.x) - c.half.x, absf(e.z) - c.half.y))
+		m.set_instance_custom_data(n[c.kind], Color(c.spin, there, c.get("brakes", 0.0), c.paint + clampf(c.s / 2000.0, 0.0, 0.999)))
 		n[c.kind] += 1
-		near.append([absf(c.s - here), Vector4(c.x, c.s, -1.0 if c.want < 0.0 else 1.0, 1.0)])
+		near.append([absf(c.s - here), Vector4(c.x, c.s, -1.0 if c.want < 0.0 else 1.0, 1.0 + there)])
 		var lamp: Vector2 = Traffic.KINDS[c.kind][2]
 		var front: bool = cam == null or (cam.global_position - at.origin).dot(at.basis.z) > 0.0
 		if g < 24:

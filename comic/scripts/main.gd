@@ -407,10 +407,12 @@ func _fight(delta: float) -> void:
 			_say("She is back" if crew == "woman" else "%s of them" % ["One", "Two", "Three", "Four"][_lot(n).size() - 1], 1.8)
 
 
-## He lies dead: any button at all, and the same fight begins anew.
+## The title goes away at any button; so does a scene; and when he lies dead, any button and the same fight begins anew.
 func _input(e: InputEvent) -> void:
-	if opening.on and not get_tree().paused and Controls.press(e):
+	if opening.on and e.is_pressed():
 		sound.start()
+	# (only on the title: Controls.press() uses a trigger's press up, and later it is to take his sword)
+	if opening.on and opening.part == "title" and not get_tree().paused and Controls.press(e):
 		if opening.pressed():
 			touch.reset()
 			_grab_mouse()

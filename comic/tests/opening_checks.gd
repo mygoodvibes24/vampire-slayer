@@ -54,6 +54,7 @@ func _run() -> void:
 	await _near_and_rail()
 	await _skips()
 	await _stops()
+	await _triggers()
 	await _buttons()
 	await _dies()
 	_sizes()
@@ -611,6 +612,81 @@ func _buttons() -> void:
 	await process_frame
 	ok(arrived() and main.touch.buttons().size() > 6 and main.touch.buttons().has("cam"), "SKIP, held: and on the street all his buttons are back")
 	settings.phone_mode = false
+
+
+## A trigger in, and let go: as a controller sends it, through everything that listens.
+func _trigger(x: float, axis := JOY_AXIS_TRIGGER_RIGHT) -> void:
+	for d in [0.2, 0.7, 1.0] if x > 0.5 else [0.5, 0.0]:
+		var e := InputEventJoypadMotion.new()
+		e.axis = axis
+		e.axis_value = d
+		Input.parse_input_event(e)
+		await step()
+
+
+# ---------------------------------------------------------------- RT, and whatever else he puts on a trigger
+func _triggers() -> void:
+	settings.phone_mode = false
+	controls._phone = false
+	for order in [["pistol", "sword"], ["sword", "pistol"]]:
+		await fresh("take")
+		_pad(JOY_BUTTON_DPAD_LEFT, true) # (from here on he plays with a controller)
+		_pad(JOY_BUTTON_DPAD_LEFT, false)
+		await step()
+		for n in order:
+			main.hero.place(o._thing(n), 0.0)
+			await _secs(0.2)
+			ok(n in o.hud.task and controls.word("a5") in o.hud.task, "with a controller it says %s" % o.hud.task)
+			await _trigger(1.0)
+			ok(o._doing == n, "and RT takes the %s" % n)
+			await _trigger(0.0)
+			await _secs(4.0)
+			ok(o.took.has(n) and o._doing == "", "(he has it)")
+			if not o.took.has(n): # (so that getting on is a check of its own)
+				_pad(JOY_BUTTON_X, true)
+				_pad(JOY_BUTTON_X, false)
+				await _secs(4.0)
+		main.hero.place(main.bike.global_position + Vector3(-0.85, 0, 0.0), 0.0)
+		await _secs(0.2)
+		ok(o._within() == "bike" and controls.word("a5") in o.hud.task, "at the motorcycle it says %s" % o.hud.task)
+		await _trigger(1.0)
+		ok(o.part == "leave", "and RT gets on")
+		await _trigger(0.0)
+	await fresh("take")
+	await _secs(1.0)
+	ok("sword" in o.hud.task, "from the bench, the sword is named first: %s" % o.hud.task)
+	# the title: any trigger, and that press does nothing more
+	for axis in [JOY_AXIS_TRIGGER_RIGHT, JOY_AXIS_TRIGGER_LEFT]:
+		await fresh("title")
+		await _secs(0.5)
+		await _trigger(1.0, axis)
+		await _trigger(0.0, axis)
+		ok(o.part == "lair", "a trigger begins the story")
+	# SKIP is wherever he puts Camera, FAST wherever he puts Run
+	var list: Dictionary = controls.pad_list("standard")
+	controls.put(list, "cam", 0, "a5")
+	await fresh("out")
+	await _secs(0.3)
+	await _trigger(1.0)
+	ok(o.part == "out" and o.skipping >= 0.0, "SKIP on a trigger: it is in")
+	await _trigger(0.0)
+	ok(o.part == "bridge", "let go, a part is skipped")
+	await _trigger(1.0)
+	await _secs(0.9)
+	await _trigger(0.0)
+	ok(arrived(), "and held, all")
+	controls.reset("standard")
+	list = controls.pad_list("standard")
+	controls.put(list, "sprint", 0, "a4")
+	await fresh("out")
+	await _secs(0.3)
+	await _trigger(1.0, JOY_AXIS_TRIGGER_LEFT)
+	await _secs(0.4)
+	ok(o.ride.gas > 0.9, "FAST on a trigger")
+	await _trigger(0.0, JOY_AXIS_TRIGGER_LEFT)
+	await _secs(1.0)
+	ok(o.ride.gas < 0.5, "and let go, no more")
+	controls.reset("standard")
 
 
 # ---------------------------------------------------------------- dying is no way back to it

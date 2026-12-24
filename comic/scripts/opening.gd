@@ -569,8 +569,9 @@ func _next_thing() -> String:
 	if l.is_empty():
 		return "bike"
 	var p: Vector3 = main.hero.global_position
-	l.sort_custom(func(a, b): return p.distance_to(_thing(a)) < p.distance_to(_thing(b)))
-	return l[0]
+	if l.size() == 2 and _reaches("pistol") and p.distance_to(_thing("pistol")) < p.distance_to(_thing("sword")):
+		return "pistol"
+	return l[0] # (the sword first, unless he stands at the other)
 
 
 ## What he could lay hands on from where he is, or "".
@@ -578,7 +579,11 @@ func _within() -> String:
 	var n := _next_thing()
 	if n == "bike": # (from any side of it)
 		return n if ((main.hero.global_position - main.bike.global_position) * Vector3(1, 0, 1)).length() < 1.75 else ""
-	return n if ((main.hero.global_position - _thing(n)) * Vector3(1, 0, 1)).length() < 0.95 else ""
+	return n if _reaches(n) else ""
+
+
+func _reaches(n: String) -> bool:
+	return ((main.hero.global_position - _thing(n)) * Vector3(1, 0, 1)).length() < 0.95
 
 
 func _on_take(delta: float) -> void:

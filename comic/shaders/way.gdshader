@@ -5,7 +5,7 @@ render_mode unshaded, cull_disabled;
 #define OWN_LIGHT
 #include "res://shaders/street.gdshaderinc"
 #include "res://shaders/ride_light.gdshaderinc"
-uniform vec4 autos[8]; // cars: across, along, which way (+1 as he), 1 if there
+uniform vec4 autos[8]; // cars: across, along, which way (+1 as he), 1 if there (up to 2: how solid it is)
 uniform vec4 him = vec4(0.0, 0.0, 0.0, 0.0); // across, along, lean, speed 0..1
 varying vec3 p;
 varying vec3 run;
@@ -129,7 +129,7 @@ void fragment() {
 	for (int i = 0; i < 8; i++) {
 		if (autos[i].w > 0.5) {
 			vec2 d = (q - autos[i].xy) * vec2(1.0, autos[i].z);
-			dark = max(dark, (1.0 - edge(0.92, abs(d.x))) * (1.0 - edge(2.45, abs(d.y))));
+			dark = max(dark, (1.0 - edge(0.92, abs(d.x))) * (1.0 - edge(2.45, abs(d.y))) * max(autos[i].w - 1.0, smoothstep(3.4, 7.0, length(p - eye)))); // (it fades with the car)
 			float a = d.y - 2.3;
 			if (a > 0.0 && a < 24.0) {
 				float b = min(abs(d.x - 0.65), abs(d.x + 0.65)) - a * 0.040;

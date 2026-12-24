@@ -1,13 +1,13 @@
 shader_type spatial;
 // The cars on that road (as car.gdshader). COLOR of the instance is white; its own numbers: how far the wheels have
-// turned, its dip, brake lights, paint + how far along the road it is (in fractions).
+// turned, how solid it is (0: right beside whoever looks), brake lights, paint + how far along the road it is (in fractions).
 render_mode unshaded, cull_back;
 #define OWN_LIGHT
 #include "res://shaders/town.gdshaderinc"
 uniform vec3 axles = vec3(1.5, -1.38, 0.335);
 uniform vec3 paints[8];
 varying flat float brakes;
-varying flat float gone;
+varying flat float there;
 void vertex() {
 	kind = floor(COLOR.a * 255.0 + 0.5);
 	vec3 v = VERTEX, n = NORMAL;
@@ -17,8 +17,6 @@ void vertex() {
 		vec2 q = v.zy - c;
 		v.zy = c + vec2(q.x * o + q.y * s, q.y * o - q.x * s);
 		n.zy = vec2(n.z * o + n.y * s, n.y * o - n.z * s);
-	} else {
-		v.y -= INSTANCE_CUSTOM.y * v.z;
 	}
 	VERTEX = v;
 	wp = (MODEL_MATRIX * vec4(v, 1.0)).xyz;
@@ -29,9 +27,10 @@ void vertex() {
 	way = vec2(3.0, fract(INSTANCE_CUSTOM.w) * 2000.0);
 	tone = kind > 13.5 && kind < 14.5 ? paints[int(p + 0.5)] : COLOR.rgb;
 	brakes = INSTANCE_CUSTOM.z;
+	there = INSTANCE_CUSTOM.y;
 }
 void fragment() {
-	float near = length(wp - CAMERA_POSITION_WORLD); // (what comes this near to whoever looks is hatched away)
+	float near = length(wp - CAMERA_POSITION_WORLD) * mix(0.5, 1.0, there); // (what comes this near to whoever looks is hatched away)
 	if (near < 3.4 && fract((FRAGCOORD.x + FRAGCOORD.y * 0.8) / max(VIEWPORT_SIZE.y / 72.0, 5.0)) > smoothstep(1.5, 3.4, near)) { discard; }
 	vec3 c;
 	if (kind > 16.5 && kind < 17.5) {
