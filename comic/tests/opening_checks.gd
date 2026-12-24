@@ -17,6 +17,8 @@ var blind := 0 # frames of a scene without him, her or what it is about in the p
 var in_wall := 0 # frames a camera is in a wall of the cellar or under the road
 var leap_ := 0.0 # the most he moved in one frame while it was the player's
 var worst := 9.0 # metres between him and a car at the closest
+var hilt := 9.0 # how far the sword's hilt is from his face in the pictures from in front, in widths of his head
+var cam_off := 9.0 # metres between the camera and a car's side or roof at the closest, less than 0: it is in it
 var took := {} # part -> seconds
 var lines := {}
 var sounds := {}
@@ -48,6 +50,8 @@ func _run() -> void:
 	await _whole()
 	await _nothing()
 	await _bad_driver()
+	await _camera()
+	await _near_and_rail()
 	await _skips()
 	await _stops()
 	await _buttons()
@@ -81,8 +85,11 @@ func step() -> void:
 		if o.ride.seen.worst < -0.02 and worst >= -0.02:
 			print("    (into a car at %.0f m)" % o.ride.s)
 		worst = minf(worst, o.ride.seen.worst)
+		cam_off = minf(cam_off, _off_cars())
 	if o.part == part and not o.film and (o.ride == null or not o.ride.visible):
 		leap_ = maxf(leap_, was.distance_to(main.hero.global_position))
+	if b.hero != null and o.film and (o.on_street or [o.part, o._shot] in [["leave", 1], ["bridge", 0], ["her", 2]]):
+		hilt = minf(hilt, _hilt_off_face())
 	if o.film and o.t > 0.05 and o.part != "title":
 		var cam: Camera3D = root.get_camera_3d()
 		if cam != o.eye:
@@ -99,6 +106,29 @@ func step() -> void:
 			p -= o.Lair.AT
 			if absf(p.x) > 4.2 or p.z < -4.5 or p.z > 3.15 or p.y > 2.9:
 				in_wall += 1
+
+
+func _hilt_off_face() -> float:
+	var a = main.hero.anim
+	var x: Transform3D = a.skel.global_transform * a.bone_at("Head")
+	var c: Camera3D = o.eye
+	var k: float = main.hero.model.scale.y
+	var face := x.origin + x.basis.y.normalized() * 0.10 * k
+	var mid := c.unproject_position(face)
+	var half := mid.distance_to(c.unproject_position(face + c.global_basis.x * 0.095 * k)) # (half as wide as his head)
+	var least := 9.0
+	for p in [Vector3(0, 0.105, 0), Vector3(0, -0.105, 0), Vector3(0, 0, -0.16), Vector3(0, 0, -0.08)]:
+		var d: Vector2 = c.unproject_position(a.sheath.sword.global_transform * p) - mid
+		least = minf(least, (Vector2(d.x, d.y / 1.4).length() - half) / (2.0 * half)) # (a head is higher than it is wide)
+	return least
+
+
+func _off_cars() -> float:
+	var least := 9.0
+	for c in o.ride.cars:
+		var p: Vector3 = o.ride.place(c.s, c.x).affine_inverse() * o.eye.global_position
+		least = minf(least, maxf(maxf(absf(p.x) - c.half.x, absf(p.z) - c.half.y), p.y - (2.15 if c.kind == "van" else 1.45)))
+	return least
 
 
 func _blind() -> void:
@@ -260,6 +290,7 @@ func _whole() -> void:
 	ok(took.lair + took.take + took.leave > 22.0 and took.lair + took.take + took.leave < 60.0 and ride_ > 45.0 and ride_ < 75.0, "the cellar took %.0f s, the ride %.0f s" % [took.lair + took.take + took.leave, ride_])
 	ok(lines.size() == 10 and overlaps == 0, "he told every line (the last after it), and none over another (%d)" % overlaps)
 	ok(["lair_door", "bike_start", "bike_stop", "bike_stand", "bike_switch", "paper"].all(func(n): return sounds.has(n)), "door, engine, stand and switch were heard")
+	ok(hilt > 0.0, "from in front the sword's hilt never touches his face (%.2f of a head's width off it at the nearest)" % hilt)
 	ok(slip < 0.03, "his fists and boots never left grips and pegs by more than %.1f cm" % (slip * 100.0))
 	ok(blind == 0, "no picture of a scene without what it is about (%d frames)" % blind)
 	ok(in_wall == 0, "no camera in a wall or under the road (%d frames)" % in_wall)
@@ -291,9 +322,64 @@ func _nothing() -> void:
 	ok(took.take < 60.0, "in the cellar he waits a while first (%.0f s with all he does there)" % took.take)
 
 
+## The camera behind him keeps out of the cars, however he rides.
+func _camera() -> void:
+	for way in ["fast", "from side to side"]:
+		for sd in [7, 8]:
+			await fresh("out")
+			o.ride.rng.seed = sd
+			cam_off = 9.0
+			settings.phone_mode = true
+			var t := 0.0
+			var passed := 0
+			while o.on and not o.on_street and t < 100.0:
+				if o.ride != null and not o.film:
+					main.touch.stick = Vector2(sin(t * 1.7) if way != "fast" else -o.ride._by_itself(), 1.0)
+				await step()
+				t += TICK
+				if o.ride != null:
+					passed = maxi(passed, o.ride.cars.filter(func(c): return c.s < o.ride.s).size())
+			ok(cam_off > 0.2 and passed > 0, "riding %s, the camera is never in a car (%.2f m from one at the closest)" % [way, cam_off])
+	settings.phone_mode = false
+	main.touch.stick = Vector2.ZERO
+
+
+## What a hair's breadth gives, and what the rail costs.
+func _near_and_rail() -> void:
+	await fresh("over")
+	var r = o.ride
+	settings.phone_mode = true
+	r.stay_clear = [[0.0, 9999.0]]
+	r.cars.clear()
+	main.touch.stick = Vector2.ZERO
+	await _secs(1.2)
+	var calm: float = r.v
+	r._car(r.s + 30.0, r.x + 2.0, -10.0)
+	r.stay_clear = []
+	r._car(r.s + 30.0, r.x + 2.0, -10.0)
+	r.stay_clear = [[0.0, 9999.0]]
+	var most := 0.0
+	for i in 120:
+		await step()
+		most = maxf(most, r.v)
+	ok(r.seen.near == 1 and most > calm + 6.0, "a hair's breadth carries him along: %.0f m/s, from %.0f" % [most, calm])
+	await _secs(2.0)
+	ok(absf(r.v - calm) < 1.0, "for a moment only")
+	var least := 99.0
+	main.touch.stick = Vector2(1.0, 0.0)
+	for i in 150:
+		await step()
+		if o.part == "over":
+			least = minf(least, r.v)
+	ok(r.seen.scrape > 0 and least < calm - 6.0 and least > 5.0, "the rail slows him to %.0f m/s, and does not stop him" % least)
+	main.touch.stick = Vector2.ZERO
+	settings.phone_mode = false
+
+
 func _bad_driver() -> void:
 	await fresh("out")
 	worst = 9.0
+	cam_off = 9.0
 	var n := 0
 	var hits := 0
 	var scrapes := 0
@@ -329,6 +415,7 @@ func _bad_driver() -> void:
 	ok(hits >= 4, "he had to be wrenched past %d times and met the edge %d times" % [hits, scrapes])
 	ok(worst > -0.02, "and never went through one (%.2f m at the closest)" % worst)
 	ok(least > 5.0, "nor stood still (%.0f m/s at the slowest)" % least)
+	ok(cam_off > 0.2, "nor did the camera go into one (%.2f m)" % cam_off)
 	# along the rail the whole way
 	await fresh("out")
 	settings.phone_mode = true

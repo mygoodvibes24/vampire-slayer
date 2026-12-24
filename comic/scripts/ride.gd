@@ -6,8 +6,8 @@ extends Node3D
 ## it; the player leans him across it and gives him more speed or less. Cars come toward him on the left (everybody who
 ## has one is leaving); on the right some go his way, slowly. Nobody can be hurt here and nothing ends the ride:
 ##   a car he would run into   the motorcycle wrenches itself past at the last moment: it wobbles, sparks, loses speed
-##   the edge                  it scrapes along it, slower, and comes away again
-##   a hair's breadth          counts, and says so
+##   the edge                  it scrapes along it, much slower, and comes away again
+##   a hair's breadth          carries him along: faster for a moment (RUSH); one soon after the other is counted
 ## Everything beside the road is one mesh of each kind, drawn many times (make/opening/ride.py), and only where he is.
 
 const Street = preload("res://scripts/street.gd")
@@ -32,6 +32,10 @@ const FAST := 28.0
 const ACROSS := 7.4 # m/s sideways at the most
 const SEEN := 210.0 # metres ahead that there is anything
 const BEHIND := 26.0
+const RUSH := 9.0 # m/s more, for a moment after a hair's breadth
+const RUSHES := 1.1 # seconds
+const RAIL := 9.5 # m/s: no more than this just after he scraped along the edge
+const ABOUT_FACE := 2.64 # radians the city and the moon are turned by when he is seen from in front (behind_him)
 const HIS := 0.36 # half his width
 const NEAR := 1.05 # metres between him and a car's side that still count as a hair's breadth
 const WARNED := 0.42 # seconds before he would hit it that he is wrenched aside
@@ -61,6 +65,10 @@ var lean := 0.0
 var road := ShaderMaterial.new()
 var side := ShaderMaterial.new()
 var eye_shift := 0.0
+var rush := 0.0 # seconds he is still carried along
+var row := 0 # so many hair's breadths, each soon after the last
+var behind_him := false # a picture of him from in front: the moon and the cathedral are put at his back (they lie ahead of him)
+var heaven: ShaderMaterial # the sky (street.gd)
 var shake := 0.0
 var knock := 0.0 # what he just met still shakes him: 1 .. 0
 var length := 0.0
@@ -73,6 +81,9 @@ var _dodge_t := 0.0
 var _dodged := {} # the car he is wrenched past
 var _safe := 0.0
 var _scrape := 0.0
+var _rail := 0.0 # seconds the edge still holds him back
+var _row_t := 0.0
+var _turned := false
 var _way := 0.0
 var _mm := {}
 var _put := {} # part -> [[s, transform, side]]
@@ -319,6 +330,9 @@ func start(m := 0.0, across := -1.65, speed := 0.0) -> void:
 	_way = 0.0
 	_dodge_t = 0.0
 	knock = 0.0
+	rush = 0.0
+	row = 0
+	_rail = 0.0
 	cars.clear()
 	_next = [m + 55.0, m + 120.0]
 	going = true
@@ -345,7 +359,7 @@ func _car(m: float, across: float, speed: float) -> void:
 			return
 	var kind: String = Traffic.KINDS.keys()[rng.randi() % 3]
 	var size: Vector3 = Traffic.KINDS[kind][0]
-	cars.append({"s": m, "x": across, "home": across, "v": speed, "want": speed, "kind": kind, "paint": rng.randi() % Traffic.PAINTS.size(), "spin": 0.0, "half": Vector2(size.x, size.z) * 0.5, "passed": false, "least": 9.0, "horn": false})
+	cars.append({"s": m, "x": across, "home": across, "v": speed, "want": speed, "kind": kind, "paint": rng.randi() % Traffic.PAINTS.size(), "spin": 0.0, "half": Vector2(size.x, size.z) * 0.5, "passed": false, "hand": 0.0, "least": 9.0, "horn": false})
 
 
 func tick(delta: float) -> void:
@@ -365,11 +379,18 @@ func _ride(delta: float) -> void:
 	if auto:
 		want_x = _by_itself()
 		want_v = CRUISE + 3.0
+	rush = maxf(rush - delta, 0.0)
+	_rail = maxf(_rail - delta, 0.0)
+	_row_t += delta
+	if rush > 0.0:
+		want_v = maxf(want_v, CRUISE) + RUSH
+	if _rail > 0.0:
+		want_v = minf(want_v, RAIL)
 	if hold >= 0.0:
 		want_v = hold
 	if knock > 0.0:
 		want_v = minf(want_v, lerpf(want_v, SLOW, knock))
-	v = move_toward(v, want_v, delta * (7.5 if want_v > v else (13.0 if knock > 0.3 or hold >= 0.0 else 8.0)))
+	v = move_toward(v, want_v, delta * ((26.0 if rush > 0.0 else 7.5) if want_v > v else (13.0 if knock > 0.3 or hold >= 0.0 or _rail > 0.0 else 8.0)))
 	s += v * delta
 	# across: quick to answer, softer the slower he goes
 	var over := clampf(want_x, -1.0, 1.0) * ACROSS * clampf(v / 14.0, 0.0, 1.0)
@@ -385,6 +406,10 @@ func _ride(delta: float) -> void:
 				seen.scrape += 1
 				scraped.emit(bike.at(Vector3(signf(x) * 0.45, 0.4, 0)))
 			_scrape = 1.0
+			if not auto:
+				_rail = 0.9
+				rush = 0.0
+				row = 0
 			_way = -signf(x) * 1.6
 			_dodge = signf(x) * (EDGE - 0.35)
 			_dodge_t = 0.22
@@ -469,6 +494,9 @@ func _others(delta: float) -> void:
 			c.passed = true
 			if c.least < NEAR and v > 12.0 and not auto and _safe <= 0.0:
 				seen.near += 1
+				row = row + 1 if _row_t < 5.0 else 1
+				_row_t = 0.0
+				rush = RUSHES
 				close_by.emit(place(c.s, c.x, 1.0).origin)
 		if ds < -BEHIND - 8.0 or ds > SEEN + 60.0:
 			gone.append(c)
@@ -493,6 +521,8 @@ func _wrench(c: Dictionary, dx: float, wide: float) -> void:
 		return
 	seen.hit += 1
 	knock = 1.0
+	rush = 0.0
+	row = 0
 	_safe = 1.2
 	c.passed = true
 	wrenched.emit(place(c.s, c.x, 0.7).origin, clampf((v - c.v) / 35.0, 0.3, 1.0))
@@ -557,9 +587,10 @@ func _draw() -> void:
 	_cone.visible_instance_count = q
 	# his own headlamp
 	var lamp_at: Vector3 = bike.at(bike.LAMP)
-	if bike.lit > 0.0 and cam != null and (cam.global_position - lamp_at).dot(bike.ahead()) > 0.0:
-		_glow.set_instance_transform(g, Transform3D(Basis.from_scale(Vector3.ONE * 2.2), lamp_at))
-		_glow.set_instance_color(g, Color(1.0, 0.90, 0.68) * bike.lit)
+	var faces := 0.0 if cam == null else smoothstep(0.0, 0.7, (cam.global_position - lamp_at).normalized().dot(bike.ahead()))
+	if bike.lit > 0.0 and faces > 0.0:
+		_glow.set_instance_transform(g, Transform3D(Basis.from_scale(Vector3.ONE * lerpf(0.7, 2.2, faces)), lamp_at))
+		_glow.set_instance_color(g, Color(1.0, 0.90, 0.68) * bike.lit * lerpf(0.5, 1.0, faces))
 		g += 1
 	_glow.visible_instance_count = g
 	var ahead: Vector3 = (bike.global_basis * Vector3(0, -0.055, 1)).normalized()
@@ -569,14 +600,25 @@ func _draw() -> void:
 	var fast := clampf((v - 8.0) / (FAST - 8.0), 0.0, 1.0)
 	road.set_shader_parameter("him", Vector4(x, here, bike.lean, fast))
 	_streak.set_shader_parameter("gone", here)
-	_streak.set_shader_parameter("fast", fast)
+	_streak.set_shader_parameter("fast", fast + clampf(rush * 3.0, 0.0, 1.0) * 0.8)
 	_streak.set_shader_parameter("ahead", place(here).basis.z)
 	_spray_at.global_transform = Transform3D(Basis(Vector3.UP, bike.yaw), bike.global_position)
 	_spray.set_shader_parameter("much", clampf(v / 14.0, 0.0, 1.0))
 	_spray.set_shader_parameter("speed", v)
 	if cam != null: # the city ahead grows as he comes to it
 		var k := lerpf(0.92, 1.25, clampf(here / TURN, 0.0, 1.0)) * 6.0
-		_sky.global_transform = Transform3D(Basis.from_scale(Vector3(k, k, 6.0)), cam.global_position)
+		_sky.global_transform = Transform3D(Basis.from_scale(Vector3(k, k, 6.0)) if not behind_him else Basis(Vector3.UP, ABOUT_FACE) * Basis.from_scale(Vector3(7.8, 7.8, 6.0)), cam.global_position)
+	backdrop()
+
+
+## The moon where `behind_him` has it.
+func backdrop() -> void:
+	if behind_him == _turned:
+		return
+	_turned = behind_him
+	var m := Street.MOON
+	heaven.set_shader_parameter("moon_at", Basis(Vector3.UP, ABOUT_FACE) * Vector3(m.x * 1.3, m.y * 1.3, m.z) if behind_him else m)
+	heaven.set_shader_parameter("size", 0.118 if behind_him else 0.088)
 
 
 ## The light on him out here: the moon ahead, the cold river at his other side.
@@ -585,15 +627,39 @@ func light(yes := true) -> void:
 		m.set_shader_parameter("red_dir", Vector3(-0.35, 0.35, 0.85) if yes else null)
 
 
+var _back := 4.3 # metres it is behind him
+const CLEAR := 0.42 # metres between it and a car's side
+
+## It stays on that side of a car on which he went by, and is there before the car is.
+func _keep_out(at: float, delta: float) -> void:
+	for c in cars:
+		if c.s - s > c.half.y + 1.05: # (he is not beside it yet)
+			c.hand = 0.0
+			continue
+		if c.hand == 0.0:
+			c.hand = signf(c.x - x) if c.x != x else 1.0
+		var ds: float = c.s - at
+		var long: float = c.half.y + 0.5
+		if ds < -long:
+			continue
+		var edge: float = c.x - c.hand * (c.half.x + CLEAR)
+		var over: float = (eye_shift - edge) * c.hand
+		if over > 0.0:
+			var left := (ds - long) / maxf(v - c.v, 0.1) # seconds till it is beside it
+			eye_shift -= c.hand * over * (1.0 if left <= delta else minf(delta / left * 1.4, 1.0))
+
+
 ## The camera behind him.
 func chase(cam: Camera3D, delta: float) -> void:
 	var fast := clampf((v - SLOW) / (FAST - SLOW), 0.0, 1.0)
-	eye_shift = lerpf(eye_shift, x * 0.80, 1.0 - exp(-delta * 5.0)) if delta > 0.0 else x * 0.8
 	shake = fast * 0.006 + knock * 0.05
-	var back := lerpf(4.3, 3.9, fast)
+	_back = lerpf(_back, lerpf(4.3, 3.9, fast) + (0.9 if rush > 0.0 else 0.0), 1.0 - exp(-delta * 4.0)) if delta > 0.0 else lerpf(4.3, 3.9, fast)
+	var back := _back
+	eye_shift = lerpf(eye_shift, x * 0.80, 1.0 - exp(-delta * 5.0)) if delta > 0.0 else x * 0.8
+	_keep_out(s - back, delta)
 	var p := place(s - back, eye_shift, lerpf(1.62, 1.42, fast))
 	var to := place(s + 9.0, lerpf(eye_shift, x, 0.45), 0.95)
 	cam.global_position = p.origin + Vector3(sin(_t * 31.0), sin(_t * 37.0 + 1.0), 0) * shake
 	cam.look_at(to.origin)
 	cam.rotate_object_local(Vector3.BACK, lean * 0.16 + sin(_t * 23.0) * knock * 0.012)
-	cam.fov = lerpf(cam.fov, lerpf(50.0, 64.0, fast), 1.0 - exp(-delta * 3.0)) if delta > 0.0 else 50.0
+	cam.fov = lerpf(cam.fov, lerpf(50.0, 64.0, fast) + (9.0 if rush > 0.0 else 0.0), 1.0 - exp(-delta * (6.0 if rush > 0.0 else 3.0))) if delta > 0.0 else 50.0

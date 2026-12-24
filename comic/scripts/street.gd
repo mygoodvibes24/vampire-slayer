@@ -12,6 +12,7 @@ const LAST_Z := 46.0 # to here
 const MOON := Vector3(-0.085, 0.262, 1.0) # (= shaders/street.gdshaderinc)
 const DOOR := Vector3(12.0, WS.CURB, 32.0) # The Lantern's
 
+var pan := ShaderMaterial.new() # the sky
 var ground := ShaderMaterial.new()
 var town := ShaderMaterial.new()
 var _houses: Array[MeshInstance3D] = []
@@ -90,7 +91,6 @@ func _sky() -> void:
 	var e := WorldEnvironment.new()
 	e.environment = Environment.new()
 	e.environment.background_mode = Environment.BG_SKY
-	var pan := ShaderMaterial.new()
 	pan.shader = load("res://shaders/sky.gdshader")
 	pan.set_shader_parameter("hills", load("res://assets/sky.png"))
 	pan.set_shader_parameter("moon_at", MOON)

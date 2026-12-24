@@ -28,6 +28,7 @@ var _swept := Vector3.ZERO # how the blade goes, against him
 
 func setup(h: Node3D, c: Camera3D) -> void:
 	name = "Shades"
+	process_priority = 100
 	hero = h
 	cam = c
 	var mesh: Mesh = load("res://assets/hero/shade.res")
@@ -115,6 +116,22 @@ func tick(delta: float, folk: Array) -> void:
 		s.mat.set_shader_parameter("left", (1.0 - age) * s.much)
 		s.mat.set_shader_parameter("folk", f)
 		s.mat.set_shader_parameter("him", hero.global_position + ahead * maxf((head - hero.global_position).dot(ahead), 0.0))
+
+
+## After everybody has moved: he may have gone on, or been thrown back, since tick() put them behind him.
+func _process(_delta: float) -> void:
+	if out == 0 or hero == null:
+		return
+	var ahead := cam.global_basis.z * Vector3(-1, 0, -1)
+	if ahead.length() < 0.01:
+		return
+	ahead = ahead.normalized()
+	for s in lot:
+		if s.sk.visible:
+			var short: float = BEHIND * 0.6 - (s.sk.global_position - hero.global_position).dot(ahead)
+			if short > 0.0:
+				s.sk.global_position += ahead * short
+			s.mat.set_shader_parameter("him", hero.global_position + ahead * maxf((_head() - hero.global_position).dot(ahead), 0.0))
 
 
 func _head() -> Vector3:

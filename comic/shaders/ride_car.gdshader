@@ -31,6 +31,8 @@ void vertex() {
 	brakes = INSTANCE_CUSTOM.z;
 }
 void fragment() {
+	float near = length(wp - CAMERA_POSITION_WORLD); // (what comes this near to whoever looks is hatched away)
+	if (near < 3.4 && fract((FRAGCOORD.x + FRAGCOORD.y * 0.8) / max(VIEWPORT_SIZE.y / 72.0, 5.0)) > smoothstep(1.5, 3.4, near)) { discard; }
 	vec3 c;
 	if (kind > 16.5 && kind < 17.5) {
 		c = vec3(1.0, 0.92, 0.74) * (0.25 + 0.75 * step(-0.5, brakes));

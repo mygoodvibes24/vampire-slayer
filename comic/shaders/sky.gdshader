@@ -3,7 +3,7 @@ shader_type sky;
 // hills; the edges are cut here, for every point of the screen, so that they are sharp however near one looks.
 uniform sampler2D hills : filter_linear, repeat_enable; // r clouds, g the spots of the moon
 uniform vec3 moon_at = vec3(-0.085, 0.262, 1.0);
-const float SIZE = 0.088; // radians from its middle to its edge
+uniform float size = 0.088; // radians from its middle to its edge
 vec3 smooth_at(vec2 uv) { // (cubic, in four reads: straight ones show their squares)
 	vec2 s = vec2(textureSize(hills, 0));
 	vec2 p = uv * s - 0.5;
@@ -32,17 +32,17 @@ void sky() {
 	}
 	c += vec3(0.44, 0.026, 0.024) * exp(-a * 5.6) * mix(1.0, 0.35, smoothstep(0.40, 0.62, cloud));
 	c *= mix(1.15, 0.36, smoothstep(0.34, 0.66, cloud) * 0.8 + smoothstep(0.54, 0.62, cloud) * 0.2);
-	if (a < SIZE + 0.004) {
+	if (a < size + 0.004) {
 		vec3 r = normalize(cross(m, vec3(0.0, 1.0, 0.0)));
 		vec3 u = cross(r, m);
-		vec2 q = vec2(dot(d, r), dot(d, u)) / SIZE; // -1 to 1
+		vec2 q = vec2(dot(d, r), dot(d, u)) / size; // -1 to 1
 		float big = smooth_at(q * vec2(0.115, 0.23) + vec2(0.5)).g, fine = smooth_at(q * vec2(0.55, 1.1) + vec2(0.21, 0.4)).r;
 		float s = big * 0.72 + fine * 0.28;
 		vec3 mc = mix(vec3(0.65, 0.044, 0.041), vec3(0.47, 0.026, 0.025), smoothstep(0.36, 0.54, s));
 		mc = mix(mc, vec3(0.34, 0.017, 0.017), smoothstep(0.55, 0.68, s));
 		mc *= 0.80 + 0.35 * smoothstep(-0.9, 0.7, dot(q, normalize(vec2(0.5, 0.8))));
 		mc = mix(mc, mc * 0.55, smoothstep(0.60, 0.70, smooth_at(at * vec2(4.0, 9.0) + 0.3).g) * smoothstep(0.2, -0.6, q.y));
-		c = mix(c, mc, 1.0 - smoothstep(SIZE - 0.0009, SIZE + 0.0009, a));
+		c = mix(c, mc, 1.0 - smoothstep(size - 0.0009, size + 0.0009, a));
 	}
 	COLOR = mix(c * 12.92, 1.055 * pow(max(c, vec3(1e-5)), vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c)); // (this renderer shows a sky's numbers as they are)
 }

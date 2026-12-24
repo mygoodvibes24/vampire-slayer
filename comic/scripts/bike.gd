@@ -137,6 +137,9 @@ func mount(h: Node3D) -> void:
 	h.velocity = Vector3.ZERO
 	h.ground_speed = 0.0
 	h.posed = _pose
+	h.anim.sheath.ride = 1.0
+	if on >= 1.0:
+		h.anim.sheath.worn = 1.0
 	h.anim.ease_from_here(0.25)
 
 
@@ -148,6 +151,7 @@ func dismount() -> void:
 	hero = null
 	h.posed = Callable()
 	h.anim.watch = null
+	h.anim.sheath.ride = 0.0
 	var p := at(BESIDE)
 	h.global_position = Vector3(p.x, global_position.y, p.z)
 	h.heading = yaw

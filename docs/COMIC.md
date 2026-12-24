@@ -49,13 +49,15 @@ Check it: `godot --headless --path comic --fixed-fps 60 -s res://tests/checks.gd
 
 ## The opening: lair, ride, arrival
 The first time the game opens with its title; then `scripts/opening.gd` runs a row of parts (`PARTS`), about 95 s if nobody hurries or skips.
-- **Lair** (`lair.gd`, `lair.gdshader`, `make/opening/lair.py`): a scene; then the player walks Dominic to his sword and his pistol, takes them (USE, or attack) and gets on the motorcycle. After 14 s without a touch Dominic does the next thing himself.
-- **Ride** (`ride.gd`, `way`, `roadside`, `ride_car`, `skyline`, `water`, `spray`, `streak`; `make/opening/ride.py`): 1,160 m of harbour road, iron bridge and city. Left and right (stick, thumb, keys) lean him; run or forward is faster, back slower. About to hit a car, he is thrown past it: a wobble, less speed. The rail scrapes. Nothing ends it. Two scenes are cut in: the bridge, and the woman in red.
+- **Lair** (`lair.gd`, `lair.gdshader`, `make/opening/lair.py`): a scene, in which he looks along his sword and lays it on the bench; then the player walks Dominic to his sword and his pistol, takes them (USE, or attack) and gets on the motorcycle. After 14 s without a touch Dominic does the next thing himself.
+- **Ride** (`ride.gd`, `way`, `roadside`, `ride_car`, `skyline`, `water`, `spray`, `streak`; `make/opening/ride.py`): 1,160 m of harbour road, iron bridge and city. Left and right (stick, thumb, keys) lean him; run or forward is faster, back slower. A hair's breadth past a car (CLOSE!) carries him along, 9 m/s faster for a second, and one soon after the other is counted; about to hit one, he is thrown past it: a wobble, less speed. The rail holds him back to 9.5 m/s while he scrapes. Nothing ends it. Two scenes are cut in: the bridge, and the woman in red. In the picture of him from in front on the bridge the moon and the cathedral are turned round to stand behind him (`behind_him`); they really lie ahead. After her he rides past three more at the kerb, who turn as he goes by, and later one on the other side (`OTHERS`); the next three are drawn, no more.
+- **Its camera** (`chase`) stays on that side of a car on which he went by (`_keep_out`), and what of a car comes within 3.4 m of it is hatched away (`ride_car.gdshader`).
+- **His sword** hangs lower and farther out while he rides (`worn` in `sheath.gd`), so that the hilt keeps off his face from in front.
 - **Arrival**: he turns off, the street takes the road's place, he stops at `Bike.PARK`, gets off, and `story.gd` goes on with him where he stands.
 - **SKIP** is the Camera button, whatever the player has made of it, and stands where CAM is on a phone. Tapped: this part. Held 0.7 s: everything.
 - Seen once (or skipped as a whole), it does not come by itself again: a returning player begins on Merrow Street. Pause has "From the lair". Dying never leads back to it.
 - `bike.gd` is the motorcycle and his seat on it; `make/street/bike.py` makes it, for the street too. `opening_sound.gd`: voice, engine, wind, music (all fall back while he speaks). `opening_hud.gd`: the caption boxes and prompts. `make/opening/papers.py` draws the map and the photographs.
-- All of it is built when it begins and freed part by part. Each scene keeps its cameras on his left. At the most 68 draw calls and 250,000 triangles.
+- All of it is built when it begins and freed part by part. At the most 68 draw calls and 200,000 triangles.
 - `tests/opening_checks.gd` plays it well, badly, not at all, skipped at every moment and paused in every part.
 
 ## How his swings are made

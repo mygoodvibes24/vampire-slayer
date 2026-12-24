@@ -33,7 +33,7 @@ const WAITS := 25.0 # the title goes by itself then (but a browser is silent til
 const HELPS := 14.0 # seconds the player does nothing in the cellar before Dominic goes on by himself
 const HERS := 872.0 # metres along the road where the woman in red stands
 const HER_AT := -8.7
-const OTHERS := [["m1", 905.0, 8.9], ["w1", 921.0, -8.8], ["m2", 938.0, -9.3], ["m0", 964.0, 9.2]] # who else is out already
+const OTHERS := [["m1", 900.6, -7.55], ["w1", 902.2, -7.35], ["m2", 903.7, -7.60], ["m0", 957.0, 7.45]] # who else is out already, at the kerb: three together he rides past in the scene, one on the other side
 const FIRST_LOOK := Vector3(-0.86, 0.15, 1.42) # where he stands when it begins, in the cellar
 const STEPPED_BACK := Vector3(-1.55, 0, 0.10) # and where the player has him
 const PEOPLE_FROM := 700.0 # metres: from here on they stand there
@@ -128,6 +128,7 @@ func begin(from := "title") -> void:
 	add_child(ear)
 	ride = Ride.new()
 	add_child(ride)
+	ride.heaven = main.street.pan
 	ride.build(main.hero, main.bike)
 	ride.visible = false
 	ride.close_by.connect(func(at): _near_miss(at))
@@ -136,7 +137,7 @@ func begin(from := "title") -> void:
 		ear.play("bump", -6.0)
 		main.effects.spark(at, Vector3.UP, main.bike.ahead()))
 	ride.honked.connect(func(at): main.sound.play("horn", at, 6.0))
-	ride.stay_clear = [[HERS - 34.0, HERS + 26.0]]
+	ride.stay_clear = [[HERS - 34.0, HERS + 60.0]]
 	if PARTS.find(from) <= PARTS.find("leave"):
 		_open_lair()
 	hud.black = 1.0
@@ -194,6 +195,8 @@ func _close_lair() -> void:
 func _close_ride() -> void:
 	if ride != null:
 		ride.light(false)
+		ride.behind_him = false
+		ride.backdrop()
 		ride.queue_free()
 		ride = null
 
@@ -225,6 +228,7 @@ func stop() -> void:
 	main.hero.looks_to = null
 	main.hero.attack_clear()
 	main.bike.hero = null
+	main.hero.anim.sheath.ride = 0.0
 	_doing = ""
 	main.hero.anim.watch = null
 	main.hero.anim.pistol._fist.pose(0.0)
@@ -240,6 +244,8 @@ func stop() -> void:
 	main.cam.current = true
 	for v in main._men + main._women:
 		v.looks_to = null
+		v.visible = true
+		_lit(v, 0.0)
 
 
 ## The whole of it is over, or was skipped: Merrow Street.
@@ -263,6 +269,7 @@ func _go(p: String) -> void:
 	main.hero.stick = Vector2.ZERO
 	hud.title = false
 	hud.ask("")
+	hud.burst = ""
 	call("_start_" + p)
 	_buttons()
 	if not _shots.is_empty():
@@ -476,6 +483,10 @@ func _start_lair() -> void:
 
 func _on_lair(_delta: float) -> void:
 	main.hero.looks_to = Lair.AT + (Vector3(-2.42, 1.15, 2.8) if t < 6.0 else Vector3(-1.4, 1.5, 3.2))
+	if _at(5.9, "holds"): _hold_it()
+	if _at(12.0, "laid"): _laid_down()
+	if _doing == "holds":
+		_do_t += _delta
 	if _at(2.1, "a"): _tell(1)
 	if _at(6.1, "b"): _tell(2)
 	if _at(12.2, "c"): _tell(3)
@@ -485,11 +496,58 @@ func _on_lair(_delta: float) -> void:
 		_next()
 
 
+## In the wide picture he has his sword in his hands and looks along it, and at the end of it lays it on the bench.
+func _hold_it() -> void:
+	var h: Node3D = main.hero
+	_doing = "holds"
+	_do_t = 0.0
+	h.place(_thing("sword"), -0.55)
+	h.posed = _pose
+	h.anim._fade = 0.0
+	var sh: RefCounted = h.anim.sheath
+	sh.mode = sh.HAND
+	sh.out = sh.OUT
+	sh.close = 1.0
+	sh.sword.visible = true
+	lair.sword.visible = false
+
+
+func _laid_down() -> void:
+	if _doing != "holds":
+		return
+	_doing = ""
+	_stand()
+	main.hero.anim._fade = 0.0
+	main.hero.anim.sheath.reset()
+	_bare(true)
+	lair.sword.visible = true
+	main.hero.place(Lair.AT + FIRST_LOOK, 0.05)
+
+
+const LAYS := 4.6 # seconds he looks at it
+
+func _holds(a: RefCounted) -> void:
+	var h: Node3D = main.hero
+	var k := smoothstep(LAYS, LAYS + 1.1, _do_t)
+	var turn := sin(_do_t * 0.9) * 0.10
+	var way := Vector3(0.52 + turn * 0.4, -0.80, 0.22 + turn).normalized()
+	var flat_ := (Vector3.BACK - way * way.z).normalized()
+	var held := Transform3D(Basis(flat_, way.cross(flat_), way), Vector3(-0.38, 1.44, 0.43))
+	var bench: Transform3D = h.model.global_transform.affine_inverse() * lair.sword.global_transform
+	bench.basis = bench.basis.orthonormalized()
+	var at := Transform3D(Basis(held.basis.get_rotation_quaternion().slerp(bench.basis.get_rotation_quaternion(), k)), held.origin.lerp(bench.origin, k) + Vector3.UP * 0.10 * sin(k * PI))
+	for b in ["Spine02", "Spine01", "Spine"]:
+		a.over(b, Quaternion(Vector3.RIGHT, 0.02 + 0.12 * k))
+	a.over("neck", Quaternion(Vector3.RIGHT, 0.10) * Quaternion(Vector3.UP, 0.10 * (1.0 - k)))
+	a.arm_to("Right", at * (a.sheath.grip as Transform3D).affine_inverse(), 1.0, Vector3(-0.8, -0.5, -0.3), 0.08)
+
+
 ## Now it is the player's: sword and pistol from the bench, then the motorcycle.
 func _start_take() -> void:
 	film = false
 	_black(0.0, 0.2)
 	ear.want.lair_clocks = 0.8
+	_laid_down()
 	main.hero.looks_to = null
 	main.hero.place(Lair.AT + STEPPED_BACK, 0.35) # (while one looked at the map)
 	_bare(true)
@@ -499,7 +557,7 @@ func _start_take() -> void:
 
 func _thing(n: String) -> Vector3:
 	match n:
-		"sword":
+		"sword", "holds":
 			return Lair.AT + Vector3(-0.50, 0, 1.92)
 		"pistol":
 			return Lair.AT + Vector3(-2.16, 0, 1.92)
@@ -645,9 +703,11 @@ func _pose(delta: float) -> void:
 	var k: float = h.model.scale.y
 	var to := _thing(_doing)
 	h.global_position = h.global_position.lerp(Vector3(to.x, h.global_position.y, to.z), 1.0 - exp(-delta * 7.0))
-	h.heading = lerp_angle(h.heading, 0.0, 1.0 - exp(-delta * 9.0))
+	h.heading = lerp_angle(h.heading, 0.0 if _doing != "holds" else -0.55 * (1.0 - smoothstep(LAYS - 0.2, LAYS + 0.8, _do_t)), 1.0 - exp(-delta * 9.0))
 	h.model.global_transform = Transform3D(Basis(Vector3.UP, h.heading) * Basis.from_scale(Vector3.ONE * k), h.global_position)
 	h.anim.watch = (lair.sword if _doing == "sword" else lair.gun).global_position if _do_t < GRABS + 0.2 else null
+	if _doing == "holds":
+		h.anim.watch = h.anim.sheath.sword.global_transform * Vector3(0, 0, 0.25)
 	h.anim.ride(delta, self, k)
 
 
@@ -655,6 +715,9 @@ func _pose(delta: float) -> void:
 func lay(a: RefCounted, _k: float) -> void:
 	var h: Node3D = main.hero
 	a.mix(a.clips.ref_idle, fposmod(t, a.clips.ref_idle.len))
+	if _doing == "holds":
+		_holds(a)
+		return
 	var w := smoothstep(0.05, GRABS, _do_t) * (1.0 - smoothstep(GRABS + 0.05, GRABS + 0.55, _do_t))
 	if w <= 0.0:
 		return
@@ -678,6 +741,7 @@ func _start_leave() -> void:
 	main.touch.use = ""
 	hud.mark = null
 	took = {"sword": true, "pistol": true}
+	_laid_down()
 	_doing = ""
 	_bare(false)
 	lair.sword.visible = false
@@ -698,7 +762,7 @@ func _start_leave() -> void:
 	ear.want.lair_clocks = 0.5
 	_shots = [
 		[2.3, Vector3(-0.05, 1.36, -2.15), Vector3(1.85, 1.02, -0.25), 47.0, Vector3(0.25, 1.26, -2.45), Vector3(1.98, 0.98, -0.30), 43.0],
-		[1.7, Vector3(1.55, 0.62, -3.25), Vector3(2.08, 0.92, -0.3), 40.0, Vector3(1.62, 0.70, -2.95), Vector3(2.08, 0.96, -0.3), 38.0],
+		[1.7, Vector3(2.62, 0.62, -3.20), Vector3(2.02, 0.92, -0.3), 40.0, Vector3(2.55, 0.70, -2.90), Vector3(2.02, 0.96, -0.3), 38.0],
 		[2.9, Vector3(0.95, 1.50, 2.10), Vector3(2.0, 0.95, -4.0), 52.0, Vector3(1.05, 1.42, 1.60), Vector3(1.98, 0.95, -6.0), 50.0],
 	]
 
@@ -771,6 +835,7 @@ func _playing(m := 0.0, speed := 16.0) -> void:
 	_black(0.0, 0.35)
 	_on_the_road(m, speed)
 	ride.auto = false
+	ride.behind_him = false
 	ride.hold = -1.0
 	ride._safe = 1.0
 	main.bike.watch = null
@@ -778,9 +843,10 @@ func _playing(m := 0.0, speed := 16.0) -> void:
 	ride.chase(eye, 0.0)
 
 
+## So near to one that it carries him along: faster for a moment (ride.gd), and one after the other counts.
 func _near_miss(at: Vector3) -> void:
-	hud.shout("CLOSE!", _hand(at))
-	main.sound.play("swing_heavy", null, 1.0, 0.62)
+	hud.shout("CLOSE!" if ride.row < 2 else "CLOSE!  X%d" % ride.row, _hand(at))
+	main.sound.play("swing_heavy", null, 1.0, minf(0.58 + 0.07 * ride.row, 0.95))
 
 
 func _wrenched(at: Vector3, _hard: float) -> void:
@@ -821,15 +887,39 @@ func _steers(delta: float) -> void:
 
 func _rides(delta: float) -> void:
 	ride.tick(delta)
-	ear.engine(true, clampf(ride.v / Ride.FAST, 0.0, 1.0))
+	ear.engine(true, clampf(ride.v / Ride.FAST, 0.0, 1.3))
 	if ride.s > PEOPLE_FROM and not _people:
 		_put_people()
 	if _people:
-		for q in [["w0", HERS, HER_AT]] + OTHERS:
-			main._who(q[0]).looks_to = main.hero.global_position + Vector3.UP * 1.45
+		_look_round()
 
 
 var _people := false
+const FROM_AFAR := 125.0 # metres at which one begins to see them
+
+## They turn to him as he comes by, head first. The three he comes to next are there, no more at once, and none far behind him.
+func _look_round() -> void:
+	var there := 0
+	var looks := false # (and he at them)
+	for q in [["w0", HERS, HER_AT]] + OTHERS:
+		var v: Node3D = main._who(q[0])
+		var away: float = q[1] - ride.s
+		v.visible = away > (-30.0 if film and _shot < 3 else -14.0) and away < FROM_AFAR and there < 3
+		there += 1 if v.visible else 0
+		v.looks_to = main.hero.global_position + Vector3.UP * 1.45
+		_lit(v, smoothstep(48.0, 14.0, away)) # (his headlamp finds them)
+		if not film and away > 0.0 and away < 30.0 and not looks:
+			looks = true
+			main.bike.watch = v.global_position + Vector3.UP * 1.6
+		if away < 45.0:
+			var to: Vector3 = main.hero.global_position - v.global_position
+			v.home_yaw = atan2(to.x, to.z)
+	if not film and not looks:
+		main.bike.watch = null
+
+
+func _lit(v: Node3D, much: float) -> void:
+	v.mat.set_shader_parameter("gain", 1.25 + 0.85 * much)
 
 ## The first of them, who stand by the road and look.
 func _put_people() -> void:
@@ -876,13 +966,15 @@ func _filmed(m: float, fast: float) -> void:
 func _start_bridge() -> void:
 	_black(0.0, 0.2)
 	_filmed(Ride.BRIDGE[0] + 4.0, 17.0)
+	ride.behind_him = true
 	_shots = [
-		[2.7, Vector3(0.80, 0.52, 2.25), Vector3(-0.30, 0.98, 0.0), 50.0, Vector3(0.95, 0.62, 2.55), Vector3(-0.35, 1.0, 0.0), 48.0, _beside],
+		[2.7, Vector3(-0.02, 0.50, 2.35), Vector3(0.98, 1.12, 0.0), 50.0, Vector3(-0.10, 0.58, 2.75), Vector3(1.02, 1.20, 0.0), 48.0, _beside],
 		[2.5, Vector3(1.05, 1.95, -5.6), Vector3(0.55, 1.35, 6.0), 40.0, Vector3(0.95, 2.35, -6.6), Vector3(0.45, 1.75, 6.0), 42.0, _beside],
 	]
 
 
 func _on_bridge(delta: float) -> void:
+	ride.behind_him = t < _shots[0][0]
 	_rides(delta)
 	if _at(0.45, "seven"): _tell(7)
 	if t >= _long():
@@ -899,10 +991,16 @@ func _on_over(delta: float) -> void:
 		_next()
 
 
+## No car beside him, where the camera goes. (Only where one picture gives way to another: nobody sees them go.)
+func _make_room() -> void:
+	ride.cars = ride.cars.filter(func(c): return c.s < ride.s - 14.0 or c.s > ride.s + 70.0)
+
+
 ## She stands by the road under a lamp, and smiles.
 func _start_her() -> void:
 	_black(0.0, 0.2)
 	_filmed(HERS - 36.0, 15.0)
+	_make_room()
 	if not _people:
 		_put_people()
 	var her: Node3D = main._women[0]
@@ -912,16 +1010,21 @@ func _start_her() -> void:
 	_shots = [
 		[1.35, Vector3(1.6, 1.50, -3.4), Vector3(-2.75, 1.20, 10.0), 30.0, Vector3(2.2, 1.50, -3.2), Vector3(-4.5, 1.20, 10.0), 29.0, _beside],
 		[2.0, Vector3(1.05, -0.04, -1.25), Vector3(-0.02, -0.03, 0.0), 29.0, Vector3(1.05, -0.04, -0.75), Vector3(-0.02, -0.03, 0.0), 27.0, face],
-		[1.5, Vector3(0.85, 1.35, 1.75), Vector3(-0.15, 1.25, 0.0), 40.0, Vector3(0.95, 1.40, 1.95), Vector3(-0.15, 1.25, 0.0), 38.0, _beside],
+		[1.5, Vector3(-0.85, 1.32, 1.75), Vector3(0.12, 1.25, 0.0), 40.0, Vector3(-0.95, 1.36, 1.95), Vector3(0.12, 1.25, 0.0), 38.0, _beside],
+		# and there are more of them: they turn as he goes by
+		[2.3, Vector3(2.7, 1.42, 1.5), Vector3(-2.0, 1.22, -0.6), 37.0, Vector3(2.6, 1.42, 1.7), Vector3(-2.0, 1.22, -0.4), 37.0, _beside],
 	]
 
 
 func _on_her(delta: float) -> void:
-	ride.hold = 15.0 if t < 1.35 else 8.5 if t < 3.35 else 14.0
+	ride.hold = 15.0 if t < 1.35 else 8.5 if t < 3.35 else 14.0 if t < 4.6 else 8.5
 	_rides(delta)
 	if _at(0.35, "eight"): _tell(8)
+	if _at(4.84, "room"):
+		_make_room()
+	if _at(4.95, "nine"): _tell(9)
 	var her: Node3D = main._women[0]
-	main.bike.watch = her.global_position + Vector3.UP * 1.6 if t < 4.3 else null
+	main.bike.watch = her.global_position + Vector3.UP * 1.6 if t < 4.3 else (main._women[1].global_position + Vector3.UP * 1.6 if t > 4.9 and t < 6.4 else null)
 	if t >= _long():
 		_next()
 
@@ -932,7 +1035,7 @@ func _start_city() -> void:
 
 func _on_city(delta: float) -> void:
 	_steers(delta)
-	if _at(0.7, "nine"): _tell(9)
+	if not ear.lines.has(9) and _at(0.7, "nine"): _tell(9)
 	if ride.s >= Ride.TURN - 42.0:
 		_next()
 
@@ -941,11 +1044,11 @@ func _on_city(delta: float) -> void:
 const IN := Vector3(2.4, 0, -116.0) # out of the haze at its near end
 const COMES := 11.5 # m/s
 const STOPS := 15.0 # metres before he stands he begins to brake
-const CORNER := 2.7 # seconds
+const CORNER := 1.55 # seconds
 
 func _start_come() -> void:
 	_black(0.0, 0.2)
-	_filmed(Ride.TURN - 42.0, 14.0)
+	_filmed(Ride.TURN - 25.0, 14.0)
 	ride.stay_clear.append([Ride.TURN - 90.0, Ride.TURN + 60.0])
 	ride.cars = ride.cars.filter(func(c): return c.s < Ride.TURN - 60.0)
 	var from: Transform3D = ride.place(Ride.TURN - 3.0, 4.2)
@@ -976,9 +1079,11 @@ func _into_the_street() -> void:
 	_close_ride()
 	for v in main._men + main._women:
 		v.leave()
+		v.visible = true
+		_lit(v, 0.0)
 	_people = false
 	main.street.visible = true
-	_along = 0.0
+	_along = 10.0
 	_c = 0.0
 	_halt = -1.0
 	_length = 0.0
@@ -991,7 +1096,7 @@ func _into_the_street() -> void:
 	b.speed = COMES
 	b.watch = null
 	ear.want.ride_music = 0.0
-	_shots = [[99.0, Vector3(10.35, 1.25, -79.6), Vector3(0, 0.95, 0), 40.0, Vector3(10.35, 1.25, -79.6), Vector3(0, 0.95, 0), 40.0, func(): return Transform3D()]]
+	_shots = [[99.0, Vector3(9.30, 1.25, -79.2), Vector3(0, 0.95, 0), 40.0, Vector3(9.30, 1.25, -79.2), Vector3(0, 0.95, 0), 40.0, func(): return Transform3D()]]
 	_parks(0.0)
 
 

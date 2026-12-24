@@ -42,6 +42,8 @@ var scabbard: Node3D
 var grip: Transform3D # in the hand bone's space
 var mount: Transform3D # the sheathed sword, in the spine bone's space
 var bone := ""
+var ride := 0.0 # what `worn` goes to
+var worn := 0.0 # 0 on foot .. 1 riding: the strap let down and out, so that the hilt stands clear of his face from in front
 var _rest_inv: Transform3D
 var _aside := Vector3.ZERO # how the scabbard is pushed off his legs: axis times angle, in the spine bone's space
 var _way: Array = []
@@ -119,6 +121,7 @@ func reset() -> void:
 	w = 0.0
 	out = 0.0
 	close = 0.0
+	worn = ride
 
 
 ## Moves on by delta and lays the right arm over the pose being built.
@@ -159,7 +162,7 @@ func update(delta: float) -> void:
 	off = 0.0
 	if w > 0.0:
 		var x: Transform3D = anim.bone_at(bone)
-		var to: Transform3D = x * mount.translated_local(Vector3(0, 0, -out))
+		var to: Transform3D = x * _hung().translated_local(Vector3(0, 0, -out))
 		var elbow := ELBOW
 		if mode == STOW and clock < OVER_T:
 			var at := _along(smoothstep(0.0, 1.0, clock / OVER_T))
@@ -216,10 +219,17 @@ func _clear(x: Transform3D, delta: float) -> Transform3D:
 	return Transform3D(Basis(r) * x.basis, at + r * (x.origin - at))
 
 
+## Where the sheathed sword is, in the spine bone's space.
+func _hung() -> Transform3D:
+	var k := smoothstep(0.0, 1.0, worn)
+	return mount if k <= 0.0 else mount * Transform3D(Basis(Vector3.RIGHT, -0.35 * k), Vector3(0, 0, 0.45)) * Transform3D(Basis(), Vector3(0, -0.04 * k, 0.16 * k - 0.45))
+
+
 ## Puts sword, scabbard and fingers where the finished pose has them.
 func place(delta: float) -> void:
 	var hand: Transform3D = anim.bone_at("RightHand")
-	var x := _clear(anim.bone_at(bone) * mount, delta)
+	worn = move_toward(worn, ride, delta * 1.6)
+	var x := _clear(anim.bone_at(bone) * _hung(), delta)
 	scabbard.transform = x
 	var held := mode == HAND or (mode == STOW and clock < OVER_T)
 	sword.transform = hand * grip if held else x.translated_local(Vector3(0, 0, -out))
