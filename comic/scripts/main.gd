@@ -431,6 +431,9 @@ func _input(e: InputEvent) -> void:
 		if e is InputEventJoypadButton: # (too soon: but it does not open Pause either)
 			get_viewport().set_input_as_handled()
 			return
+	if story.cutting() and e is InputEventMouseButton and e.device == InputEvent.DEVICE_ID_EMULATION:
+		get_viewport().set_input_as_handled() # (a finger comes twice, as a mouse and then as itself: skipped by the first, its second would press what stands there now, as Pause)
+		return
 	if story.cutting() and not get_tree().paused and Controls.press(e, true):
 		story.skip()
 		get_viewport().set_input_as_handled()

@@ -2,6 +2,7 @@ extends SceneTree
 ## What must hold for the doorman's fight, played in the real scene by players of every sort:
 ##   godot --headless --path comic --fixed-fps 60 -s res://tests/doorfight_checks.gd
 const Bot = preload("res://tests/door_bot.gd")
+const StreetBot = preload("res://tests/bot.gd")
 const TICK := 1.0 / 60.0
 const DRAWS := 150
 const TRIANGLES := 245000
@@ -44,6 +45,9 @@ var opens := {}
 var _open := 0.0
 var _open_of := ""
 var tale := {}
+var old_hints := 0 # pictures of a warning in which something else was still written there
+var on_head := 0 # and of the fight in which it was written over his head
+var written := 0
 
 
 func _initialize() -> void:
@@ -74,12 +78,15 @@ func _run() -> void:
 	await _title()
 	await _comes()
 	await _scene()
+	await _one_tap()
+	await _way_there()
 	await _caught()
 	await _blows()
 	await _rules()
 	await _players()
 	await _retry()
 	await _whole()
+	await _unbroken()
 	await _rest()
 	ok(out == 0, "nobody left the ground of the fight (%d pictures)" % out)
 	ok(his_out == 0, "nor did he, but for the step before his own door (%d)" % his_out)
@@ -91,6 +98,8 @@ func _run() -> void:
 	ok(in_him == 0, "the camera was never in him (%d pictures)" % in_him)
 	ok(in_wall == 0, "nor in a wall (%d%s)" % [in_wall, walls])
 	ok(warned > 500 and hidden < warned * 0.02, "and while he warned he was in the picture: all but %d of %d pictures" % [hidden, warned])
+	ok(written > 300 and on_head == 0, "nothing was ever written over his head (%d of %d pictures)" % [on_head, written])
+	ok(old_hints == 0, "nor did an old hint stand there while a new blow was coming (%d)" % old_hints)
 	ok(most[0] <= DRAWS, "at the most %d draw calls (%s; at most %d)" % [most[0], most[2], DRAWS])
 	ok(most[1] <= TRIANGLES, "and %d triangles (at most %d)" % [most[1], TRIANGLES])
 	print("\n%d ok, %d failed" % [good, bad])
@@ -142,6 +151,14 @@ func watch() -> void:
 			if OS.has_environment("SAY"):
 				print("    wall cam %s hero %s inside %s him %s %s %.2f" % [c, p, main.cam.inside, v.global_position, v.names[v.state], v._t])
 			walls = "; last with Dominic at %s" % p
+		if main.toast_busy() and main.cam.current:
+			written += 1
+			var face: Vector3 = v.face_at()
+			if not main.cam.is_position_behind(face):
+				var r: float = main.cam.unproject_position(face + main.cam.global_basis.x * 0.2).distance_to(main.cam.unproject_position(face))
+				on_head += 1 if main.toast.get_global_rect().grow(r).has_point(main.cam.unproject_position(face)) else 0
+			if v.striking() and v._t > 0.1 and not d._on in ["", "rule", "end", {v.GRAB: "grab", v.BACK: "back", v.SWEEP: "sweep", v.STAMP: "stamp"}.get(v.state, "")]:
+				old_hints += 1
 		if v.striking():
 			warned += 1
 			hidden += 0 if main.cam.since_look < 1.0 or main.cam.is_position_in_frustum(v.chest_at()) else 1
@@ -345,6 +362,72 @@ func _scene() -> void:
 	main.story.skip()
 	await step()
 	ok(d.part == d.FIGHT, "any button skips it")
+
+
+## A tap where Pause is, in the scene: it skips the scene, and that is all.
+func _one_tap() -> void:
+	var settings := root.get_node("Settings")
+	var was: bool = settings.phone_mode
+	settings.phone_mode = true
+	main.begin("street", main.story.FIGHTS.size())
+	_hear()
+	await wait(0.7)
+	ok(d.part == d.SCENE and not main.touch.visible, "once more the scene, on a phone")
+	var e := InputEventScreenTouch.new()
+	e.position = root.get_final_transform() * (main.touch.buttons().pause[0] as Vector2)
+	e.pressed = true
+	Input.parse_input_event(e)
+	Input.flush_buffered_events()
+	for i in 3:
+		await process_frame
+	ok(d.part == d.FIGHT and not paused, "one tap on it where Pause will be: the scene is over, and the game goes on")
+	e = e.duplicate()
+	e.pressed = false
+	Input.parse_input_event(e)
+	Input.flush_buffered_events()
+	await step()
+	paused = false
+	settings.phone_mode = was
+
+
+## The street is his, and he does not go in: he is told again, and shown where.
+func _way_there() -> void:
+	main.begin("street", main.story.FIGHTS.size() - 1)
+	await step()
+	h.place(Vector3(2.0, 0, 8.0), 0.0)
+	h.safe_t = 99.0
+	for v in main.vampires:
+		v.mind.awake = true
+	await step()
+	for v in main.vampires:
+		v.second = 0.0
+		v.hurt(999.0, true, v.chest_at(), Vector3.RIGHT, h.global_position)
+	await till(func(): return d.part == d.WAIT, 6.0)
+	var told := 0
+	var was := false
+	var at := []
+	for i in 60 * 29:
+		var busy: bool = main.toast_busy() and main.toast.text == "The door. Go into The Lantern"
+		if busy and not was:
+			told += 1
+			at.append(snappedf(i / 60.0, 0.1))
+		was = busy
+		await step()
+	ok(told == 4 and d.part == d.WAIT, "while he does not go he is told again and again where the door is (%s s)" % str(at))
+	h.stick = Vector2.ZERO
+	main.cam.snap_behind(0.0)
+	h.place(Vector3(2.0, 0, 8.0), 0.0)
+	main.cam.snap_behind(0.0)
+	await wait(0.6)
+	ok(not d.pointer.visible and main.cam.is_position_in_frustum(d.pointer.LANTERN), "its red lantern is in the picture: nothing points at it")
+	var sides := []
+	for yaw in [-1.6, 2.6]:
+		h.place(Vector3(2.0, 0, 8.0), yaw)
+		main.cam.snap_behind(yaw)
+		await wait(0.6)
+		var x: float = (main.cam.global_transform.affine_inverse() * d.pointer.LANTERN).x
+		sides.append(d.pointer.visible and d.pointer.side == signf(x) and not main.cam.is_position_in_frustum(d.pointer.LANTERN))
+	ok(sides == [true, true], "and when it is not, a small one at the edge points the way to turn")
 
 
 func _caught() -> void:
@@ -637,10 +720,27 @@ func _whole() -> void:
 		near = minf(near, in_[0].distance_to(in_[1]))
 		await step()
 	ok(near < 0.25, "the blade goes in (%.2f m from the middle of him)" % near)
-	await till(func(): return d._said.has("wide"), 6.0)
+	var whole := [0, 0]
+	while not d._said.has("wide") and d.part == d.FINISH:
+		if d._said.get("eye") == "b":
+			whole[1] += 1
+			whole[0] += 1 if _in_picture(h.model.global_transform * h.anim.bone_at("Head").origin + Vector3.UP * 0.22) else 0
+		await step()
+	ok(whole[1] > 60 and whole[0] == whole[1], "while he reels back Dominic is whole in the picture (%d of %d)" % whole)
 	ok(d._leaf_to == 1.0 and v.global_position.x > 12.0, "he falls back through his doors, and they burst open")
 	await wait(0.5)
 	ok(d._leaf > 0.8 and d._want[1] == 1.0 and d._want[0] == 0.0, "the music is full")
+	await till(func(): return v.lies(), 4.0)
+	await wait(0.3)
+	var glow: float = v.burn_mat.get_shader_parameter("burn")
+	ok(v.mesh.material_override == v.burn_mat and glow > 0.12 and glow < 0.4, "a third of a second after he has landed he glows (%.2f)" % glow)
+	await wait(0.35)
+	var eye: Camera3D = d._eye
+	var skull: Vector3 = v.model.global_transform * v.anim.bone_at("Head").origin
+	var claw: Vector3 = v.model.global_transform * v.anim.bone_at("RightHand").origin
+	var hips: Vector3 = v.model.global_transform * v.anim.bone_at("Hips").origin
+	ok(skull.y < 0.75 and claw.distance_to(eye.global_position) < skull.distance_to(eye.global_position) and skull.distance_to(eye.global_position) < hips.distance_to(eye.global_position) - 0.5, "he lies on his back, claw and head towards one, his boots in the street")
+	ok(_in_picture(skull) and _in_picture(claw) and _in_picture(h.global_position + Vector3.UP * 1.8), "all of it in the picture, and Dominic beyond")
 	await till(func(): return d.part == d.DOORWAY, 9.0)
 	ok(d.part == d.DOORWAY and not v.visible and main.cam.current and main.folk.is_empty(), "he burns to ash on the threshold")
 	var in_time := 0.0
@@ -664,6 +764,51 @@ func _whole() -> void:
 	await step()
 	ok(got.size() == 1 and not main.story.ended, "whoever builds the club puts it there instead of the card (`next`)")
 	d.next = Callable()
+
+
+## From where the last fight of the street begins to Dominic walking in through the burst doors, by his buttons alone:
+## nobody is put anywhere, nothing is skipped, and who falls presses a button and tries again.
+func _unbroken() -> void:
+	print("IN ONE BREATH, FROM THE LAST FIGHT OF THE STREET")
+	var last: int = main.story.FIGHTS.size() - 1
+	main.begin("street", last)
+	h.safe_t = 0.0
+	var bot = StreetBot.new(main)
+	bot.heals = true
+	var parts := []
+	var fell := 0
+	var t := 0.0
+	tale.erase("entered")
+	while t < 60 * 15 and not main.story.ended:
+		_hear()
+		if parts.is_empty() or parts[-1][0] != d.part:
+			parts.append([d.part, snappedf(t, 0.1)])
+		if main._lost > main.DEAD_FOR + 0.1:
+			fell += 1
+			for down in [true, false]:
+				var e := InputEventKey.new()
+				e.keycode = KEY_K
+				e.physical_keycode = KEY_K
+				e.pressed = down
+				Input.parse_input_event(e)
+				Input.flush_buffered_events()
+				await step()
+			bot = StreetBot.new(main)
+			bot.heals = true
+		await step(bot)
+		t += TICK
+	_stick(Vector2.ZERO)
+	var order := parts.map(func(q): return q[0])
+	ok(main.story.ended and main.story._card.visible and tale.get("entered", false), "he wins it, goes to the door, sees the doorman come out, brings him down three times, ends him and walks in: %.0f s" % t)
+	ok(order == [d.OFF, d.WAIT, d.SCENE, d.FIGHT, d.FINISH, d.DOORWAY, d.DONE] or order == [d.OFF, d.WAIT, d.SCENE, d.FIGHT, d.FINISH, d.DOORWAY], "each part once and in its order (%s; struck down %d times)" % [str(parts), fell])
+
+
+func _in_picture(p: Vector3) -> bool:
+	var eye: Camera3D = d._eye
+	if not eye.current or eye.is_position_behind(p):
+		return false
+	var at: Vector2 = eye.unproject_position(p) / main.hud.get_viewport().get_visible_rect().size
+	return at.x > 0.06 and at.x < 0.94 and at.y > 0.10 and at.y < 0.90 # (inside the panel's frame)
 
 
 func _rest() -> void:

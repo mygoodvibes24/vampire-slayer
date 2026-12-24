@@ -60,6 +60,8 @@ var _t := 0.0
 var _hint_t := 0.0
 var _on := "" # the hint that stands there
 var _was_open := false
+var _later := "" # a hint that waits till his blow is over
+var _later_button := ""
 var _say_in := 0.0
 var pointer: Pointer
 var _eye: Camera3D
@@ -427,6 +429,8 @@ func _start(at: Vector3, yaw: float, his: Vector3, his_yaw: float) -> void:
 	light = 0
 	_shots = 0
 	_hint_t = 1.2
+	_on = ""
+	_later = ""
 	main.hero_hud.reset()
 	main.cam.shy = him
 	main.cam.snap_behind(yaw)
@@ -442,6 +446,11 @@ func _start(at: Vector3, yaw: float, his: Vector3, his_yaw: float) -> void:
 func _hint(n: String, button := "") -> bool:
 	if told.has(n) or part == OFF:
 		return false
+	if part == FIGHT and him.striking() and n in ["light", "early", "gun", "now"]: # (a blow is coming: that comes first)
+		_later = n
+		_later_button = button
+		return false
+	_later = ""
 	told[n] = true
 	_hint_t = HINT + 0.6
 	_on = n
@@ -538,6 +547,8 @@ func _fighting(delta: float) -> void:
 	if _was_open and not him.open_now() and _on not in ["light", "early", "gun"]:
 		_hush()
 	_was_open = him.open_now()
+	if _later != "" and not him.striking() and _hint_t <= 0.0 and not him.kneeling():
+		_hint(_later, _later_button)
 	if _hint_t <= 0.6 and main.touch.show_me != "":
 		main.touch.show_me = ""
 	var to: Vector3 = (h.global_position - him.global_position) * Vector3(1, 0, 1)
@@ -558,7 +569,7 @@ func _fighting(delta: float) -> void:
 	# pushing at the end of his ground: that is not the way
 	if h.state == h.MOVE and h.stick.length() > 0.5 and h.ground_speed < 0.4 and not AREA.grow(-0.9).has_point(Vector2(h.global_position.x, h.global_position.z)):
 		_push += delta
-		if _push > 0.8 and _hint_t <= 0.0:
+		if _push > 0.8 and _hint_t <= 0.0 and not him.striking():
 			_push = 0.0
 			_hint_t = 4.0
 			_on = "push"
