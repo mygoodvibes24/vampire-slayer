@@ -472,6 +472,7 @@ func _hangs(delta: float) -> void:
 	at -= to.normalized() * Vector3(1, 0, 1) * 0.09
 	at.y = maxf(at.y, Street.ground_y(at.x, at.z))
 	global_position = global_position.lerp(at, 1.0 - exp(-(9.0 + 60.0 * minf(_held_t * 3.0, 1.0) + 240.0 * clampf(_held_t - 0.9, 0.0, 0.5)) * delta))
+	global_position.y = maxf(global_position.y, Street.ground_y(global_position.x, global_position.z)) # (over the kerb)
 	anim.throat = held_by.wrist() if not _held_shot else null
 	if _held_shot:
 		pistol.draw()
