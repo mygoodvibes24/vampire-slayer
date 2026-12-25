@@ -320,6 +320,13 @@ func heed(v: Node3D, soon: bool) -> void:
 		_heed_t = 0.0
 
 
+## No more of that for `v`: he walks, and the picture is his.
+func let_be(v: Node3D) -> void:
+	if _heed == v:
+		_heed = null
+		_yaw_v = 0.0
+
+
 func _come_round(delta: float) -> void:
 	_heed_rest -= delta
 	if delta <= 0.0:

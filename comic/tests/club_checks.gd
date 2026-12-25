@@ -62,6 +62,7 @@ func _run() -> void:
 	await _from_the_first_second()
 	await _fight()
 	await _struck_down()
+	await _she_leaves()
 	await _staff_door()
 	await _by_hand()
 	await _to_and_fro()
@@ -314,6 +315,7 @@ func _across() -> void:
 	ok(turned.size() == 3 and turned[0] >= 2 and turned[0] <= 14 and turned[1] == crowd.guests.size(), "first those beside him stop, then all of them, then they close the way (%s)" % str(turned))
 	ok(heard == "party", "the music is full on the way (%s)" % heard)
 	ok(near > 0.75, "and make way for him (%.2f m)" % near)
+	ok(crowd.guests.any(func(g): return g.at.z < here().z - 1.5 and absf(g.at.x) < 0.8), "behind him nobody gets out any more")
 	ok(fast < 1.5 and high < 0.02, "whatever he presses he only walks (%.2f m/s)" % fast)
 	go(Vector3.ZERO)
 
@@ -768,6 +770,57 @@ func _in_one_breath() -> void:
 	ok(main.story.ended and c.part == c.DONE, "the last three, the doorman, the hall, Vesper, both fights, and out: %.0f s" % t)
 	ok(parts == ["street", "doorman"] + [c.DARK, c.HALL, c.LOOK, c.CROSS, c.SCENE].map(func(p): return c.NAMES[p]) + [c.NAMES[c.FIGHT] + "1", c.NAMES[c.BREATH], c.NAMES[c.FIGHT] + "2", c.NAMES[c.WAY]], "each part once and in its order: %s" % " ".join(parts))
 	ok(fell.values().all(func(n): return n < 3), "and none of it took him more than three tries (struck down: %s)" % str(fell))
+
+
+## Who stands still after the last of them sees her go, whichever way he looks; and a thumb that steers is left alone.
+func _she_leaves() -> void:
+	print("SHE LEAVES")
+	for way in 4:
+		c._her_place()
+		c._wave(1, true)
+		c._late = []
+		c._more = []
+		h.safe_t = 99.0
+		main.cam.snap_behind(way * PI * 0.5)
+		await wait(0.1)
+		for v in main.vampires:
+			v._set_up(false)
+			v.hurt(999.0, true, v.chest_at(), Vector3.RIGHT, h.global_position)
+		go(Vector3.ZERO)
+		var seen := 0.0
+		var t := 0.0
+		var went := -1.0
+		while t < 9.0 and c.her.model.visible:
+			await step()
+			t += TICK
+			if c._steps >= 0:
+				went = t if went < 0.0 else went
+				var p: Vector3 = c.her.chest_at()
+				var at_: Vector2 = main.cam.unproject_position(p)
+				var size: Vector2 = main.cam.get_viewport().get_visible_rect().size
+				seen += TICK if not main.cam.is_position_behind(p) and at_.x > 0.0 and at_.x < size.x and at_.y > 0.0 and at_.y < size.y else 0.0
+		ok(seen >= 2.0 and went < 1.6, "he stands still and looks %s: she sets off after %.1f s and is in the picture for %.1f s" % [["at her", "to his left", "away", "to his right"][way], went, seen])
+	c._her_place()
+	c._wave(1, true)
+	c._late = []
+	c._more = []
+	h.safe_t = 99.0
+	main.cam.snap_behind(PI)
+	await wait(0.1)
+	for v in main.vampires:
+		v._set_up(false)
+		v.hurt(999.0, true, v.chest_at(), Vector3.RIGHT, h.global_position)
+	var turned := 0.0
+	var t := 0.0
+	while t < 2.5:
+		var was: float = main.cam.yaw
+		main.cam.look(Vector2(0.002, 0))
+		await step()
+		turned = maxf(turned, absf(wrapf(main.cam.yaw - was, -PI, PI)))
+		t += TICK
+	ok(turned < 0.004 and c._steps >= 0, "with his thumb on the picture it is his; she goes all the same")
+	h.safe_t = 0.0
+	c._nobody()
 
 
 func _staff_door() -> void:

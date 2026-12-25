@@ -29,6 +29,7 @@ const ARRIVES := Vector3(0, 0, 4.4) # where he stands in that picture, and goes 
 const NEAR := 0.8 # metres from the middle of the floor: now they have him
 const AGAIN := 9.0 # seconds, and he is told again where to go
 const FROM := Vector3(0, 0, 11.4) # where a fight on the floor begins, facing the stage
+const LEAVES := 1.5 # seconds at the most before she goes, whether he looks or not
 const WON := 1.4 # seconds after the last of them
 const BREATHER := 5.0 # seconds without anybody, at the least
 const BOX := Vector3(10.02, 1.1, 4.5) # the bandages, on the near end of the bar
@@ -74,6 +75,8 @@ var _beat := 0 # of the crossing
 var her: Node3D # Vesper
 var _line: Material # the ink round her, which is left out while they fight
 var _steps := -1 # how far she is on her way out
+var _leaving := -1.0 # seconds since she could go, -1: she stays
+var _in_sight := 0.0 # and since she is in the picture
 var _said := {}
 var _tunes := {} # the music: "wall" what comes through the curtain of it, "party" the same tune in the room, "fight"
 var _want := {"wall": 0.0, "party": 0.0, "fight": 0.0}
@@ -256,6 +259,8 @@ func _her_place() -> void:
 	her.stance = "ref_idle_vesper"
 	her.told = _her_does
 	_steps = -1
+	_leaving = -1.0
+	_in_sight = 0.0
 
 
 ## Every frame she stands: she watches him; and when it is over she goes, down from the stage and out by the staff door.
@@ -280,8 +285,20 @@ func _her_does(v: Node3D, delta: float) -> void:
 	v.global_position.y = HER.y * smoothstep(-5.2, -4.4, Club.within(v.global_position).x)
 
 
-func _her_goes() -> void:
-	if _steps < 0 and her.model.visible:
+## She goes when he sees her: the picture comes round to her, unless the thumb is steering or he walks, and she sets off
+## once she is in it, or after LEAVES at the latest. While she is on her way it stays with her.
+func _her_goes(delta: float) -> void:
+	if _leaving < 0.0 or not her.model.visible or main.hero.dead():
+		return
+	if main.hero.stick.length() < 0.1:
+		main.cam.heed(her, true)
+	else:
+		main.cam.let_be(her)
+	if _steps >= 0:
+		return
+	_leaving += delta
+	_in_sight = _in_sight + delta if main.cam.shows(her) else 0.0
+	if _in_sight > 0.25 or _leaving > LEAVES:
 		_steps = 0
 
 
@@ -660,7 +677,8 @@ func _fighting(delta: float) -> void:
 		return
 	_won = maxf(_won, 0.0) + delta
 	if wave + 1 >= WAVES.size():
-		_her_goes()
+		_leaving = maxf(_leaving, 0.0)
+		_her_goes(delta)
 	if _won > WON:
 		main.story.running = false
 		main.pack.on = false
@@ -725,7 +743,7 @@ func _breathing(delta: float) -> void:
 func _way_on() -> void:
 	part = WAY
 	_want.fight = 0.0
-	_her_goes()
+	_leaving = maxf(_leaving, 0.0)
 	_t = 0.0
 	_say_in = 0.0
 	main.pack.on = false
@@ -817,6 +835,7 @@ func tick(delta: float) -> void:
 		BREATH:
 			_breathing(delta)
 		WAY:
+			_her_goes(delta)
 			_errand("After her. The staff door", delta)
 			_staff = 1.0 if (p - Club.Plan.STAFF).length() < 3.0 or _she_is_near_it() else 0.0
 			if absf(p.x - Club.Plan.STAFF.x) < 0.6 and p.z > Club.Plan.STAFF.z - 0.75 and rooms.staff_open > 0.6:
