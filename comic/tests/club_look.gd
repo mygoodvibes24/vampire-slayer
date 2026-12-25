@@ -121,8 +121,13 @@ func _take(what: String) -> void:
 func _film() -> void:
 	bot = load("res://tests/club_bot.gd").new(main)
 	bot.heals = true
+	main.sound.on = true # (as after the first touch)
 	var most := [0, 0]
+	var over := 0
 	for i in int(float(o.film) * 60.0):
+		over += 1 if main.story.ended else 0
+		if over > 200:
+			break
 		bot.play(1.0 / 60.0)
 		await process_frame
 		if i % int(o.every) == 0:
