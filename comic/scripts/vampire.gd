@@ -475,7 +475,7 @@ func _leap_clear(away: Vector3, most_far: float) -> void:
 	for far in [most_far, most_far * 0.78, most_far * 0.55]:
 		for turn in [0.0, 0.5, -0.5, 1.0, -1.0, 1.5, -1.5]:
 			var to: Vector3 = global_position + away.rotated(Vector3.UP, turn) * far
-			if absf(to.x) < 11.8 and to.z > Street.FIRST_Z + 1.0 and to.z < Street.LAST_Z - 1.0 and pack != null and not pack.way.solid(to) and pack.way.clear(global_position, to) and far - absf(turn) * 0.8 > most:
+			if pack != null and pack.place.holds(to) and not pack.way.solid(to) and pack.way.clear(global_position, to) and far - absf(turn) * 0.8 > most:
 				most = far - absf(turn) * 0.8
 				best = to
 	best.y = Street.ground_y(best.x, best.z)
@@ -1252,7 +1252,7 @@ func _drop(delta: float) -> void:
 	if state == CLIMB or pack == null:
 		return
 	var p := global_position
-	var top: float = pack.street.top_y(p.x, p.z, p.y + 0.4)
+	var top: float = pack.place.top_y(p.x, p.z, p.y + 0.4)
 	if p.y > top + 0.32 or _vy < 0.0:
 		_vy -= 19.0 * delta
 		p.y = maxf(p.y + _vy * delta, top)

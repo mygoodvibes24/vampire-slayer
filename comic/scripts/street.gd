@@ -1,4 +1,4 @@
-extends Node3D
+extends "res://scripts/place.gd"
 ## Merrow Street in ink: the road from where Dominic comes in (z -98) to The Lantern (z 32, on his left), with Canal
 ## Street across it at -56. X across (his left is +), Z along, Y up, metres. The houses, the signs and all that stands
 ## about are made by make/street/ (docs/COMIC.md); what is solid and where the lamps are stands in street_plan.gd. Here
@@ -13,12 +13,11 @@ const MOON := Vector3(-0.085, 0.262, 1.0) # (= shaders/street.gdshaderinc)
 const DOOR := Vector3(12.0, WS.CURB, 32.0) # The Lantern's
 
 var pan := ShaderMaterial.new() # the sky
-var ground := ShaderMaterial.new()
+var air: Environment
 var town := ShaderMaterial.new()
 var _houses: Array[MeshInstance3D] = []
 var _open := false
 var stands := ShaderMaterial.new() # lamp posts, bins and the like
-var walls: StaticBody3D # houses and ends, and whatever else stops the camera
 var leaves: Array[MeshInstance3D] = [] # the two doors of The Lantern, each at its hinge
 var post: MeshInstance3D # the brass post its doorman tears out, and the rope that hangs on it
 var rope: MeshInstance3D
@@ -26,7 +25,6 @@ var shut: CollisionShape3D # what stands in its arch while they are shut
 var _post_on: CollisionShape3D
 const HINGES := [Vector3(14.44, WS.CURB, 30.97), Vector3(14.44, WS.CURB, 33.03)]
 const POST := Vector3(10.25, WS.CURB, 34.5)
-var props: StaticBody3D # lamp posts, bins, parked cars: they stop people and bullets
 
 
 static func ground_y(x: float, z: float) -> float:
@@ -44,11 +42,35 @@ func under_y(_x: float, _z: float, _y: float) -> float:
 	return 99.0
 
 
-func top_kind(_x: float, _z: float, _y: float) -> String:
-	return ""
+func field() -> Rect2:
+	return Rect2(-WS.STREET_HALF, FIRST_Z, WS.STREET_HALF * 2.0, LAST_Z - FIRST_Z)
+
+
+func holds(p: Vector3) -> bool:
+	return absf(p.x) < 11.8 and p.z > FIRST_Z + 1.0 and p.z < LAST_Z - 1.0
+
+
+func fit(p: Vector3) -> Vector3:
+	return Vector3(clampf(p.x, -11.5, 11.5), p.y, clampf(p.z, FIRST_Z + 1.0, LAST_Z - 1.0))
+
+
+## Indoors there is no sky: one looks through a wall into the dark.
+func enter() -> void:
+	super()
+	air.background_mode = Environment.BG_SKY
+
+
+func leave() -> void:
+	super()
+	air.background_mode = Environment.BG_COLOR
+
+
+func tick(_delta: float, hero: Node3D) -> void:
+	stands.set_shader_parameter("who", hero.global_position + Vector3.UP * 1.05)
 
 
 func build() -> void:
+	ground = ShaderMaterial.new()
 	_sky()
 	for m in [ground, town, stands]:
 		dress(m)
@@ -71,10 +93,10 @@ func build() -> void:
 		elif mi.material_override == town:
 			_houses.append(mi)
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	walls = StaticBody3D.new()
+	walls = StaticBody3D.new() # houses and ends, and whatever else stops the camera
 	walls.collision_layer = 1
 	add_child(walls)
-	props = StaticBody3D.new()
+	props = StaticBody3D.new() # lamp posts, bins, parked cars
 	props.collision_layer = 2
 	add_child(props)
 	for s in Plan.SOLID:
@@ -129,6 +151,8 @@ static func dress(m: ShaderMaterial) -> void:
 func _sky() -> void:
 	var e := WorldEnvironment.new()
 	e.environment = Environment.new()
+	air = e.environment
+	air.background_color = Color(0.012, 0.004, 0.006)
 	e.environment.background_mode = Environment.BG_SKY
 	pan.shader = load("res://shaders/sky.gdshader")
 	pan.set_shader_parameter("hills", load("res://assets/sky.png"))

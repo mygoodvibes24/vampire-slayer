@@ -182,7 +182,7 @@ func think(delta: float) -> void:
 			return
 	if v.up and turn <= 0.0 and absf(up) < 0.8 and hero.leap.on_top(): # (up there with him: he stays, and does not walk off the edge)
 		var back := v.global_position + (-to.normalized() if d < 1.5 else to.normalized()) * 0.35
-		var there: float = pack.street.top_y(back.x, back.z, v.global_position.y + 0.4)
+		var there: float = pack.place.top_y(back.x, back.z, v.global_position.y + 0.4)
 		if (d < 1.5 or d > 2.3) and absf(there - v.global_position.y) < 0.25:
 			_go(back, 0.1, true, delta)
 		else:
@@ -328,7 +328,7 @@ func _up_after(up: float, d: float, delta: float) -> bool:
 	for i in 14:
 		var way: Vector3 = Vector3(sin(TAU * i / 14.0), 0, cos(TAU * i / 14.0)) * (0.85 + 0.25 * v.bulk)
 		var p: Vector3 = hero.global_position + way
-		p.y = pack.street.top_y(p.x, p.z, hero.global_position.y + 0.5)
+		p.y = pack.place.top_y(p.x, p.z, hero.global_position.y + 0.5)
 		if absf(p.y - hero.global_position.y) > 0.65 or hero.leap.slope(p) != Vector3.ZERO or pack.folk.any(func(o): return o != v and o.alive() and o.global_position.distance_to(p) < 0.7):
 			continue
 		var from: Vector3 = pack.way.room_near(p)

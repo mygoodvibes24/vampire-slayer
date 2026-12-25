@@ -5,6 +5,7 @@ extends Node3D
 
 const Hero = preload("res://scripts/hero.gd")
 const Street = preload("res://scripts/street.gd")
+const Place = preload("res://scripts/place.gd")
 const Dummy = preload("res://scripts/dummy.gd")
 const FollowCamera = preload("res://scripts/follow_camera.gd")
 const TouchControls = preload("res://scripts/touch_controls.gd")
@@ -55,6 +56,7 @@ var bars: HealthBars
 var hero_hud: HeroHud
 var hero: Hero
 var street: Street
+var place: Place # where he is now: the street, or the rooms of the club (place.gd)
 var dummies: Array = []
 var cam: FollowCamera
 var touch: TouchControls
@@ -89,6 +91,7 @@ func _ready() -> void:
 	street = Street.new()
 	add_child(street)
 	street.build()
+	place = street
 	bike = Bike.new()
 	add_child(bike)
 	bike.setup()
@@ -97,7 +100,7 @@ func _ready() -> void:
 	hero.process_mode = Node.PROCESS_MODE_PAUSABLE
 	add_child(hero)
 	hero.setup(null)
-	hero.leap.street = street
+	hero.leap.place = street
 	for p in DUMMIES:
 		var d := Dummy.new()
 		d.process_mode = Node.PROCESS_MODE_PAUSABLE
@@ -216,7 +219,7 @@ func _vampires() -> void:
 	pack = Pack.new()
 	add_child(pack)
 	pack.cam = cam
-	pack.setup(street, hero, _men)
+	pack.setup(place, hero, _men)
 	for v in _men:
 		v.pack = pack
 		v.mind.pack = pack
@@ -344,11 +347,25 @@ func _come(n: int, far: float) -> void:
 		var v = lot[i]
 		var beside := 1.5 if many == 1 else (i - (many - 1) * 0.5) * 2.3 # (one alone: not hidden behind Dominic's back)
 		var at: Vector3 = hero.global_position + d * (far + 1.1 * absf(i - (many - 1) * 0.5)) + d.cross(Vector3.UP) * beside
-		at.x = clampf(at.x, -11.5, 11.5)
+		at = place.fit(at)
 		v.home = Vector3(at.x, Street.ground_y(at.x, at.z), at.z)
 		v.home_yaw = atan2(-d.x, -d.z)
 		v.reset()
 	hero_hud.reset()
+
+
+## Into another place: he and the pack know no other from then on, and what he leaves is away. (Who is to stand where in it
+## is the business of whoever leads there.)
+func go(to: Place) -> void:
+	if to == place:
+		return
+	var was := place
+	place = to
+	hero.leap.place = to
+	if pack != null:
+		pack.go(to)
+	was.leave()
+	to.enter()
 
 
 ## How `many` go about it.
@@ -872,7 +889,7 @@ func hunting_near() -> bool:
 
 
 func _process(delta: float) -> void:
-	street.stands.set_shader_parameter("who", hero.global_position + Vector3.UP * 1.05)
+	place.tick(delta, hero)
 	traffic.clear_for(hero.global_position + Vector3.UP * 1.05)
 	delta = minf(delta, 0.05)
 	_toast_t -= delta
@@ -939,7 +956,7 @@ func _process(delta: float) -> void:
 	cam.fury = r.look
 	cam.update_view(delta)
 	shades.tick(delta, folk)
-	street.open_up(cam.inside)
+	place.open_up(cam.inside)
 	_aim()
 	if traffic.many > 0:
 		var near_ones := traffic.out().map(func(c): return [Vector3(c.x, 0.5, c.z), c.v])
@@ -983,14 +1000,14 @@ func _free_mouse() -> void:
 ## The dark under everybody's feet.
 func _under_them() -> void:
 	var p := hero.global_position
-	var l := [Vector4(p.x, street.ground_y(p.x, p.z), p.z, clampf(1.0 - (p.y - street.ground_y(p.x, p.z)) * 0.8, 0.25, 1.0))]
+	var l := [Vector4(p.x, Street.ground_y(p.x, p.z), p.z, clampf(1.0 - (p.y - Street.ground_y(p.x, p.z)) * 0.8, 0.25, 1.0))]
 	for v in folk.filter(func(o): return o.visible and (not o in vampires or o.model.visible)):
 		var q: Vector3 = v.global_position
 		l.append(Vector4(q.x, q.y, q.z, 0.7 if v.alive() and not v.lying() else 0.0))
 	l.resize(5)
 	for i in 5:
 		l[i] = l[i] if l[i] != null else Vector4.ZERO
-	street.ground.set_shader_parameter("folk", l)
+	place.ground.set_shader_parameter("folk", l)
 
 
 func _exit_tree() -> void:

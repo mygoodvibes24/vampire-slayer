@@ -309,7 +309,7 @@ func _fetch(live: Array, p: Vector3, delta: float) -> void:
 				var back: Vector3 = main.cam.global_basis.z * Vector3(1, 0, 1)
 				for far in [11.0, -13.0]:
 					var to: Vector3 = p + back.normalized() * far
-					to = Vector3(clampf(to.x, -11.5, 11.5), 0, clampf(to.z, Street.FIRST_Z + 1.0, Street.LAST_Z - 1.0))
+					to = main.street.fit(to * Vector3(1, 0, 1))
 					if to.distance_to(p) > 7.0:
 						to = main.pack.way.room_near(to)
 						v.global_position = Vector3(to.x, Street.ground_y(to.x, to.z), to.z)

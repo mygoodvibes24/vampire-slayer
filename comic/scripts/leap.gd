@@ -1,6 +1,6 @@
 extends RefCounted
 ## His feet off the ground and back on it: the jump, falling off things, landing, and what carries him (the street,
-## a bonnet, a roof, a wall: street.gd top_y()). hero.gd asks it where he stands every time he moves.
+## a bonnet, a roof, a wall: place.gd top_y()). hero.gd asks it where he stands every time he moves.
 ##
 ## Height is worked out here and not by the physics engine: nothing in the street but these shapes carries him.
 ## `off` is how far his body is behind his feet when they come up or down a step, so that his knees take it.
@@ -21,7 +21,7 @@ const STEEP := 1.3 # metres up in one along: steeper than this he slides off
 const STEER := 8.0 # m/s/s he can turn his flight by
 
 var h: CharacterBody3D # hero.gd
-var street: Node3D
+var place: Node3D # where he is (place.gd)
 var air := false
 var vy := 0.0
 var flat := Vector3.ZERO # his flight along the ground, m/s
@@ -56,7 +56,7 @@ func reset() -> void:
 
 
 func top_y(x: float, z: float, below := 99.0) -> float:
-	return street.top_y(x, z, below) if street != null else h.Street.ground_y(x, z)
+	return place.top_y(x, z, below) if place != null else h.Street.ground_y(x, z)
 
 
 ## On something other than the street.
@@ -184,8 +184,8 @@ func _fly(delta: float, to) -> bool:
 	var y := was.y + (vy + v) * 0.5 * delta
 	vy = maxf(v, -16.0)
 	var p := h.global_position
-	if street != null and vy > 0.0:
-		var under: float = street.under_y(p.x, p.z, was.y) - 1.90
+	if place != null and vy > 0.0:
+		var under: float = place.under_y(p.x, p.z, was.y) - 1.90
 		if y > under:
 			y = maxf(minf(y, under), minf(was.y, y))
 			vy = 0.0

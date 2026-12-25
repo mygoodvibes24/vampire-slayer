@@ -6,7 +6,7 @@ signal warned(who: Node) # one out of his sight is about to strike
 signal woke(who: Node)
 signal learnt(what: String) # they have seen through him: "cut", "heavy", "kick" or "gun" once too often
 
-const Way = preload("res://scripts/way.gd")
+const Place = preload("res://scripts/place.gd")
 
 const SHOT_HEARD := 20.0 # metres
 const FIGHT_HEARD := 8.0
@@ -41,8 +41,8 @@ var _habit_t := 0.0
 var hero: Node3D
 var cam: Camera3D
 var folk: Array = []
-var way := Way.new()
-var street: Node3D
+var place: Place # where they hunt, and the ways in it
+var way: Place.Way
 var on := false
 var most := 1 # how many strike at the same time
 var gap := 1.0 # seconds from one blow to the next one's turn
@@ -64,15 +64,19 @@ func _init() -> void:
 	name = "Pack"
 
 
-func setup(s: Node3D, h: Node3D, f: Array) -> void:
-	street = s
+func setup(p: Place, h: Node3D, f: Array) -> void:
+	go(p)
 	hero = h
 	folk = f
-	way.build_in(Vector2(-s.WS.STREET_HALF, s.FIRST_Z), Vector2(s.WS.STREET_HALF, s.LAST_Z), [s.walls, s.props])
 	hero.began.connect(_blow)
 	hero.steps_out = sees_shot
 	hero.rage.broke.connect(_flares)
 	hero.shot.connect(func(_a, _b, _c, _d, _e): _did("gun"))
+
+
+func go(p: Place) -> void:
+	place = p
+	way = p.ways()
 
 
 ## RAGE: what they had learnt of him is worth nothing now.
