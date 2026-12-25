@@ -962,11 +962,12 @@ func _to_and_fro() -> void:
 			main._menu_button(to).pressed.emit()
 			for k in 5:
 				await step()
+			await till(func(): return not main.story.dark(), 5.0) # (it is made anew, behind the black)
 			var mine: bool = to == "Vesper"
 			var inside: bool = to in ["Vesper", "The club", "The cold room"]
 			var place = c.rooms if mine else cold.rooms if to == "The cold room" else club.rooms if inside else main.street
 			var bad_ := []
-			for q in [["paused", paused], ["on", c.on() != mine or cold.on() != (to == "The cold room") or club.on() != (to == "The club")], ["place", main.place != place or main.pack.way != main.place.way], ["shown", main.street.visible == inside or main.bike.visible == inside or c.rooms.visible != mine], ["sound", main.sound._in != inside], ["peace", h.peace != inside], ["ring", (h.collision_mask & 32 != 0) != (inside or main.story.door.part == main.story.door.FIGHT)], ["her", c.her.model.visible], ["cam", not main.cam.current and not main.story.cutting() and not main.story.dark()], ["health", main._men[0].health_max != (34.0 * cold.LASTS if to == "The cold room" else 34.0)]]:
+			for q in [["paused", paused], ["on", c.on() != mine or cold.on() != (to == "The cold room") or club.on() != (to == "The club")], ["place", main.place != place or main.pack.way != main.place.way], ["shown", main.street.visible == inside or main.bike.visible == inside or (c.rooms != null and c.rooms.visible) != mine], ["sound", main.sound._in != inside], ["peace", h.peace != inside], ["ring", (h.collision_mask & 32 != 0) != (inside or main.story.door.part == main.story.door.FIGHT)], ["her", c.her != null and c.her.model.visible], ["cam", not main.cam.current and not main.story.cutting() and not main.story.dark()], ["health", main._men[0].health_max != (34.0 * cold.LASTS if to == "The cold room" else 34.0)]]:
 				if q[1]:
 					bad_.append(q[0])
 			if not bad_.is_empty():

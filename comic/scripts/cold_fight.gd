@@ -20,6 +20,9 @@ const NEAR := 1.25 # metres from there
 const PULLS := [0.38, 0.62, 1.15] # seconds: his hand is on it, it is down, he has let go
 const LIGHTS := [0.75, 1.05, 1.35, 2.0, 2.25, 2.5, 2.9] # when each lamp comes on: three in the kitchen, three in the cold room, the lift's
 const OPENS_AT := 1.75 # and the door
+const WELL_IN := 0.85 # so far from the middle of it, at the most (at its very edge he would be out of it the next moment)
+const WAITS := 6.0 # but no longer than this altogether
+const TURNS := 1.4 # seconds the picture needs at the most to come round to somebody
 const LOOKS := 1.5 # seconds one sees them all
 const ARRIVES := Vector3(2.10, 0, 1.45) # where he stands in that picture, and goes on from
 const MIDDLE := 3.6 # so far down the room her eyes open: she is still ahead of him
@@ -81,6 +84,7 @@ var _went := Vector3.ZERO # the way he was going then: the picture turns, he doe
 var _pushed := Vector2.ZERO
 var _awake := 0 # how many there were
 var _all_out := 0.0 # seconds since the last of them stepped out
+var _waited := 0.0
 var _turning := 0.0
 var _shown: Node3D # whom the picture turns to then
 var _stood := 0.0
@@ -552,6 +556,7 @@ func _fight(placed: bool) -> void:
 		_open = -1.0
 	_all_out = 0.0
 	_turning = 0.0
+	_waited = 0.0
 	_shown = null
 	main.pack.stares = false
 	lot.sort_custom(func(a, b): return a.home.distance_to(h.global_position) > b.home.distance_to(h.global_position))
@@ -634,11 +639,17 @@ func _lamps(live: Array, delta: float) -> void:
 		return
 	# (the last thing one sees is one of them, his face to him)
 	if _turning < OUT_TURN and not live.any(_faces_him):
-		_turning += delta
-		if not _shown in live: # (one and the same, not to and fro)
+		_waited += delta
+		var up: Array = live.filter(func(v): return v.state == v.STAND)
+		if not up.is_empty() or _waited > WAITS: # (while all of them lie or reel there is nobody to be shown)
+			_turning += delta
+		if not _shown in live or _shown.state != _shown.STAND and not up.is_empty(): # (else one and the same, not to and fro)
+			live = up if not up.is_empty() else live
 			live.sort_custom(func(a, b): return a.global_position.distance_to(h.global_position) < b.global_position.distance_to(h.global_position))
 			_shown = live[0]
-		main.cam.heed(_shown, true)
+			if _waited < WAITS:
+				_turning = minf(_turning, OUT_TURN - TURNS) # (he has struck down the one it was coming round to: there is time for the other)
+		main.cam.heed(_shown, true, WELL_IN)
 		return
 	had_dark = true
 	out = 0.0
@@ -659,7 +670,7 @@ func _lamps(live: Array, delta: float) -> void:
 
 func _faces_him(v: Node3D) -> bool:
 	var to: Vector3 = main.hero.global_position - v.global_position
-	return v.state == v.STAND and main.cam.shows(v) and absf(wrapf(atan2(to.x, to.z) - v.model.rotation.y, -PI, PI)) < 0.9
+	return v.state == v.STAND and main.cam.shows(v, WELL_IN) and absf(wrapf(atan2(to.x, to.z) - v.model.rotation.y, -PI, PI)) < 0.9
 
 
 func _lamps_on() -> void:

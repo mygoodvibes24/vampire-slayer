@@ -77,6 +77,7 @@ func _run() -> void:
 	h.hurt.connect(func(x, _f, _w): tale["hurt"] = tale.get("hurt", 0.0) + x)
 	h.freed.connect(func(_w): tale["freed"] = tale.get("freed", 0) + 1)
 	await _title()
+	await _what_goes()
 	await _comes()
 	await _scene()
 	await _one_tap()
@@ -318,6 +319,30 @@ func _title() -> void:
 	Input.flush_buffered_events()
 	main.opening.stop()
 	paused = false
+
+
+## Room for his pictures: whoever is not in it has none meanwhile, and the rooms behind his door are not there.
+func _what_goes() -> void:
+	print("WHAT GOES FOR HIM")
+	var S = main.story
+	var drawn := func(): return main._women.all(func(v): return [v.mat, v.burn_mat].all(func(m): return ["tex", "face_tex", "wear"].all(func(k): return m.get_shader_parameter(k) != null)))
+	var none := func(): return main._women.all(func(v): return not v.model.visible and [v.mat, v.burn_mat].all(func(m): return ["tex", "face_tex", "wear"].all(func(k): return m.get_shader_parameter(k) == null)))
+	var bad_ := []
+	for n in [S.CLUB, S.FIGHTS.size(), 0, S.COLD, S.FIGHTS.size(), S.CELLAR, S.FIGHTS.size(), 3, S.FIGHTS.size(), S.CLUB]:
+		main.begin("street", n)
+		await till(func(): return not S.dark(), 5.0)
+		await wait(0.2)
+		if n == S.FIGHTS.size():
+			if not none.call() or S.club.rooms != null or S.cold.rooms != null or S.vesper.rooms != null or not d._pair.all(func(v): return v.kin == "man" and v.mat.get_shader_parameter("tex") != null):
+				bad_.append(["the doorman", none.call()])
+		elif not drawn.call():
+			bad_.append(n)
+	ok(bad_.is_empty(), "at the doorman's the women's pictures and the rooms are gone, and wherever one goes from there all of it is there again %s" % [bad_])
+	main.begin("street", S.FIGHTS.size())
+	main._pause()
+	main._menu_button("The woman in red").pressed.emit()
+	await step()
+	ok(drawn.call() and main.vampires[0].model.visible, "from him to the single fights too")
 
 
 func _comes() -> void:

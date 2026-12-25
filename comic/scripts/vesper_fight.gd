@@ -164,6 +164,17 @@ func build() -> void:
 	rooms.add_child(_box)
 
 
+## And gone again (story.gd begin()).
+func away() -> void:
+	if rooms == null or on():
+		return
+	her.queue_free()
+	her = null
+	_box = null
+	rooms.queue_free()
+	rooms = null
+
+
 func _all() -> Array:
 	return main._men + main._women + [her]
 

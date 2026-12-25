@@ -190,14 +190,26 @@ static func dress(model: Node3D) -> Array[ShaderMaterial]:
 	return [ink("body"), ink("gear")]
 
 
+static func _pictures(m: ShaderMaterial, who: String, yes: bool) -> void:
+	for k in [["tex", ".jpg"], ["face_tex", "_face.jpg"], ["wear", "_wear.png"]]:
+		m.set_shader_parameter(k[0], load(ALL[who].face if k[0] == "face_tex" and ALL[who].has("face") else ALL[who].pics + k[1]) if yes else null)
+
+
+## The drawn pictures of these vampires go (27 MB for one kind, however many there are of it), or are there again: for a
+## part of the story none of them is in.
+static func rest(lot: Array, yes: bool) -> void:
+	for v in lot:
+		for m in [v.mat, v.burn_mat]:
+			_pictures(m, v.who, not yes)
+
+
 ## A vampire's ink, one pair for each of them: as he is, and burning (or seen through).
 static func vamp(who: String, wear: Dictionary) -> Array[ShaderMaterial]:
 	var out: Array[ShaderMaterial] = []
 	for burns in [false, true]:
 		var m := ShaderMaterial.new()
 		m.shader = load("res://shaders/vamp_burn.gdshader" if burns else "res://shaders/vamp.gdshader")
-		for k in [["tex", ".jpg"], ["face_tex", "_face.jpg"], ["wear", "_wear.png"]]:
-			m.set_shader_parameter(k[0], load(ALL[who].face if k[0] == "face_tex" and ALL[who].has("face") else ALL[who].pics + k[1]))
+		_pictures(m, who, true)
 		m.set_shader_parameter("middles", ALL[who].middles)
 		if ALL[who].has("lids"):
 			m.set_shader_parameter("lid_at", ALL[who].lids[0])

@@ -189,6 +189,9 @@ func begin(n := 0, here := false) -> void:
 		rested = false
 	_card.visible = false
 	Progress.reached(n)
+	if n < CLUB: # (up here there is no way into them but through the doors, and there they are made anew)
+		for c in [club, cold, vesper]:
+			c.away()
 	if n >= CLUB:
 		(into_the_cellar if n >= CELLAR else into_the_cold if n >= COLD else into_the_club).call()
 		return

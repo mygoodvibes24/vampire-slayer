@@ -287,8 +287,8 @@ func _see_past() -> float:
 
 
 ## In the picture, or within a hand of it.
-func shows(v: Node3D) -> bool:
-	return _edge(_shows(v.global_position, _round)[1]) < HEED_EDGE
+func shows(v: Node3D, within := HEED_EDGE) -> bool:
+	return _edge(_shows(v.global_position, _round)[1]) < within
 
 
 ## How far from the middle, as if the picture on a phone ended where the buttons begin.
@@ -298,8 +298,8 @@ func _edge(x: float) -> float:
 
 ## Somebody strikes, or is struck. If that is out of the picture it comes round to it, unless the thumb is at it, and not
 ## to and fro: `soon` says that this one cannot wait.
-func heed(v: Node3D, soon: bool) -> void:
-	if gun or since_look < THUMB or (_heed != null and not soon) or (_heed_rest > 0.0 and not soon) or v == _heed or shows(v):
+func heed(v: Node3D, soon: bool, within := HEED_EDGE) -> void:
+	if gun or since_look < THUMB or (_heed != null and not soon) or (_heed_rest > 0.0 and not soon) or v == _heed or shows(v, within):
 		return
 	var least := INF
 	for i in range(-31, 32):

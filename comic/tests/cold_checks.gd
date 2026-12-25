@@ -409,7 +409,7 @@ func _switch() -> void:
 	var bot = Bot.new(main)
 	var looked := await till(func(): return c.part == c.LOOK, 15.0, bot)
 	go(Vector3.ZERO)
-	ok(looked and c._eye.current and not main.touch.visible, "on the threshold one sees them all")
+	ok(looked and c._eye.current and main.touch.visible and main.touch.buttons().keys().all(func(n): return n in ["skip", "pause"]) and not main.touch.sticks, "on the threshold one sees them all, with SKIP and Pause and no other button")
 	ok(c.rooms.lit == Vector3.ONE, "and every lamp burns")
 	var seen := 0
 	for i in 5:
@@ -767,7 +767,7 @@ func _the_lift() -> void:
 	var bot = Bot.new(main)
 	var yes := await till(func(): return c.part == c.LIFT, 6.0, bot)
 	go(Vector3.ZERO)
-	ok(yes and not main.touch.visible, "he steps in")
+	ok(yes and main.touch.visible and main.touch.buttons().keys().all(func(n): return n in ["skip", "pause"]) and not main.touch.sticks, "he steps in, and there are only SKIP and Pause")
 	await _the_ride()
 	yes = main.story.ended
 	# (was: black at its end. Now the last picture stands behind the card: the gate, and one candle)
@@ -936,7 +936,7 @@ func _to_and_fro() -> void:
 			var inside: bool = cold or hall
 			var place = c.rooms if cold else club.rooms if hall else main.street
 			var bad_ := []
-			for q in [["paused", paused], ["on", c.on() != cold or club.on() != hall], ["place", main.place != place or main.pack.way != main.place.way], ["shown", main.street.visible == inside or main.bike.visible == inside or c.rooms.visible != cold or club.rooms != null and club.rooms.visible != hall], ["sound", main.sound._in != inside], ["peace", h.peace != inside], ["hands", h.hands.is_valid() != cold], ["ring", (h.collision_mask & 32 != 0) != (inside or main.story.door.part == main.story.door.FIGHT)], ["cam", not main.cam.current and not main.story.cutting() and not main.story.dark()], ["health", main._men[0].health_max != (34.0 * c.LASTS if cold else 34.0)], ["asleep", main._men[0].asleep != cold]]:
+			for q in [["paused", paused], ["on", c.on() != cold or club.on() != hall], ["place", main.place != place or main.pack.way != main.place.way], ["shown", main.street.visible == inside or main.bike.visible == inside or (c.rooms != null and c.rooms.visible) != cold or club.rooms != null and club.rooms.visible != hall], ["sound", main.sound._in != inside], ["peace", h.peace != inside], ["hands", h.hands.is_valid() != cold], ["ring", (h.collision_mask & 32 != 0) != (inside or main.story.door.part == main.story.door.FIGHT)], ["cam", not main.cam.current and not main.story.cutting() and not main.story.dark()], ["health", main._men[0].health_max != (34.0 * c.LASTS if cold else 34.0)], ["asleep", main._men[0].asleep != cold]]:
 				if q[1]:
 					bad_.append(q[0])
 			if not bad_.is_empty():

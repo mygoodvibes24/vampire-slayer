@@ -119,6 +119,17 @@ func on() -> bool:
 	return part != OFF
 
 
+## He comes in the women's stead: nobody else is about at his door but the two men of the scene, and so there is
+## room for his pictures. The women whom he has just killed have burnt out by then.
+func _ready_for_him() -> void:
+	if him != null:
+		return
+	for v in main._women:
+		v.leave()
+	main.ladies_rest(true)
+	_make()
+
+
 ## He is made when he is first needed, and gone with stop().
 func _make() -> void:
 	if him != null:
@@ -194,7 +205,8 @@ func _tune(n: String) -> AudioStreamPlayer:
 
 ## The street is won: from now on they wait for him at the door. `now`: he is put there (Pause, or the card).
 func begin(now := false) -> void:
-	_make()
+	if now:
+		_ready_for_him()
 	part = WAIT
 	tries = 0
 	told.clear()
@@ -277,7 +289,7 @@ func _scene() -> void:
 	h.folk = []
 	main.pack.folk = []
 	main.bars.folk = []
-	_pair = [main._who("m0"), main._who("w1")]
+	_pair = [main._who("m0"), main._who("m2")]
 	for i in 2:
 		var v: Node3D = _pair[i]
 		v.home = Vector3([10.3, 9.9][i], Street.ground_y(10.0, 32.0), [30.3, 34.0][i])
@@ -787,6 +799,8 @@ func tick(delta: float) -> void:
 			if _say_in <= 0.0 and not h.dead():
 				_say_in = AGAIN
 				main._say("The door. Go into The Lantern", 4.0)
+			if him == null and (_t > BREATH or not main._women.any(func(v): return v.model.visible)):
+				_ready_for_him()
 			if _t > BREATH and not h.dead() and not h.leap.air and h.state == h.MOVE and h.global_position.distance_to(Street.DOOR) < NEAR:
 				_scene()
 		SCENE:

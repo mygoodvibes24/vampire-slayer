@@ -913,10 +913,11 @@ func _to_and_fro() -> void:
 		for to in ["The club", "Merrow Street, from the start", "The club", "The doorman", "Merrow Street, from the start", "The doorman", "The club", "Practice dummies", "The club", "Fight a group"]:
 			main._pause()
 			main._menu_button(to).pressed.emit()
+			await till(func(): return not main.story.dark(), 5.0) # (it is made anew, behind the black)
 			await step()
 			await step()
 			var inside: bool = to == "The club"
-			if paused or c.on() != inside or main.street.visible == inside or main.bike.visible == inside or (c.rooms.visible) != inside or main.place != (c.rooms if inside else main.street) or main.pack.way != main.place.way or (main.street.air.background_mode == Environment.BG_SKY) == inside or main.sound._in != inside or h.peace != inside or (h.collision_mask & 32 != 0) != (inside or main.story.door.part == main.story.door.FIGHT) or main._men[0].walks_into != (47 if inside else 15) or (h.global_position.x > 200.0) != inside or not main.cam.current and not main.story.cutting():
+			if paused or c.on() != inside or main.street.visible == inside or main.bike.visible == inside or (c.rooms != null and c.rooms.visible) != inside or main.place != (c.rooms if inside else main.street) or main.pack.way != main.place.way or (main.street.air.background_mode == Environment.BG_SKY) == inside or main.sound._in != inside or h.peace != inside or (h.collision_mask & 32 != 0) != (inside or main.story.door.part == main.story.door.FIGHT) or main._men[0].walks_into != (47 if inside else 15) or (h.global_position.x > 200.0) != inside or not main.cam.current and not main.story.cutting():
 				wrong.append(to)
 			await wait(0.4)
 	ok(wrong.is_empty(), "to the street, the doorman, the single fights and back, three rounds: every time all of it is right %s" % [wrong])

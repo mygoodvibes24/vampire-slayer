@@ -85,6 +85,7 @@ var _beats := 0
 var traffic: Traffic
 var story: Story
 var opening: Opening
+var _rest := false
 var skip := Skip.new() # how a scene is skipped
 var told_stick := Vector2.ZERO # what the player asks, whoever listens (the opening does)
 var told_run := false
@@ -240,7 +241,16 @@ func _vampires() -> void:
 		hero_hud.warn(v))
 
 
+## None of the women is about (at the doorman, who is big in every sense), or they may be again.
+func ladies_rest(yes: bool) -> void:
+	if yes == _rest or yes and _women.any(func(v): return v.alive() or v.model.visible):
+		return
+	_rest = yes
+	Characters.rest(_women, yes)
+
+
 func _ladies() -> void:
+	ladies_rest(false)
 	while _women.size() < Characters.ALL.woman.wear.size():
 		var v := _one("Woman%d" % _women.size(), "woman", _women.size())
 		v.pack = pack
@@ -282,7 +292,7 @@ func _one(n: String, who: String, look: int) -> Vampire:
 
 ## Which scene is on, for skip.gd; and as one of the story's begins or ends, the buttons that are there.
 func watch() -> void:
-	var now := "the opening" if opening.on else story.scene() if stage == "street" else ""
+	var now := "the opening" if opening.on else story.scene()
 	var kind: int = skip.BOTH if opening.on else skip.HOLD if now != "" and story.skips() == "hold" else skip.TAP
 	skip.quiet = opening.on and opening.part == "title"
 	var was: String = skip.scene
@@ -317,6 +327,8 @@ func _other() -> void:
 func begin(what: String, first := 0, who := "men", here := false) -> void:
 	_no_scene()
 	opening.stop()
+	if what != "street" or first != story.FIGHTS.size():
+		ladies_rest(false)
 	if what == "lair":
 		begin("street")
 		opening.begin("lair")
@@ -401,6 +413,8 @@ func _come(n: int, far: float) -> void:
 func go(to: Place) -> void:
 	if to == place:
 		return
+	if to != street:
+		ladies_rest(false)
 	var was := place
 	place = to
 	hero.leap.place = to
