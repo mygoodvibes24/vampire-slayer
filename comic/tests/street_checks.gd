@@ -610,6 +610,7 @@ func _rages() -> void:
 	main.begin("fight", 1)
 	_tough(true)
 	h.safe_t = 99.0
+	var there: Array = main.vampires.filter(func(v): return v.alive())
 	h.rage.anger = 1.0
 	h.rage.let_out()
 	var most := 0
@@ -620,7 +621,7 @@ func _rages() -> void:
 	var fast := 0.0
 	for i in 60 * 20:
 		h.health = h.HEALTH
-		for v in main.vampires: # (nobody dies in it: a kill lengthens it, and that is looked at below)
+		for v in main.vampires: # (they do not die of wounds in it: a kill lengthens it, and that is looked at below)
 			v.health = v.health_max
 		if lasts > 1.0 and lasts < 4.0:
 			bot.tick(TICK)
@@ -641,7 +642,11 @@ func _rages() -> void:
 				still = maxf(still, main.shades.lot.reduce(func(a, s): return maxf(a, s.much if s.sk.visible else 0.0), 0.0))
 		elif lasts > 1.0:
 			break
-	ok(lasts > 12.5 and lasts < 14.0, "it lasts %.1f s" % lasts)
+	# (one brought to his knees loses his head however much health he has, now and then the bot does just that: then it
+	# must last exactly so much longer)
+	var fell: int = there.filter(func(v): return not v.alive()).size()
+	lasts -= fell * h.rage.PER_FOE
+	ok(lasts > 12.5 and lasts < 14.0, "it lasts %.1f s%s" % [lasts, "" if fell == 0 else ", and %.1f s more for each of the %d he beheaded" % [h.rage.PER_FOE, fell]])
 	ok(most >= 4 and most <= 5 and fast > 0.9, "%d red shadows of his body at once while he fights" % most)
 	ok(before == 0, "none of them ever between him and the camera")
 	for i in 40:
