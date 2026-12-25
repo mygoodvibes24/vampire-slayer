@@ -18,6 +18,8 @@ var asked: Array[float] = [0.0, 0.0, 0.0, 0.0, 0.0] # and is to burn (light())
 var flare := 0.0 # 0..1: all that burn flare up (he rages)
 var cage := 0.0 # the lift's lamp
 var pale := 0.0 # the light behind the gate
+var lean := 0.0 # the flames bend toward it
+var amber := 0.0 # and a small warm light far back on the steps
 var gate_open := 0.0
 var lift_open := 0.0
 var flash := 0.0 # the sparks of a blow
@@ -270,7 +272,7 @@ func tick(delta: float, hero: Node3D) -> void:
 	if not visible:
 		return
 	for m: ShaderMaterial in [mat, ground]:
-		for k in [["candles", _lit], ["cage", cage], ["pale", pale], ["swung", gate_open], ["flash", flash], ["flash_at", flash_at], ["win", Vector4(win_at.x - AT.x, 0.0, win_at.z - AT.z, win)]]:
+		for k in [["candles", _lit], ["cage", cage], ["pale", pale], ["swung", gate_open], ["lean", lean], ["amber", amber], ["flash", flash], ["flash_at", flash_at], ["win", Vector4(win_at.x - AT.x, 0.0, win_at.z - AT.z, win)]]:
 			m.set_shader_parameter(k[0], k[1])
 	ground.set_shader_parameter("eyes", eyes)
 	var eye := get_viewport().get_camera_3d()
@@ -300,6 +302,8 @@ func dark_again() -> void:
 	light(4, true, true)
 	flare = 0.0
 	pale = 0.0
+	lean = 0.0
+	amber = 0.0
 	flash = 0.0
 	win = 0.0
 	eyes = Vector4.ZERO

@@ -94,6 +94,10 @@ func _run() -> void:
 				c.rooms.pale = p[0]
 				c.rooms.open_gate(p[1])
 				await _wait(0.2)
+			"set":
+				var kv: PackedStringArray = k[1].split(",")
+				c.rooms.set(kv[0], float(kv[1]))
+				await _wait(0.1)
 			"plays", "hunts", "time":
 				_there()
 				c.had = c.HAS * {"plays": 1.0, "hunts": 0.65, "time": 0.25}[k[0]]

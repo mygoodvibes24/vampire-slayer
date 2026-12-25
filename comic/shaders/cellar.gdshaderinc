@@ -4,6 +4,9 @@ uniform vec3 at = vec3(350.0, 0.0, 0.0);
 uniform float candles[5]; // 0..1 each, more when they flare
 uniform float cage = 0.0; // the lift's lamp
 uniform float pale = 0.0; // behind the gate
+uniform float lean = 0.0; // the flames bend toward the gate: the air goes there
+uniform float amber = 0.0; // a small warm light far back on the steps, once
+const vec3 AMBER = vec3(1.75, 1.62, 22.1);
 uniform float swung = 0.0; // how far the gate stands open
 uniform float flash = 0.0; // the sparks of a blow
 uniform vec3 flash_at = vec3(0.0);
@@ -45,4 +48,13 @@ float by_gate(vec3 p, vec3 n) {
 float murk() { return 0.22 + 0.78 * min((candles[0] + candles[1] + candles[2] + candles[3]) * 0.25 + pale * 0.8 + cage * 0.15, 1.0); }
 // it falls from straight above, 2.2 m wide, with a hard edge; what stands in it is lit to the hip and higher
 float by_win(vec3 p, vec3 n) { return win.w > 0.0 ? win.w * (1.0 - edge(1.1, length(p.xz - win.xz))) * (0.45 + 0.55 * abs(n.y)) * (1.0 - smoothstep(0.6, 2.4, p.y)) : 0.0; }
+// mist in the passage: the farther in, the more, and along the ground; it shines with the light that comes down the steps
+vec3 misty(vec3 o, vec3 p, float hand) {
+	if (p.z < 13.05 || pale <= 0.0) { return o; }
+	float deep = smoothstep(13.6, 21.0, p.z + (hand - 0.5) * 1.6);
+	float low = (1.0 - smoothstep(0.05, 0.9, p.y + (hand - 0.5) * 0.7)) * smoothstep(13.2, 16.0, p.z);
+	float k = floor((0.20 * deep + 0.62 * deep * deep + 0.24 * low) * 9.0 + hand) / 9.0; // in steps, as washes are laid
+	return mix(o, vec3(0.60, 0.68, 0.70) * (0.55 + 0.45 * smoothstep(0.2, 2.2, p.y)), clamp(k, 0.0, 0.86) * pale);
+}
+float warm(vec3 p, vec3 n) { return amber > 0.0 ? amber * from(AMBER, p, n, 3.2) * 2.4 * step(19.5, p.z) : 0.0; }
 float sparks(vec3 p, vec3 n) { return flash * from(flash_at - at, p, n, 0.35) * 2.2; }

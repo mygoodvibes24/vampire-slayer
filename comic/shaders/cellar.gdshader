@@ -11,15 +11,24 @@ varying vec3 p;
 varying flat float kind;
 varying flat float which;
 varying vec3 tone;
+varying float tall; // of a candle: 0 its foot, 1 its wick
 void vertex() {
 	wn = (MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz;
 	p = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz - at;
 	kind = floor(COLOR.a * 255.0 + 0.5);
 	which = float(INSTANCE_ID % 5);
 	tone = COLOR.rgb;
+	tall = VERTEX.y / (VERTEX.x < -0.09 ? 0.20 : (VERTEX.x > 0.09 ? 0.27 : 0.36));
 	if (kind == 46.0) { // the flames lean and tremble
-		float t = TIME * 7.0 + which * 2.1 + VERTEX.x * 40.0;
-		VERTEX.x += (sin(t) + 0.5 * sin(t * 2.3)) * 0.006 * step(0.05, fract(VERTEX.y * 0.0 + 0.5)) * smoothstep(0.0, 0.12, UV.y);
+		float t = TIME * 7.0 + which * 2.1 + floor(VERTEX.x * 8.0 + 0.5);
+		float up = clamp((VERTEX.y - (VERTEX.x < -0.09 ? 0.215 : (VERTEX.x > 0.09 ? 0.285 : 0.375))) / 0.13, 0.0, 1.0);
+		VERTEX.x += (sin(t) + 0.5 * sin(t * 2.3)) * 0.006 * up;
+		if (lean > 0.0) {
+			vec3 to = vec3(1.5, 1.4, 14.0) - (p - vec3(0.0));
+			vec3 l = normalize(transpose(mat3(MODEL_MATRIX)) * vec3(to.x, 0.0, to.z));
+			VERTEX += l * lean * 0.085 * up * up * (1.0 + 0.25 * sin(t * 1.7)) / 1.25;
+			VERTEX.y -= lean * 0.030 * up;
+		}
 	}
 }
 float hatch(float along, float t) {
@@ -74,7 +83,7 @@ void fragment() {
 		c *= 1.0 - (0.34 * one - 0.10 - 0.55 * step(0.93, one)) * seen;
 		c *= 0.80 + 0.36 * edge(0.52, big.g * 0.4 + hand.r * 0.6);
 		vec2 j = 1.0 - smoothstep(vec2(0.045, 0.09), vec2(0.045, 0.09) + 1.4 * w, min(f, 1.0 - f));
-		line = max(j.x, j.y) * seen * max(step(0.50, big.r + 0.22 * (hand.g - 0.5)), step(0.86, one)) * 0.92;
+		line = max(j.x, j.y) * seen * max(step(0.56, big.r + 0.22 * (hand.g - 0.5)), step(0.86, one)) * 0.92;
 	} else if (k == 41 || k == 59 || k == 57) {
 		c *= 0.82 + 0.30 * edge(0.50, hand.r * 0.7 + big.g * 0.3);
 		c = mix(c, c * 0.45, edge(0.72, hand.b));
@@ -83,7 +92,7 @@ void fragment() {
 		c *= 0.80 + 0.35 * edge(0.52, g);
 	}
 	float wash = (hand.r - 0.5) * 0.13 + (big.r - 0.5) * 0.14;
-	float r = by_candles(p, n), w0 = by_lift(p, n), g0 = by_gate(p, n);
+	float r = by_candles(p, n) * (abs(p.z - 13.0) < 0.02 ? 0.72 : 1.0), w0 = by_lift(p, n), g0 = by_gate(p, n);
 	float red = r + wash * step(0.03, r), white = w0 + wash * step(0.03, w0), grey = g0 + wash * step(0.04, g0);
 	float strokes = hatch((u.x * 0.8 + u.y) * 10.0 + hand.g * 0.35, smoothstep(0.20, 0.55, red));
 	// a red pool with a hard edge and a hot middle; round it black
@@ -98,7 +107,8 @@ void fragment() {
 		o = vec3(0.004);
 		own = true;
 	} else if (k == 45) { // wax: light goes through it, the more the nearer the flame
-		o = tone * (vec3(0.05, 0.02, 0.02) + vec3(0.85, 0.42, 0.20) * burns * (0.35 + 0.65 * edge(0.5, n.y * 0.4 + fract(p.y * 2.0) * 0.6)));
+		float high = tall, drip = texture(paint, vec2(p.x * 1.9 + p.z * 1.9, p.y * 0.22)).g;
+		o = tone * (vec3(0.05, 0.03, 0.03) + burns * mix(vec3(0.20, 0.055, 0.045), mix(vec3(0.52, 0.22, 0.17), vec3(1.05, 0.72, 0.48), edge(0.70, high + 0.35 * (drip - 0.5))), edge(0.20, high + 0.5 * (drip - 0.5))));
 	}
 	vec2 px = fwidth(UV);
 	float p1 = max(px.x, px.y);
@@ -112,6 +122,17 @@ void fragment() {
 	o = mix(o, c * vec3(2.35, 1.95, 1.72) * (0.82 + 0.30 * edge(0.5, hand.r)), by_win(p, n));
 	float s = sparks(p, n);
 	o += c * vec3(1.0, 0.34, 0.20) * (0.28 * edge(0.16, s) + 0.6 * edge(0.46, s)) * step(0.001, flash);
-	ALBEDO = mix(o, INK, own ? 0.0 : clamp(line, 0.0, 1.0));
+	o = mix(o, INK, own ? 0.0 : clamp(line, 0.0, 1.0));
+	if (k != 44) { o = misty(o, p, hand.r * 0.6 + big.g * 0.4); }
+	float a0 = warm(p, n);
+	if (a0 > 0.0) { o += c * vec3(1.0, 0.46, 0.12) * (0.5 * edge(0.18, a0 + wash) + 0.9 * edge(0.5, a0 + wash)); }
+	if (amber > 0.0 && p.z > 20.0) { // the point itself: where the eye's ray goes by it
+		vec3 e = CAMERA_POSITION_WORLD - at, d = normalize(p - e), q = AMBER - e;
+		float by = dot(q, d) < length(p - e) + 0.05 ? length(q - d * dot(q, d)) : 9.0;
+		float px = length(q) * 0.0022;
+		o = mix(o, vec3(1.0, 0.42, 0.08), amber * 0.55 * (1.0 - smoothstep(0.02, 0.20, by)) * step(0.0, dot(q, d)));
+		o = mix(o, vec3(1.0, 0.86, 0.50), amber * (1.0 - edge(max(0.040, px * 2.0), by)));
+	}
+	ALBEDO = o;
 	}
 }

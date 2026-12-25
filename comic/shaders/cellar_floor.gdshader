@@ -54,7 +54,10 @@ void fragment() {
 			float top = 1.9 + 1.1 * sqrt(max(1.0 - q.x * q.x / 1.69, 0.0));
 			float hole = (1.0 - edge(1.27, abs(q.x))) * (1.0 - edge(top, q.y));
 			float bar = mix(edge(0.12, 0.5 - abs(fract((q.x + 1.25) / 0.277) - 0.5)), 1.0, swung);
-			deep = mix(deep, mix(vec3(0.010, 0.007, 0.009), vec3(0.62, 0.68, 0.70), pale * bar), hole);
+			float at_ = (q.y / 3.0) * 0.55 + 0.45 * (1.0 - smoothstep(0.2, 1.25, abs(q.x))) + 0.45 * (hand.r - 0.5) + 0.25 * (texture(paint, vec2(p.x * 1.3, p.z * 0.10)).g - 0.5); // brightest in its middle, and torn by the wet
+			vec3 glow = mix(vec3(0.13, 0.15, 0.16), vec3(0.34, 0.39, 0.41), edge(0.38, at_));
+			glow = mix(glow, vec3(0.66, 0.73, 0.75), edge(0.74, at_));
+			deep = mix(deep, mix(vec3(0.010, 0.007, 0.009), glow, pale * bar), hole);
 		}
 		if (m.z < -0.01 && p.z > 0.0) { // and the lift
 			vec2 q = p.xy + m.xy * (0.0 - p.z) / m.z;
@@ -77,6 +80,7 @@ void fragment() {
 	o = mix(o, c * vec3(2.35, 1.95, 1.72) * (0.82 + 0.30 * edge(0.5, hand.r)), by_win(p, vec3(0.0, 1.0, 0.0)));
 	float s = sparks(p, vec3(0.0, 1.0, 0.0));
 	o += c * vec3(1.0, 0.34, 0.20) * (0.28 * edge(0.16, s) + 0.6 * edge(0.46, s)) * step(0.001, flash);
+	o = misty(o, p, hand.r * 0.6 + big.g * 0.4);
 	float dark = 0.0;
 	for (int i = 0; i < 5; i++) {
 		vec2 d = wp.xz - folk[i].xz;
