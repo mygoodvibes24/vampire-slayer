@@ -27,6 +27,7 @@ var beams: MultiMeshInstance3D
 var beam_mat := ShaderMaterial.new()
 var dim := 1.0 # the lights: 1 while they dance
 var dim_to := 1.0
+var inside := false # he is through the curtain
 var peep := false # drawn, though the curtain is shut (club_fight.gd, behind the black)
 var close_up := false # the picture at the curtain: whoever stands before the lens stays
 var room: MeshInstance3D
@@ -228,7 +229,7 @@ func show_hall(yes: bool) -> void:
 
 ## Nor the room while the curtain hangs before it.
 func _show_room() -> void:
-	var yes := open > 0.0 or ringed or peep
+	var yes := open > 0.0 or inside or peep
 	for n: Node3D in [room, floor_, ball, tables, crowd, beams, staff, lamp]:
 		n.visible = yes
 

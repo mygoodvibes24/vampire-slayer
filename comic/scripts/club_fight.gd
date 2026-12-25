@@ -314,6 +314,7 @@ func _wave(n: int, placed := false) -> void:
 	rooms.show_hall(false)
 	rooms.close_ring(true)
 	rooms.crowd.draw_back(placed)
+	_curtain = 0.0 # (it falls shut behind him)
 	rooms.dim_to = 0.5
 	for v in main.vampires:
 		v.leave()
@@ -493,6 +494,7 @@ func tick(delta: float) -> void:
 	hud.tick(delta)
 	if part not in [DARK, OFF]:
 		hud.black = move_toward(hud.black, 0.0, delta / 0.35)
+	rooms.inside = part >= LOOK
 	rooms.draw_curtain(move_toward(rooms.open, _curtain, delta / 0.9))
 	rooms.open_staff(move_toward(rooms.staff_open, _staff, delta / 0.5))
 	match part:

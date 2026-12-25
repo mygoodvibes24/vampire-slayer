@@ -379,6 +379,7 @@ func _fight() -> void:
 		await step(bot)
 		t += TICK
 		least = minf(least, c.rooms.crowd.nearest_to(c.Club.AREA))
+	ok(c.rooms.open == 0.0 and c.rooms.crowd.visible, "the curtain has fallen shut behind him")
 	ok(least >= 1.95, "and stay there (%.2f)" % least)
 	go(Vector3.ZERO)
 	ok(c.part == c.BREATH and not c.rooms.ringed, "won in %.0f s; the ring is open" % t)
