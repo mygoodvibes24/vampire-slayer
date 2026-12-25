@@ -3,7 +3,7 @@ extends SceneTree
 ##   godot --path comic --rendering-driver opengl3 --fixed-fps 60 -s res://tests/cellar_look.gd -- out=/tmp/x size=844x390 do="walk:1 at:0,5,0 plays:2 eyes:0.4,4 rush:0.3 time:2 eye:0,8,4,1,0,4,60"
 ## `walk:s` s seconds after the lift has opened; `at:x,z,yaw` he stands there; `plays:s`, `hunts:s`, `time:s` that part s seconds
 ## after it began as after a fall; `eyes:s,place` her eyes have been open for s seconds, at that one of the six places (-1: any);
-## `rush:s` s seconds before she is there; `cut:s` he strikes as she comes, and s seconds more; `gun:s`, `dash:s` likewise; `end:s`;
+## `rush:s` s seconds before she is there; `out:s` the candles going out; `meet:s`, `end:s` so far into that scene; `cut:s` he strikes as she comes, and s seconds more; `gun:s`, `dash:s` likewise;
 ## `wait:s`; `eye:x,y,z,x,y,z,lens`: from there to there; `top:`: the plan from above. `touch=1`: a phone.
 ## `film=n`: n seconds of the bot at most; with --write-movie x.avi before the -- it comes with its sound.
 var o := {"film": "", "out": "/tmp/cellar", "size": "844x390", "do": "walk:1", "touch": "1", "seed": "5"}
@@ -136,6 +136,10 @@ func _run() -> void:
 						h.run_up()
 						await process_frame
 						Input.action_release("right")
+				await _wait(p[0])
+			"out": # the candles have been going out for so long
+				_there()
+				c._puts_out()
 				await _wait(p[0])
 			"end", "meet": # so far into that scene
 				if c.part != {"end": c.LAST, "meet": c.MEET}[k[0]]:
