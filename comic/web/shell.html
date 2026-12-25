@@ -93,6 +93,7 @@ try { void navigator.serviceWorker; } catch (e) {
 // ---- the engine file comes in parts: join them as they arrive
 (() => {
 	const PARTS = $VS_WASM_PARTS;
+	const DATA = $VS_DATA;
 	const real = window.fetch.bind(window);
 	const get = async (url) => {
 		let last;
@@ -106,17 +107,58 @@ try { void navigator.serviceWorker; } catch (e) {
 		}
 		throw last;
 	};
-	// The host serves no .pck files, so the game's data travels as text: rows of base64 in a JSON file.
-	const unpack = async () => {
-		const { size, rows } = await (await get('game-data.json')).json();
+	// What has arrived so far, of what is to come: the bar shows bytes and nothing else.
+	const to_come = { engine: $VS_ENGINE_SIZE, data: DATA.size };
+	const here = { engine: 0, data: 0 };
+	const show = () => {
+		const all = to_come.engine + to_come.data;
+		const now = Math.min(all, here.engine + here.data);
+		const mb = (b) => (b / 1048576).toFixed(0);
+		$('fill').style.width = now / all * 100 + '%';
+		$('say').textContent = now >= all ? 'Building the street' : 'Loading ' + mb(now) + ' of ' + mb(all) + ' MB';
+	};
+	const read = async (r) => { // the whole of it, in pieces
+		const pieces = [];
+		const from = r.body.getReader();
+		for (;;) {
+			const { done, value } = await from.read();
+			if (done) return pieces;
+			pieces.push(value);
+			here.data += value.length;
+			show();
+		}
+	};
+	// The host serves no .pck files, so the game's data goes by another name. If it does not come, or not whole, the same
+	// data is there once more as text: rows of base64 in a JSON file.
+	const part = async () => {
+		const r = await real(DATA.part, { credentials: 'same-origin' });
+		if (!r.ok || !r.body) throw new Error(DATA.part + ' answered ' + r.status);
+		const pieces = await read(r);
+		const size = pieces.reduce((n, b) => n + b.length, 0);
+		if (size !== DATA.size) throw new Error(DATA.part + ' has ' + size + ' bytes, not ' + DATA.size);
+		return new Blob(pieces);
+	};
+	const text = async () => {
+		here.data = 0;
+		to_come.data = DATA.text_size;
+		const { size, rows } = JSON.parse(await new Blob(await read(await get(DATA.text))).text());
 		const bytes = new Uint8Array(size);
 		let at = 0;
 		for (const row of rows) {
 			const t = atob(row);
 			for (let i = 0; i < t.length; i++) bytes[at++] = t.charCodeAt(i);
 		}
-		if (at !== size) throw new Error('The game data arrived incomplete.');
-		return new Response(bytes, { status: 200, headers: { 'Content-Type': 'application/octet-stream' } });
+		if (at !== size || size !== DATA.size) throw new Error('The game data arrived incomplete.');
+		return bytes;
+	};
+	const unpack = async () => {
+		let data;
+		try { data = await part(); } catch (e) {
+			if (!DATA.text) throw e;
+			console.warn('The game data is fetched as text: ' + e.message);
+			data = await text();
+		}
+		return new Response(data, { status: 200, headers: { 'Content-Type': 'application/octet-stream' } });
 	};
 	window.fetch = (what, how) => {
 		const url = String(what && what.url ? what.url : what);
@@ -134,7 +176,7 @@ try { void navigator.serviceWorker; } catch (e) {
 						reader = (await parts[i++]).body.getReader();
 					}
 					const { done, value } = await reader.read();
-					if (!done) { to.enqueue(value); return; }
+					if (!done) { here.engine += value.length; show(); to.enqueue(value); return; }
 					reader = null;
 				}
 			},
@@ -199,15 +241,8 @@ function start() {
 	started = true;
 	const missing = Engine.getMissingFeatures({ threads: $GODOT_THREADS_ENABLED });
 	if (missing.length) { fail(new Error('This browser is missing: ' + missing.join(', '))); return; }
-	const mb = (b) => (b / 1048576).toFixed(0);
 	$('canvas').addEventListener('webglcontextlost', () => { ready = false; fail(new Error('The device took the graphics memory back.')); });
-	new Engine(CONFIG).startGame({
-		onProgress(now, all) {
-			if (!(all > 0)) return;
-			$('fill').style.width = Math.min(100, now / all * 100) + '%';
-			$('say').textContent = now >= all ? 'Building the street' : 'Loading ' + mb(now) + ' of ' + mb(all) + ' MB';
-		},
-	}).catch(fail);
+	new Engine(CONFIG).startGame({}).catch(fail);
 }
 if (typeof Engine === 'undefined') fail(new Error('The engine script did not load.')); else turnCheck();
 </script>

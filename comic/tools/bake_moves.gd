@@ -4,7 +4,7 @@ extends SceneTree
 ## by shares of its own arms and legs, ground distances by the length of its legs. Run it again after a
 ## move or a body has changed:
 ##
-##   godot --headless --path comic -s "$PWD/comic/tools/bake_moves.gd" [-- --who=driver,waitress]
+##   godot --headless --path comic -s "$PWD/comic/tools/bake_moves.gd" [-- --who=driver,waitress] [--moves=ref_grab]
 ##
 ## HOW A MOVE IS WRITTEN. Degrees and seconds; metres are those of a man with 0.80 m legs. He starts at
 ## 0,0 facing +Z; +X is his LEFT. Angles to the left, and up, are positive. Angles are plain numbers, never
@@ -62,8 +62,10 @@ var _say := []
 func _initialize() -> void:
 	var data = load((get_script() as Script).resource_path.get_base_dir().path_join("ref_moves.gd"))
 	var only := ""
+	var names := "all" # --moves=a,b bakes those alone and leaves the body's others as they are ("--moves=" none: they are only thinned)
 	for s in OS.get_cmdline_user_args():
 		only = s.trim_prefix("--who=") if s.begins_with("--who=") else only
+		names = s.trim_prefix("--moves=") if s.begins_with("--moves=") else names
 	for who in Characters.ALL:
 		if only != "" and not who in only.split(","):
 			continue
@@ -85,13 +87,27 @@ func _initialize() -> void:
 			a.centre = Vector2(h.x, h.z)
 		print("\n%s: legs %.3f" % [who, leg_len("Left")])
 		var lib := AnimationLibrary.new()
+		var kept := [0, 0, {}]
 		for n in data.MOVES:
 			var src: Dictionary = data.MOVES[n]
 			if src.has("mirror"):
 				src = mirrored(data.MOVES[src.mirror])
 			var rig: String = src.get("rig", "hero")
 			if rig == c.get("kin", who) or (rig == "vampire" and c.rig == "vampire"):
-				lib.add_animation(n, bake(n, src))
+				var an: Animation = bake(n, src) if names == "all" or n in names.split(",") else (load(c.moves) as AnimationLibrary).get_animation(n).duplicate(true)
+				var all := 0
+				for i in an.get_track_count():
+					all += an.track_get_key_count(i)
+				var off := slim(an)
+				var left := 0
+				for i in an.get_track_count():
+					left += an.track_get_key_count(i)
+				kept[0] += all
+				kept[1] += left
+				for k in off:
+					kept[2][k] = maxf(kept[2].get(k, 0.0), off[k])
+				lib.add_animation(n, an)
+		print("keys: %d of %d; at most off by (mm) %s" % [kept[1], kept[0], " ".join(kept[2].keys().map(func(k): return "%s %.1f" % [k, kept[2][k] * 1000.0]))])
 		print("saved ", ResourceSaver.save(lib, c.moves, ResourceSaver.FLAG_COMPRESS))
 		model.free()
 	quit()
@@ -515,3 +531,59 @@ func bake(n: String, src: Dictionary) -> Animation:
 	if "--wrist" in OS.get_cmdline_user_args(): # the forearm's roll / the wrist's bend, every other frame
 		print("   ", " ".join(_say))
 	return an
+
+
+# ---------------------------------------------------------------- fewer keys
+## Of the sixty keys a second only those are kept that turning straight from one to the next does not replace: within so
+## many degrees, less where the whole of a limb hangs on the joint. (They were a tenth of the download.)
+const WITHIN := {"Hips": 0.10, "Spine02": 0.12, "Spine01": 0.12, "Spine": 0.12, "neck": 0.30, "Head": 0.30, "LeftShoulder": 0.20, "RightShoulder": 0.20,
+	"LeftArm": 0.20, "RightArm": 0.20, "LeftForeArm": 0.25, "RightForeArm": 0.25, "LeftHand": 0.35, "RightHand": 0.25, "LeftUpLeg": 0.12, "RightUpLeg": 0.12,
+	"LeftLeg": 0.15, "RightLeg": 0.15, "LeftFoot": 0.25, "RightFoot": 0.25, "LeftToeBase": 0.35, "RightToeBase": 0.35}
+const WITHIN_M := 0.0006 # and his hips' place, metres
+
+
+## Leaves those keys out, and returns how far hands, feet, head and the sword's point are then from where they were.
+func slim(an: Animation) -> Dictionary:
+	var was := an.duplicate(true) as Animation
+	for i in an.get_track_count():
+		var turns := an.track_get_type(i) == Animation.TYPE_ROTATION_3D
+		var within := WITHIN_M
+		if turns:
+			within = deg_to_rad(WITHIN[String(an.track_get_path(i).get_concatenated_subnames())])
+		var n := an.track_get_key_count(i)
+		var keep := {0: true, n - 1: true}
+		var todo := [[0, n - 1]]
+		while not todo.is_empty():
+			var s: Array = todo.pop_back()
+			var a0 = an.track_get_key_value(i, s[0])
+			var b0 = an.track_get_key_value(i, s[1])
+			var t0 := an.track_get_key_time(i, s[0])
+			var t1 := an.track_get_key_time(i, s[1])
+			var most := within
+			var at := -1
+			for j in range(s[0] + 1, s[1]):
+				var f := (an.track_get_key_time(i, j) - t0) / (t1 - t0)
+				var v = an.track_get_key_value(i, j)
+				var off: float = (a0 as Quaternion).slerp(b0, f).angle_to(v) if turns else (a0 as Vector3).lerp(b0, f).distance_to(v)
+				if off > most:
+					most = off
+					at = j
+			if at > 0:
+				keep[at] = true
+				todo.append([s[0], at])
+				todo.append([at, s[1]])
+		for j in range(n - 1, -1, -1):
+			if not keep.has(j):
+				an.track_remove_key(i, j)
+	var worst_ := {}
+	var one := a.tracks(was)
+	var two := a.tracks(an)
+	for f in ceili(an.length * RATE) * 2:
+		var t := minf(f / RATE * 0.5, an.length)
+		for b in ["LeftFoot", "RightFoot", "LeftHand", "RightHand", "Head"]:
+			var p := a.clip_bone(one, t, b)
+			var q := a.clip_bone(two, t, b)
+			worst_[b] = maxf(worst_.get(b, 0.0), p.origin.distance_to(q.origin))
+			if b == "RightHand" and has_sword:
+				worst_["sword"] = maxf(worst_.get("sword", 0.0), (p * grip * Vector3(0, 0, 0.9)).distance_to(q * grip * Vector3(0, 0, 0.9)))
+	return worst_
