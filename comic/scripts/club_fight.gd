@@ -502,6 +502,14 @@ func tick(delta: float) -> void:
 				_seen += 1
 				_t = 0.0
 				rooms.peep = _seen < 4
+				var all := _all()
+				for i in all.size(): # (they too, and their fire)
+					if rooms.peep:
+						all[i].global_position = Club.out(Vector3(i * 0.7 - 2.8, 0, 6.0))
+						all[i].model.visible = true
+						all[i]._wear(all[i].burn_mat if _seen == 2 else all[i].mat)
+					else:
+						all[i].leave()
 				if rooms.peep:
 					_eye.current = true
 					_eye.fov = 70.0

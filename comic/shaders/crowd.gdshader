@@ -105,7 +105,7 @@ void fragment() {
 		// and his eyes, when he stares
 		if (skin && me.w > 0.01) {
 			vec2 q = vec2(abs(rest.x) - eyes.x, rest.y - eyes.y);
-			float big = 0.0085 + 0.0010 * far; // (seen from afar they are drawn larger)
+			float big = min(0.0085 + 0.0010 * far, 0.018); // (seen from afar they are drawn larger)
 			float r = step(length(q * vec2(0.75, 1.15)), big) * step(eyes.z - 0.075, rest.z);
 			o = mix(o, vec3(1.0, 0.10, 0.06) * 1.15, r * step(0.15, me.w));
 		}
