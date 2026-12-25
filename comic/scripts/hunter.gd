@@ -54,6 +54,7 @@ var cuts := 0 # quick cuts he has had to take in a row
 var slips := 0.0 # seconds before he can dodge again
 var sly := false # this blow answers one he saw coming
 var fear := 0.0 # seconds he keeps away from one who rages
+var had_enough := Callable() # what she does after a second quick cut in a row, in place of striking back (vesper_fight.gd)
 var _again := false # this is already his second blow of the same turn
 
 
@@ -129,6 +130,9 @@ func cut_again() -> void:
 		return
 	cuts = 0
 	fear = 0.0
+	if had_enough.is_valid():
+		had_enough.call()
+		return
 	if v.wary > 0.0 and randf() < 0.6: # (she would rather be out of it)
 		v.spring_off()
 		return

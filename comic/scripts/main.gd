@@ -498,7 +498,7 @@ func _pause_menu() -> void:
 	for c: VBoxContainer in cols:
 		c.add_theme_constant_override("separation", 12)
 		two.add_child(c)
-	for k in [[0, "Go on", "", 0], [0, "Merrow Street, from the start", "street", 0], [0, "Controls", "controls", 0], [1, "From the lair", "lair", 0], [1, "The doorman", "street", 4], [1, "The club", "street", Story.CLUB], [1, "The cold room", "street", Story.COLD], [1, "Single fights", "more", 0], [2, "Fight one vampire", "fight", 0], [2, "Fight a group", "fight", 1], [2, "The woman in red", "fight", 0, "woman"], [2, "Two men, two women", "fight", 0, "mixed"], [2, "Practice dummies", "dummies", 0], [2, "Back", "less", 0]]:
+	for k in [[0, "Go on", "", 0], [0, "Merrow Street, from the start", "street", 0], [0, "Controls", "controls", 0], [1, "From the lair", "lair", 0], [1, "The doorman", "street", 4], [1, "The club", "street", Story.CLUB], [1, "The cold room", "street", Story.COLD], [1, "Vesper", "street", Story.CELLAR], [1, "Single fights", "more", 0], [2, "Fight one vampire", "fight", 0], [2, "Fight a group", "fight", 1], [2, "The woman in red", "fight", 0, "woman"], [2, "Two men, two women", "fight", 0, "mixed"], [2, "Practice dummies", "dummies", 0], [2, "Back", "less", 0]]:
 		var b := Button.new()
 		b.text = k[1]
 		b.custom_minimum_size = Vector2(410, 62)
@@ -937,7 +937,7 @@ func _process(delta: float) -> void:
 	Engine.time_scale = r.slow()
 	sound.muffle(smoothstep(0.1, 1.0, r.look))
 	var hunt := 0 if stage == "dummies" or hero.dead() or story.ended or story.cutting() else pack.hunting().size()
-	sound.beat = 0.0 if hunt == 0 or story.club.on() or story.cold.on() else 0.75 if hunt == 1 else 1.0
+	sound.beat = story.vesper.beat() if story.vesper.on() else 0.0 if hunt == 0 or story.club.on() or story.cold.on() else 0.75 if hunt == 1 else 1.0
 	if r.on() and not hero.dead(): # his heart, and every fifth beat his breath
 		_heart -= delta
 		if _heart <= 0.0:
@@ -961,6 +961,8 @@ func _process(delta: float) -> void:
 		s = Vector2.ZERO
 	elif story.cold.led != null: # (he steps up to the switch by himself)
 		s = story.cold.led
+	elif story.vesper.led != null:
+		s = story.vesper.led
 	hero.stick = s
 	hero.sprint = (Controls.runs() or touch.run_on) and s.length() > 0.1
 	hero.cam_yaw = cam.yaw
@@ -972,7 +974,7 @@ func _process(delta: float) -> void:
 	var now: Dictionary = hero.Swings.ALL[hero.swing] if hero.state == hero.SWING and hero.swing_r < 0.75 else {}
 	cam.round_to = 0.7 if r.breaking() else now.get("round", story.door.round_())
 	cam.dip_to = -0.30 if hero.dead() else now.get("dip", story.door.dip()) # (down to where he lies)
-	cam.back_to = maxf(maxf(story.door.back(), story.club.back()), story.cold.back())
+	cam.back_to = [story.door.back(), story.club.back(), story.cold.back(), story.vesper.back()].max()
 	cam.fury = r.look
 	cam.update_view(delta)
 	shades.tick(delta, folk)

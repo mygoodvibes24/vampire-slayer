@@ -9,6 +9,7 @@ const Street = preload("res://scripts/street.gd")
 const DoorFight = preload("res://scripts/door_fight.gd")
 const ClubFight = preload("res://scripts/club_fight.gd")
 const ColdFight = preload("res://scripts/cold_fight.gd")
+const VesperFight = preload("res://scripts/vesper_fight.gd")
 
 const START := Vector3(10.7, 0, -81.0)
 const START_YAW := -0.13
@@ -42,12 +43,14 @@ const LEARNT := {
 const HINT := 4.0 # seconds one stands there
 const CLUB := 5 # = FIGHTS.size() + 1
 const COLD := 6
+const CELLAR := 7
 const CARS := [7, 5] # how many drive (the second: Phone Mode)
 
 var main: Node
 var door: DoorFight # what happens at The Lantern's door once the street is his
 var club: ClubFight # and inside. `fight` counts on: the doorman's is FIGHTS.size(), the club's the one after (CLUB)
 var cold: ColdFight # and behind the staff door (COLD)
+var vesper: VesperFight # and in the cellar, where the lift stops (CELLAR)
 var on := false
 var fight := 0
 var running := false # they are after him
@@ -100,6 +103,10 @@ func setup(m: Node) -> void:
 	add_child(cold)
 	cold.setup(main)
 	club.next = into_the_cold
+	vesper = VesperFight.new()
+	add_child(vesper)
+	vesper.setup(main)
+	cold.next = into_the_cellar
 	main.hero.hurt.connect(func(_d, _f, _h): _hurts += 1)
 	main.hero.dashed.connect(func(): known["dash"] = true)
 	main.hero.rage.broke.connect(func(): known["rage"] = true)
@@ -116,7 +123,7 @@ func _cuts(_who, _at: Vector3, _along: Vector3, m: Dictionary) -> void:
 
 
 func _learnt(what: String) -> void:
-	if on and running and fight != FIGHTS.size() and cold.out < 0.0 and not known.has("not " + what):
+	if on and running and fight != FIGHTS.size() and cold.out < 0.0 and not vesper.on() and not known.has("not " + what):
 		known["not " + what] = true
 		_hint_t = HINT + 1.0
 		main._say(Controls.say(LEARNT[what][0], LEARNT[what][1]), HINT)
@@ -166,12 +173,13 @@ func begin(n := 0, here := false) -> void:
 	door.stop()
 	club.stop()
 	cold.stop()
+	vesper.stop()
 	if n == 0:
 		smiled = false
 		rested = false
 	_card.visible = false
 	if n >= CLUB:
-		(into_the_cold if n >= COLD else into_the_club).call()
+		(into_the_cellar if n >= CELLAR else into_the_cold if n >= COLD else into_the_club).call()
 		return
 	if n >= FIGHTS.size(): # (the doorman's)
 		running = false
@@ -194,6 +202,7 @@ func stop() -> void:
 	door.stop()
 	club.stop()
 	cold.stop()
+	vesper.stop()
 	main.touch.show_me = ""
 	_end_cut()
 	_card.visible = false
@@ -214,6 +223,12 @@ func into_the_cold() -> void:
 	cold.begin()
 
 
+## Down in the lift (cold_fight.gd `next`), or from Pause.
+func into_the_cellar() -> void:
+	_indoors(CELLAR)
+	vesper.begin()
+
+
 func _indoors(n: int) -> void:
 	fight = n
 	tries = 0
@@ -223,15 +238,16 @@ func _indoors(n: int) -> void:
 	_end_cut()
 	door.stop()
 	club.stop()
+	cold.stop()
 
 
-## Who leads it now, once the street is his: the doorman, the club, the cold room.
+## Who leads it now, once the street is his: the doorman, the club, the cold room, the cellar.
 func leads() -> Node:
-	return cold if fight >= COLD else club if fight >= CLUB else door
+	return vesper if fight >= CELLAR else cold if fight >= COLD else club if fight >= CLUB else door
 
 
 func use() -> void:
-	if on and fight >= COLD:
+	if on and fight == COLD:
 		cold.use()
 
 
@@ -437,7 +453,7 @@ func _end_cut() -> void:
 
 
 func cutting() -> bool:
-	return _cut >= 0.0 or door.cutting() or club.cutting() or cold.cutting()
+	return _cut >= 0.0 or door.cutting() or club.cutting() or cold.cutting() or vesper.cutting()
 
 
 ## Any button: he has seen enough of her.
@@ -448,18 +464,20 @@ func skip() -> void:
 		club.skip()
 	elif cold.cutting():
 		cold.skip()
+	elif vesper.cutting():
+		vesper.skip()
 	elif _cut > 0.3:
 		_cut = maxf(_cut, SMILE - 0.01)
 
 
 ## It is black for a moment: no buttons then.
 func dark() -> bool:
-	return club.dark() or cold.dark()
+	return club.dark() or cold.dark() or vesper.dark()
 
 
 ## They fight before him, and big: what is said stands at the foot of the picture, between the thumbs.
 func low_lines() -> bool:
-	return door.part == door.FIGHT or club.low_lines() or cold.low_lines()
+	return door.part == door.FIGHT or club.low_lines() or cold.low_lines() or vesper.low_lines()
 
 
 ## A drawn panel's black frame with its white gutter.
@@ -571,7 +589,7 @@ func _make_card() -> void:
 func _end(where := WHERE) -> void:
 	ended = true
 	_where.text = where
-	_once_more.text = "The cold room again" if fight >= COLD else "The club again" if fight >= CLUB else "The doorman again"
+	_once_more.text = "Vesper again" if fight >= CELLAR else "The cold room again" if fight >= COLD else "The club again" if fight >= CLUB else "The doorman again"
 	_card_t = 0.0
 	_card.modulate.a = 0.0
 	_card.visible = true

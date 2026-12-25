@@ -144,6 +144,8 @@ var hand := {}
 var glow := -1.0
 var pose_at := -1.0
 var proud := false # does not die of a blow: a scene has the last word (`beaten`)
+var holds_at := 0.0 # his health never falls below this, and nobody has his head: a chapter says how he ends (vesper_fight.gd)
+var slides := false # somebody else moves him: the ground his stance would cover does not count
 var apart := false # out of reach, only to be looked at: nobody aims at him
 var _hand_w := 0.0
 var _hand_was := {}
@@ -374,11 +376,11 @@ func hurt(damage: float, heavy: bool, point: Vector3, along: Vector3, from: Vect
 	if second > 0.0 and (how == "held" or how == "head off" or damage >= health or (heavy and lying())):
 		_tear_loose(point, along, from)
 		return
-	if how == "head off" and (tough or not kneeling()):
+	if how == "head off" and (tough or not kneeling() or holds_at > 0.0):
 		how = "blade"
 	# he has done just this once too often: it is caught on the claws, or runs off the one who comes at him
 	var caught: bool = pack != null and pack.on and pack.caught(self, how, heavy)
-	if how == "blade" and not caught and not tough and not proud and health <= damage and hero != null and hero.rage.takes_heads(): # (he rages: rage.gd)
+	if how == "blade" and not caught and not tough and not proud and holds_at <= 0.0 and health <= damage and hero != null and hero.rage.takes_heads(): # (he rages: rage.gd)
 		how = "head off"
 		zone = "head"
 	if how == "head off":
@@ -386,6 +388,8 @@ func hurt(damage: float, heavy: bool, point: Vector3, along: Vector3, from: Vect
 	if caught:
 		damage *= pack.CAUGHT[pack.habit] * (pack.BLIND if hero.rage.on() and how == "blade" else 1.0)
 		guarded.emit(self, point)
+	if holds_at > 0.0:
+		damage = minf(damage, maxf(health - holds_at, 0.0))
 	if hero != null:
 		var lost := minf(damage, health)
 		hero.rage.spill(point, lost * (0.25 if shove > 0.0 else 1.0), damage >= health and not proud, how == "head off")
@@ -1357,6 +1361,8 @@ func _return() -> void:
 	pose_at = -1.0
 	apart = false
 	proud = false
+	holds_at = 0.0
+	slides = false
 	asleep = false
 	stirs = false
 	burns_there = false
@@ -1404,7 +1410,7 @@ func reset() -> void:
 func _pose(delta: float) -> void:
 	_limbs.clear()
 	var c: Dictionary = anim.clips[stance] if stance != "" else anim.clips.idle
-	anim.mix(c, fposmod(_idle_at(), c.len))
+	anim.mix(c, fposmod(_idle_at(), c.len), 1.0, PackedFloat32Array(), slides)
 	match state:
 		STAGGER, KNEEL, HELD, WAKE, ATTACK, CLIMB, BITE, DODGE:
 			anim.mix(anim.clips[_clip], _clip_t(), 1.0, PackedFloat32Array(), true)

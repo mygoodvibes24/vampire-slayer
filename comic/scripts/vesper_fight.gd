@@ -1,0 +1,1134 @@
+extends "res://scripts/chapter.gd"
+## Under The Lantern (docs/STORY.md): the lift opens on a low vault with one light far off. The candles catch as he goes by them, and
+## before an iron gate Vesper waits. She plays with him first; then she puts the lights out and comes at him out of the dark, one
+## rush at a time; and when something behind the gate wakes she has no more time to hide.
+## cold_fight.gd leads here (`next`), or Pause does. The rooms are cellar.gd. She is not one of a pack: here every step of hers
+## comes from this script (vampire.gd `told`); her blows and what he does to her are the same as on the street.
+##
+## THE RUSH: gone (black, a step in the water) -> her eyes open at one of six places -> she comes, straight at him -> past him, and
+## gone. Three things stop it: a blade or a boot as she comes, a bullet once her eyes are open, a dash out of her way.
+##
+## `next`: what follows once she is beaten: the gate stands open, the light is on, he stands where he stands. Empty, it is the card.
+
+const Cellar = preload("res://scripts/cellar.gd")
+const Hunter = preload("res://scripts/hunter.gd")
+
+enum { OFF, DARK, LIFT, WALK, MEET, PLAYS, PUTS_OUT, HUNTS, NO_TIME, LAST, DONE }
+
+const NAMES := ["off", "dark", "lift", "walk", "meet", "plays", "puts out", "hunts", "no time", "last", "done"]
+const HAS := 280.0 # what she can take, all in all
+const ENDS := {PLAYS: 0.65, HUNTS: 0.25} # of that is left when that part is over
+const OPENS_AT := 0.5 # seconds after the black the lift's gate folds up by itself
+const CATCH := [[0, 0.6], [1, 1.5], [2, 5.0], [3, 5.9]] # which candles catch when he is so far down (z)
+const MEETS := 6.6 # and here she lets him see her
+const HER_PLACE := Vector3(0.2, 0, 10.75) # before the stone block
+const MEET_FOR := 2.4 # seconds
+const FROM := Vector3(0.0, 0, 3.2) # where he begins again
+const RUNS := 5.4 # metres a second, between the pillars
+const COMES := 4.3 # and at him
+const BAYS := [Vector3(5.05, 0, 1.9), Vector3(5.05, 0, 6.5), Vector3(5.05, 0, 9.6)] # where she comes back out from behind a pillar (x to both sides)
+const LINGERS := 0.62 # seconds after a blow of hers in which she stands before him
+const OUT := 1.9 # seconds the candles take to go
+const GONE := [1.0, 2.2] # seconds of nothing but steps
+const EYES := [1.1, 0.7] # how long her eyes are open before she comes: the first two times, and then
+const LONGER := 0.4 # and so much more for whoever has fallen twice
+const IN_SIGHT := 0.5 # as long at least have they been in the picture,
+const HEARD := 0.65 # or so long before it a hiss came from there
+const RUSH := 0.55 # seconds she needs to him, or, from farther off, at this many metres a second:
+const FASTEST := 11.5
+const ANSWER := 0.42 # seconds before she is there in which a blow must begin
+const LOCKS := 0.24 # and from here on she no longer turns after him
+const COSTS := 14.0
+const EASIER := 0.8 # of what her blows cost, for whoever has fallen twice
+const OPEN := {"cut": 1.8, "gun": 1.2, "run": 0.8, "third": 1.3} # seconds she is open to him then
+const CUT := 14.0 # what a blade does to one who runs into it
+const TIRES := 5 # so many rushes on end without an answer, and she comes out by herself
+const HERSELF := 6.0 # seconds
+const AFTER_FALL := "Cut as she comes"
+const LAST_FOR := 2.6
+
+var rooms: Cellar
+var her: Node3D
+var led = null
+var way := "" # what she is at now: see _her()
+var falls := 0
+var tries := 0
+var had := HAS # what she had when this part began: so she begins it again
+var answers := {"cut": 0, "gun": 0, "run": 0}
+var missed := 0 # rushes on end he had no answer to
+var rushes := 0
+var fell := {} # how often in each part
+var seen_for := 0.0 # seconds her eyes have been in the picture this time
+var hissed := -1.0 # seconds since the hiss from there, -1: none
+var log := [] # of every rush: [how long the eyes were seen, how long before it the hiss, what came of it] (the checks read it)
+var _w := 0.0 # seconds in it
+var _for := 0.0 # and how many it takes
+var _rim := 1.0 # how much of her edge shows
+var _next := "" # her next blow
+var _blows := 0 # in a row, when she has no more time
+var _turns := 0
+var _to := Vector3.ZERO
+var _path: Array = []
+var _aim := Vector3.ZERO
+var _along := Vector3.BACK
+var _at := -1 # which of the six places
+var _was_at := -1
+var _met := false # his blow has begun in time
+var _met_by := ""
+var _swift := RUSH
+var _herself := 0.0
+var _warned := -1.0
+var _stepped := false
+var _box: Node3D
+var _rested := false
+var _low_told := ""
+var _tears := -1.0 # seconds till she tears herself loose
+var _flares := -1 # which candles burn up for her fall
+
+
+func setup(m: Node) -> void:
+	super(m)
+	name = "VesperFight"
+	tunes = {"dread": ["club_dread", -9.0], "fight": ["cold_fight", -9.0]}
+	var h: Node3D = main.hero
+	h.began.connect(_begins)
+	h.struck.connect(_struck)
+	h.shot.connect(_shot)
+	h.hurt.connect(func(_d, f, _h): _sparks(h.global_position.lerp(f, 0.3) + Vector3.UP * 1.3))
+	h.footstep.connect(func(_l):
+		if on() and rooms != null:
+			rooms.ripple(h.global_position, 0.6))
+
+
+## The rooms, when they are first needed; they stay.
+func build() -> void:
+	if rooms != null:
+		return
+	rooms = Cellar.new()
+	main.add_child(rooms)
+	rooms.build()
+	her = main._one("VesperBelow", "vesper", 0)
+	her.pack = main.pack
+	her.mind.pack = main.pack
+	her.leave()
+	_box = main.story.first_aid_box()
+	_box.position = Cellar.Plan.BOX
+	_box.rotation.y = PI * 0.5
+	rooms.add_child(_box)
+
+
+func _all() -> Array:
+	return main._men + main._women + [her]
+
+
+func begin() -> void:
+	part = DARK
+	_t = 0.0
+	_dark = 0
+	hud.black = 1.0
+	hud.visible = true
+	main.hero.peace = true
+	main._layout()
+	if rooms != null:
+		_open_up()
+
+
+func _open_up() -> void:
+	_dark = -1
+	build()
+	tries = 0
+	falls = 0
+	fell.clear()
+	told.clear()
+	answers = {"cut": 0, "gun": 0, "run": 0}
+	log.clear()
+	had = HAS
+	rushes = 0
+	_said.clear()
+	_low_told = ""
+	_enter()
+	_t = 0.0
+	led = null
+	_rested = false
+	_box.visible = true
+	rooms.dark_again()
+	_load_tunes()
+	_want = {"dread": 0.5, "fight": 0.0}
+	var h: Node3D = main.hero
+	h.place(Cellar.out(Cellar.Plan.LIFT), 0.0)
+	h.bandages = h.BANDAGES
+	h.peace = true
+	main.cam.snap_behind(0.0)
+	main._say("", 0.0)
+	main._layout()
+
+
+func _enter() -> void:
+	main.go(rooms)
+	main.traffic.fight = null
+	main.traffic.clear()
+	main.traffic.folk = []
+	main.bike.visible = false
+	main.sound._in = true
+	_nobody()
+	var h: Node3D = main.hero
+	h.collision_mask |= Cellar.RAILS
+	rooms.undress()
+	rooms.dress(h.mats + [h.anim.pistol.mat], func(): return h.global_position, func(): return 1.0, Color(0.42, 0.55, 0.68), Color(0.36, 0.56, 0.80))
+	rooms.dress([her.mat, her.burn_mat], func(): return her.global_position, func(): return _rim, Color(0.95, 0.07, 0.05), Color(0.80, 0.05, 0.05))
+
+
+func stop() -> void:
+	if part == OFF:
+		return
+	part = OFF
+	_dark = -1
+	way = ""
+	led = null
+	_film_off()
+	hud.ask("")
+	hud.mark = null
+	hud.say("", 0.0)
+	hud.visible = false
+	hud.black = 0.0
+	pointer.on = false
+	var h: Node3D = main.hero
+	h.peace = false
+	h.collision_mask &= ~Cellar.RAILS
+	main.story.running = false
+	main.pack.in_dark = false
+	main.pack.still = 0.0
+	_silence()
+	if rooms == null:
+		return
+	her.mind.had_enough = Callable()
+	her.health_max = HAS
+	her.leave()
+	her.collision_mask = 15
+	rooms.undress()
+	rooms.dark_again()
+	rooms.tick(0.0, h)
+	main.bike.visible = true
+	main.sound._in = false
+	main.go(main.street)
+
+
+# ---------------------------------------------------------------- her
+## She stands at `at` (its own metres), whole or not, and from now on does what this script says.
+func _stands(at: Vector3, yaw: float) -> void:
+	her.home = Cellar.out(at)
+	her.home_yaw = yaw
+	her.walks_into = 3 # (walls and pillars, not the edge he must keep)
+	her.reset()
+	her.health_max = HAS
+	her.health = had
+	her.holds_at = _least()
+	her.told = _her
+	her.mind.awake = true
+	her.mind.had_enough = _had_enough
+	her.stance = "ref_idle_vesper"
+	_folk([her])
+	main.pack.on = true
+
+
+## What she must keep in this part.
+func _least() -> float:
+	return maxf(HAS * ENDS.get(part, 0.0), 1.0)
+
+
+func _does(n: String, secs := 0.0) -> void:
+	way = n
+	_w = 0.0
+	_for = secs
+	_warned = -1.0
+
+
+func _far(p: Vector3) -> float:
+	return Vector2(p.x - her.global_position.x, p.z - her.global_position.z).length()
+
+
+## Every frame she is on her feet and free (vampire.gd): how she goes about what she is at.
+func _her(v: Node3D, delta: float) -> void:
+	var h: Node3D = main.hero
+	match way:
+		"come":
+			v.take_stance("")
+			_run(h.global_position, 0.9, COMES if _far(h.global_position) > 2.4 else 3.0, delta)
+		"off", "leave":
+			v.take_stance("")
+			_run(_to, 0.2, RUNS, delta)
+		"rush":
+			_rushes(delta)
+		"past":
+			_goes(_along * (FASTEST if _w < 0.2 else 7.0) * delta)
+			v.pose_at = minf(v.pose_at + delta, 0.90)
+		"gone", "eyes":
+			v.stand_to(h.global_position, 9.0, delta)
+		_:
+			v.stand_to(h.global_position, 6.0, delta)
+
+
+## There, round the pillars, stopping `near` it.
+func _run(to: Vector3, near: float, speed: float, delta: float) -> void:
+	var here: Vector3 = her.global_position
+	var d: Vector3 = (to - here) * Vector3(1, 0, 1)
+	var dir := _round(here, to)
+	if d.length() < near:
+		her.stand_to(main.hero.global_position, 9.0, delta)
+		return
+	var off := absf(wrapf(atan2(dir.x, dir.z) - her.model.rotation.y, -PI, PI))
+	her.walk(dir, minf(speed, 1.0 + maxf(d.length() - near, 0.0) * 5.0) * clampf(1.3 - off * 0.7, 0.1, 1.0), delta)
+
+
+## Which way to go for `to`: straight, or by the corner of the pillar that stands there.
+func _round(here: Vector3, to: Vector3) -> Vector3:
+	var a := Cellar.within(here)
+	var b := Cellar.within(to)
+	for c: Vector3 in Cellar.Plan.PILLARS:
+		var on := Geometry2D.get_closest_point_to_segment(Vector2(c.x, c.z), Vector2(a.x, a.z), Vector2(b.x, b.z))
+		var off := on - Vector2(c.x, c.z)
+		if off.length() < 1.15 and Vector2(a.x, a.z).distance_to(on) > 0.05 and Vector2(b.x, b.z).distance_to(on) > 0.05:
+			var side := off.normalized() if off.length() > 0.02 else Vector2(b.z - a.z, a.x - b.x).normalized()
+			b = Vector3(c.x + side.x * 1.45, 0, c.z + side.y * 1.45)
+			break
+	var d := (b - a) * Vector3(1, 0, 1)
+	return d.normalized() if d.length() > 0.01 else Vector3.BACK
+
+
+## Moved by this script, along the ground; walls and pillars stop her, and she slides by them.
+func _goes(m: Vector3) -> void:
+	her.collision_mask = 3
+	her._go(m)
+
+
+func _had_enough() -> void:
+	if part == PLAYS and _herself <= 0.0:
+		her.spring_off()
+		_slips_off()
+
+
+# ---------------------------------------------------------------- near him
+const ROW := ["ref_rake", "ref_whirl", "ref_rake_left", "ref_dive", "ref_rake", "ref_embrace"]
+
+
+func _choose() -> void:
+	if part == NO_TIME:
+		_next = ["ref_rake", "ref_rake_left", "ref_whirl"][_blows % 3]
+	else:
+		_next = ROW[_turns % ROW.size()]
+		_turns += 1
+
+
+## She comes, strikes, stands a moment, and is off between the pillars; `herself`: she stays.
+func _near(delta: float) -> void:
+	var h: Node3D = main.hero
+	if h.dead():
+		if way != "over" and her.state == her.STAND:
+			_does("over")
+		return
+	var free: bool = her.state == her.STAND
+	match way:
+		"come":
+			if _next == "":
+				_choose()
+			if not free or h.held_by != null:
+				return
+			var b: Dictionary = Hunter.BLOWS[_next]
+			var d := _far(h.global_position)
+			if b.has("near") and (d < b.near or _w > 2.5):
+				_next = "ref_rake"
+				b = Hunter.BLOWS[_next]
+			var to: Vector3 = h.global_position - her.global_position
+			var off := absf(wrapf(atan2(to.x, to.z) - her.model.rotation.y, -PI, PI))
+			if d > b.from or off > 0.6 or not main.pack.way.clear(her.global_position, h.global_position) and d > 1.4:
+				return
+			if not main.pack.seen(her) and _warned < 0.0: # (never out of nowhere)
+				_warned = 0.0
+				main.pack.warned.emit(her)
+			if _warned >= 0.0:
+				_warned += delta
+				if _warned < 0.55:
+					return
+			if h.reeling() or _w < 0.25:
+				return
+			her.collision_mask = 3
+			her.strike(_next, b)
+			_next = ""
+			_blows += 1
+			_does("strike")
+		"strike":
+			if free and _w > 0.1:
+				if part == NO_TIME and _blows % 3 == 0:
+					_opens("third")
+				elif part == NO_TIME:
+					_does("come")
+				else:
+					_does("linger", LINGERS)
+		"linger":
+			if _w > _for and free:
+				if _herself > 0.0:
+					_does("come")
+				else:
+					_slips_off()
+		"off":
+			if free and (_far(_to) < 0.5 or _w > 2.4):
+				if _path.is_empty():
+					_does("come")
+				else:
+					_to = _path.pop_front()
+					_does("off")
+		"open":
+			if _w > _for and free:
+				_does("come")
+		"over":
+			pass
+
+
+## In behind a pillar on the side where she is, and out again at another.
+func _slips_off() -> void:
+	var p := Cellar.within(her.global_position)
+	var side := 1.0 if p.x > 0.0 else -1.0
+	var h := Cellar.within(main.hero.global_position)
+	if absf(h.x) > 3.0 and signf(h.x) == side: # (he stands there: to the other)
+		side = -side
+	var l := BAYS.map(func(b): return b * Vector3(side, 1, 1))
+	l.sort_custom(func(a, b): return a.distance_to(p) + 2.0 * maxf(2.0 - a.distance_to(h), 0.0) < b.distance_to(p) + 2.0 * maxf(2.0 - b.distance_to(h), 0.0))
+	_to = Cellar.out(l[0])
+	_path = [Cellar.out(l[1])]
+	_next = ""
+	_does("off")
+
+
+# ---------------------------------------------------------------- the dark
+func _hunts(delta: float) -> void:
+	var h: Node3D = main.hero
+	if h.dead():
+		if way != "over" and her.state == her.STAND:
+			her.slides = false
+			her.pose_at = -1.0
+			her.stance = ""
+			_does("over")
+		return
+	if h.rage.on(): # (he burns: the candles flare, and she cannot hide)
+		if way in ["gone", "eyes", "rush", "past", "leave"]:
+			_out_of_it()
+		_near(delta)
+		if way == "off":
+			_does("come")
+		_herself = maxf(_herself, 0.4)
+		return
+	if _herself > 0.0:
+		_herself -= delta
+		_near(delta)
+		if _herself <= 0.0:
+			_herself = 0.02
+			if her.state == her.STAND and way != "strike":
+				_herself = 0.0
+				missed = 0
+				_only_one()
+				_leaves()
+		return
+	match way:
+		"gone":
+			if not _stepped and _w > _for * 0.45: # (a foot in the water, from where she is)
+				_stepped = true
+				main.sound.play("step", her.global_position, 12.0, 0.8)
+				rooms.ripple(her.global_position.lerp(h.global_position, 0.3))
+			if _w > _for and h.held_by == null and not h.reeling():
+				_opens_eyes()
+		"eyes":
+			_eyes_open(delta)
+			_faces_her(delta)
+		"rush":
+			_faces_her(delta)
+			if her.state == her.STAND:
+				_there()
+			else: # (something else stopped her)
+				_thrown("cut", false)
+		"past":
+			_rim = move_toward(_rim, 0.0, delta * 3.0)
+			if _w > 0.42 and her.state == her.STAND:
+				_vanishes()
+		"open":
+			if _w > _for and her.state == her.STAND:
+				_leaves()
+		"leave":
+			_rim = move_toward(_rim, 0.0, delta * 2.2)
+			if (_w > 0.5 and _rim <= 0.0 or _w > 1.2) and her.state == her.STAND:
+				_vanishes()
+
+
+## Out of the dark, for as long as it lasts: he rages, or he had no answer `TIRES` times.
+func _out_of_it() -> void:
+	her.apart = false
+	her.slides = false
+	her.pose_at = -1.0
+	her._shut(0.0)
+	_rim = 1.0
+	rooms.eyes = Vector4.ZERO
+	if main.pack.way.solid(her.global_position):
+		var p := Cellar.within(her.global_position)
+		her.global_position = Cellar.out(Vector3(clampf(p.x, -5.1, 5.1), 0, p.z))
+	_next = "ref_rake"
+	_does("come")
+
+
+## Into one of the bays, and her edge goes out on the way.
+func _leaves() -> void:
+	_flares = -1
+	_only_one()
+	var p := Cellar.within(her.global_position)
+	var best := Vector3.ZERO
+	var least := INF
+	for b in BAYS:
+		for s in [1.0, -1.0]:
+			var q: Vector3 = b * Vector3(s, 1, 1)
+			var far := q.distance_to(p) + 3.0 * maxf(2.6 - q.distance_to(Cellar.within(main.hero.global_position)), 0.0)
+			if far < least:
+				least = far
+				best = q
+	_to = Cellar.out(best)
+	_does("leave")
+
+
+## Nothing of her is to be seen any more: she may be anywhere.
+func _vanishes() -> void:
+	_flares = -1
+	her.stance = ""
+	her.slides = false
+	her.pose_at = -1.0
+	her._shut(1.0)
+	her.apart = true
+	_rim = 0.0
+	rooms.eyes = Vector4.ZERO
+	if missed >= TIRES:
+		_herself = HERSELF
+		for i in [nearest_two()[0], nearest_two()[1]]:
+			rooms.light(i, true)
+		_out_of_it()
+		return
+	_somewhere()
+	_stepped = false
+	_does("gone", randf_range(GONE[0], GONE[1]))
+
+
+func nearest_two() -> Array:
+	var l := range(4)
+	var p: Vector3 = main.hero.global_position
+	l.sort_custom(func(a, b): return rooms._off(p, a) < rooms._off(p, b))
+	return l.slice(0, 2)
+
+
+## One of the six places, from which the way to him is free: never the same twice, if there is another.
+func _somewhere() -> void:
+	var l := _free_places()
+	if l.size() > 1:
+		l.erase(_was_at)
+	_at = l.pick_random() if not l.is_empty() else -1
+	if _at < 0:
+		return
+	_was_at = _at
+	her.global_position = Cellar.out(Cellar.Plan.PLACES[_at])
+	var to: Vector3 = main.hero.global_position - her.global_position
+	her.model.rotation.y = atan2(to.x, to.z)
+
+
+func _free_places() -> Array:
+	var h: Vector3 = main.hero.global_position
+	return range(Cellar.Plan.PLACES.size()).filter(func(i):
+		var p := Cellar.out(Cellar.Plan.PLACES[i])
+		return p.distance_to(h) > 3.2 and _free_way(p, h))
+
+
+## Nothing stands between the two, as broad as she is.
+func _free_way(a: Vector3, b: Vector3) -> bool:
+	var d := ((b - a) * Vector3(1, 0, 1)).normalized()
+	var side := d.cross(Vector3.UP) * 0.34
+	var space: PhysicsDirectSpaceState3D = main.get_world_3d().direct_space_state
+	for s in [-1.0, 0.0, 1.0]:
+		if not space.intersect_ray(PhysicsRayQueryParameters3D.create(a + side * s + Vector3.UP * 0.9, b + side * s + Vector3.UP * 0.9, 3)).is_empty():
+			return false
+	return true
+
+
+func _opens_eyes() -> void:
+	if _at < 0 or not _free_way(her.global_position, main.hero.global_position): # (he has walked on: from somewhere else)
+		_somewhere()
+		if _at < 0 or not _free_way(her.global_position, main.hero.global_position):
+			_does("gone", 0.3)
+			_stepped = true
+			return
+	rushes += 1
+	her.apart = false
+	her.global_position = Cellar.out(Cellar.Plan.PLACES[_at])
+	seen_for = 0.0
+	hissed = -1.0
+	_met = false
+	_does("eyes", EYES[0 if rushes <= 2 else 1] + (LONGER if falls >= 2 else 0.0))
+	if not _in_picture():
+		_hisses()
+	main.cam.heed(her, true)
+	if _low_told != "" and _once("low"):
+		main._say(_low_told, 2.4)
+
+
+func _hisses() -> void:
+	hissed = 0.0
+	main.pack.warned.emit(her)
+
+
+func head() -> Vector3:
+	return her.model.global_transform * (her.anim.bone_at("Head").origin as Vector3) + Vector3.UP * 0.06
+
+
+## Her eyes are in his picture, and nothing stands before them.
+func _in_picture() -> bool:
+	var cam: Camera3D = main.cam
+	var e := head()
+	if not main.pack.seen(her) or cam.is_position_behind(e):
+		return false
+	var at := cam.unproject_position(e)
+	var size := cam.get_viewport().get_visible_rect().size
+	if at.x < size.x * 0.02 or at.x > size.x * 0.98 or at.y < 0.0 or at.y > size.y:
+		return false
+	return main.get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(main.hero.global_position + Vector3.UP * 1.5, e, 3)).is_empty()
+
+
+func _eyes_open(delta: float) -> void:
+	var h: Node3D = main.hero
+	her._shut(1.0 - smoothstep(0.0, 0.14, _w))
+	var e := head()
+	rooms.eyes = Vector4(e.x, e.y, e.z, smoothstep(0.0, 0.14, _w))
+	main.cam.heed(her, true)
+	if _in_picture():
+		seen_for += delta
+	if hissed >= 0.0:
+		hissed += delta
+	if her.state != her.STAND:
+		return
+	if h.held_by != null or h.reeling() and _w < 1.5:
+		return
+	if not _free_way(her.global_position, h.global_position): # (a pillar has come between: the eyes shut, and open elsewhere)
+		if _w > 0.4:
+			rushes -= 1
+			_vanishes()
+		return
+	if _w < _for:
+		return
+	if seen_for < IN_SIGHT and hissed < HEARD: # (neither seen nor heard: not yet)
+		if hissed < 0.0:
+			_hisses()
+		return
+	_comes()
+
+
+func _comes() -> void:
+	var h: Node3D = main.hero
+	_aim = h.global_position
+	var far := _far(_aim)
+	_swift = maxf(RUSH, far / FASTEST)
+	_met = false
+	_met_by = ""
+	her.stance = "ref_rush_vesper"
+	her.slides = true
+	her.pose_at = 0.0
+	her.anim.ease_from_here(0.08)
+	main.sound.play("swing", her.global_position + Vector3.UP, 6.0, 0.55)
+	main.sound.play("cloth", her.global_position + Vector3.UP, 8.0, 0.8)
+	_does("rush")
+
+
+## The picture goes on round to her till she stands in the middle of it, clear of the thumbs, unless the thumb is at it.
+func _faces_her(delta: float) -> void:
+	var cam: Camera3D = main.cam
+	if cam.since_look < cam.THUMB or main.hero.aiming:
+		return
+	var d: Vector3 = her.global_position - main.hero.global_position
+	var off := wrapf(atan2(-d.x, -d.z) + 0.10 - cam.yaw, -PI, PI)
+	if absf(off) < 1.1: # (from farther off heed() has it)
+		cam.yaw = wrapf(cam.yaw + off * (1.0 - exp(-4.0 * delta)), -PI, PI)
+
+
+## Every frame of it: where she is by now. Till LOCKS before she is there she comes round after him.
+func _rushes(delta: float) -> void:
+	var h: Node3D = main.hero
+	if _swift - _w > LOCKS:
+		_aim = _aim.lerp(h.global_position, 1.0 - exp(-14.0 * delta))
+	var here: Vector3 = her.global_position
+	var d := (_aim - here) * Vector3(1, 0, 1)
+	var left := maxf(_swift - _w, delta)
+	if d.length() > 0.3:
+		_along = d.normalized()
+	her.model.rotation.y = lerp_angle(her.model.rotation.y, atan2(_along.x, _along.z), 1.0 - exp(-20.0 * delta))
+	her.pose_at = clampf(_w / _swift, 0.0, 1.0) * 0.55
+	_rim = move_toward(_rim, 1.0, delta * 5.0)
+	var step := minf(maxf(d.length() - 0.85, 0.0) / left, FASTEST * 1.3) * delta
+	if step > 0.0:
+		_goes(_along * step)
+
+
+## She is there: his blow, his dash, or neither.
+func _there() -> void:
+	var h: Node3D = main.hero
+	var d := _far(h.global_position)
+	rooms.eyes = Vector4.ZERO
+	if _w < _swift - 0.03 and d > 1.05:
+		return
+	if _met and h.state == h.SWING and _w < _swift + 0.20: # (his blade is on its way: she runs into it)
+		var m: Dictionary = h.Swings.ALL[h.swing]
+		if h.swing_t < m.hit[0] + 0.02:
+			return
+	if _met:
+		_thrown("cut", true)
+		return
+	var dashes: bool = h.state == h.SWING and h.Swings.ALL[h.swing].has("dash") and h._since_dash < 0.6
+	if dashes or d > 1.35:
+		_misses()
+		return
+	her.lashed.emit(her, "claw")
+	var found: bool = h.struck_by(COSTS * main.pack.mild, her.global_position, "claw")
+	log.append([seen_for, hissed, "found" if found else "by"])
+	missed += 1
+	# (by him, not through him)
+	var side := _along.cross(Vector3.UP)
+	her.collision_mask = 3
+	her._go(side * (0.55 if (h.global_position - her.global_position).dot(side) < 0.0 else -0.55))
+	_does("past")
+
+
+## Whoever begins a blow as she comes has her on it.
+func _begins(m: Dictionary) -> void:
+	if part != HUNTS or way != "rush" or m.has("dash") or m.has("fire") or _met:
+		return
+	if _swift - _w > ANSWER:
+		return
+	_met = true
+	main.hero.target = her
+
+
+func _struck(who, point: Vector3, _along_: Vector3, m: Dictionary) -> void:
+	if not on() or who != her:
+		return
+	_sparks(point)
+	if part == HUNTS and way == "rush":
+		_thrown("cut", false)
+	elif part == HUNTS and way == "eyes": # (he found her in her corner)
+		_thrown("cut", false)
+	elif main.hero.rage.on() and her.state == her.ATTACK:
+		her.state = her.STAND
+		her._t = 0.0
+		her.anim.ease_from_here(0.16)
+	if m.has("down") or m.has("ends") or m.has("grab"): # (pinned once, and she has torn herself loose: nobody keeps her on the ground)
+		_tears = 0.30
+	if m.has("shove"):
+		rooms.ripple(her.global_position)
+
+
+## Off the ground and out of his reach in one leap; and then between the pillars, or into the dark.
+func _torn(delta: float) -> void:
+	if _tears < 0.0:
+		return
+	_tears -= delta
+	if _tears >= 0.0 or main.hero.dead():
+		return
+	her.held = 0.0
+	if part == PLAYS:
+		her.spring_off()
+		_slips_off()
+	elif part == HUNTS and _herself <= 0.0 and not main.hero.rage.on():
+		her.spring_off()
+		_leaves()
+	elif part == NO_TIME or part == HUNTS:
+		her.spring_off()
+		_does("come")
+
+
+func _shot(_a: Vector3, b: Vector3, who, _zone: String, n: Vector3) -> void:
+	if not on() or rooms == null:
+		return
+	if who != null or n != Vector3.ZERO:
+		_sparks(b)
+	if who == her and part == HUNTS and way in ["eyes", "rush"]:
+		_drops()
+
+
+## Stopped by his blade or his boot: on her back in the light. `by_us`: it has still to be done to her.
+func _thrown(what: String, by_us: bool) -> void:
+	var h: Node3D = main.hero
+	if by_us:
+		var m: Dictionary = h.Swings.ALL.get(h.swing, h.Swings.ALL.ref_cut_down)
+		var at: Vector3 = her.global_position + Vector3.UP * 1.2
+		her.collision_mask = 3
+		h.hits[her] = true
+		her.hurt(CUT * h.rage.hard(), false, at, h.model.global_basis.x.normalized(), h.global_position, 0.0, "body", "blade")
+		h.freeze = 0.09
+		her.freeze = 0.09
+		way = "" # (struck() asks what she was at)
+		h.struck.emit(her, at, h.model.global_basis.x.normalized(), m)
+	_stopped(what)
+	var away := (her.global_position - h.global_position) * Vector3(1, 0, 1)
+	her._knock(away.normalized() if away.length() > 0.05 else -_along, 3.4)
+
+
+## Hit out of the dark: she is out in the open with the next step, on her feet, and it burns.
+func _drops() -> void:
+	_stopped("gun")
+	var h: Node3D = main.hero
+	var to: Vector3 = (h.global_position - her.global_position) * Vector3(1, 0, 1)
+	her._act("ref_leg_left", her.STAGGER, atan2(to.x, to.z), 1.0)
+	her._speed = to.normalized() * sqrt(2.0 * her.SLIDE * clampf(to.length() - 1.7, 0.0, 4.6)) # (just so far that she ends before him)
+	her.collision_mask = 3
+
+
+## He is out of her way: she is past him, and her own haste has her.
+func _misses() -> void:
+	_stopped("run")
+	her._act("ref_leg_right", her.STAGGER, atan2(_along.x, _along.z), 1.0)
+	her._speed = _along * 6.5
+	her.collision_mask = 3
+	main.sound.play("cloth", her.global_position + Vector3.UP, 6.0)
+
+
+func _stopped(what: String) -> void:
+	answers[what] += 1
+	missed = 0
+	log.append([seen_for, hissed, what])
+	her.slides = false
+	her.pose_at = -1.0
+	her.stance = ""
+	her._shut(0.0)
+	rooms.eyes = Vector4.ZERO
+	_rim = 1.0
+	_opens(what)
+	_flares = rooms.nearest(main.hero.global_position)
+	rooms.light(_flares, true)
+
+
+func _opens(what: String) -> void:
+	_does("open", OPEN[what])
+	if what == "third":
+		her._act("ref_leg_left", her.STAGGER, her.model.rotation.y, 1.0)
+
+
+# ---------------------------------------------------------------- the parts
+## `placed`: he was struck down, and begins this one again.
+func _begins_part(n: int, placed: bool) -> void:
+	part = n
+	_t = 0.0
+	missed = 0
+	_blows = 0
+	_tears = -1.0
+	_herself = 0.0
+	_next = ""
+	_rim = 1.0
+	_flares = -1
+	var h: Node3D = main.hero
+	h.peace = false
+	led = null
+	hud.ask("")
+	main.story.running = true
+	rooms.close_ring(true)
+	main._press_on(1, main.PRESS[1])
+	main.pack.wise = 0.0
+	main.pack.firm = 1.0
+	main.pack.mild = EASIER if falls >= 2 else 1.0
+	main.pack.in_dark = n == HUNTS
+	if placed:
+		h.place(Cellar.out(FROM), 0.0)
+		h.bandages = h.BANDAGES
+		main.cam.snap_behind(0.0)
+		_stands(HER_PLACE, PI)
+		main.hero_hud.reset()
+		main._say("", 0.0)
+	h.calm = 0.0
+	h.anim.sheath.draw()
+	her.holds_at = _least()
+	her.told = _her
+	her.apart = false
+	if n != NO_TIME:
+		rooms.pale = 0.0
+	match n:
+		PLAYS:
+			rooms.light_all(true, placed)
+			_want = {"dread": 0.0, "fight": 1.0}
+			_does("come")
+		HUNTS:
+			_want = {"dread": 0.0, "fight": 0.0}
+			_only_one(placed)
+			_said.erase("low")
+			_vanishes()
+		NO_TIME:
+			_want = {"dread": 0.0, "fight": 0.0}
+			rooms.light_all(true, placed)
+			rooms.pale = maxf(rooms.pale, 1.0 if placed else 0.0)
+			_does("come")
+	_turns = 0
+
+
+## Only the candles on the stone block burn, and what flares up for a moment.
+func _only_one(at_once := false) -> void:
+	for i in 5:
+		rooms.light(i, i == 4 or i == _flares, at_once)
+
+
+## She has had enough of playing: a hand goes up, and group after group goes out.
+func _puts_out() -> void:
+	part = PUTS_OUT
+	_t = 0.0
+	had = HAS * ENDS[PLAYS]
+	her.apart = true
+	main.pack.in_dark = true
+	_want = {"dread": 0.0, "fight": 0.0}
+	main._say("", 0.0)
+	_ring_off()
+	_does("hush")
+	if her.state in [her.ATTACK, her.BITE]:
+		if main.hero.held_by == her:
+			main.hero.let_off()
+		her.state = her.STAND
+		her._t = 0.0
+		her.anim.ease_from_here(0.2)
+
+
+func _going_out(_delta: float) -> void:
+	if her.state == her.STAND and _once_now("clear"):
+		if _far(main.hero.global_position) < 3.0:
+			her.spring_off()
+	elif her.state == her.KNOCKED and _t > 0.3 and _once_now("clear"):
+		her.held = 0.0
+		her.spring_off()
+	if her.state == her.STAND:
+		her.take_stance("ref_hush_vesper")
+		main.cam.heed(her, true)
+	var l := [0, 1, 2, 3] # (the farthest from her first)
+	l.sort_custom(func(a, b): return rooms._off(her.global_position, a) > rooms._off(her.global_position, b))
+	for i in 4:
+		if _t > 0.55 + 0.27 * i and _once_now("out%d" % i):
+			rooms.light(l[i], false)
+			main.sound.play("lamp", Cellar.out(Cellar.Plan.CANDLES[l[i]]), -4.0, 1.5)
+	if _t > 0.9 and _once_now("look"):
+		_speaks("Look at me.", 1.6)
+	if _t > OUT - 0.35:
+		_rim = move_toward(_rim, 0.0, _delta * 4.0)
+	if _t > OUT and her.state == her.STAND:
+		_begins_part(HUNTS, false)
+
+
+## As _once, but afresh each time this part comes.
+func _once_now(n: String) -> bool:
+	return _once("%s %d %d" % [n, part, tries])
+
+
+func _speaks(s: String, secs: float) -> void:
+	told[s] = told.get(s, 0) + 1
+	hud.say(s, secs)
+
+
+func _no_more_time() -> void:
+	had = HAS * ENDS[HUNTS]
+	_speaks("Not yet.", 1.6)
+	main.sound.play("noise", Cellar.out(Cellar.Plan.GATE), -6.0, 0.6)
+	her.apart = false
+	her.slides = false
+	her.pose_at = -1.0
+	her.stance = ""
+	her._shut(0.0)
+	rooms.eyes = Vector4.ZERO
+	_begins_part(NO_TIME, false)
+
+
+## She can no more.
+func _beaten() -> void:
+	part = LAST
+	_t = 0.0
+	her.apart = true
+	her.holds_at = 1.0
+	main.pack.on = false
+	main.pack.in_dark = false
+	main.story.running = false
+	main._say("", 0.0)
+	_ring_off()
+	rooms.flare = 0.0
+	if her.state in [her.ATTACK, her.BITE]:
+		if main.hero.held_by == her:
+			main.hero.let_off()
+		her.state = her.STAND
+		her._t = 0.0
+		her.anim.ease_from_here(0.25)
+	_does("beaten")
+	_speaks("You're late.", 2.0)
+
+
+func _the_end(delta: float) -> void:
+	if her.state == her.STAND:
+		her.pose_at = minf(maxf(her.pose_at, 0.0) + delta, 1.2)
+		if her.stance != "ref_kneel":
+			her.take_stance("ref_kneel")
+			her.pose_at = 0.0
+	rooms.open_gate(smoothstep(0.6, 2.0, _t))
+	if _t > 0.6 and _once("gate"):
+		main.sound.play("doors", Cellar.out(Cellar.Plan.GATE), 2.0, 0.7)
+	if _t > LAST_FOR and not main.hero.dead():
+		_through()
+
+
+func _through() -> void:
+	part = DONE
+	led = null
+	_silence()
+	hud.say("", 0.0)
+	rooms.close_ring(false)
+	entered.emit()
+	if next.is_valid():
+		next.call()
+	else:
+		main.story._end("SHE'S AWAKE")
+
+
+## Struck down: the part he was in, with her as she was at that moment. No walk, no scene.
+func again() -> void:
+	tries += 1
+	falls += 1
+	var n := part if part in [PLAYS, HUNTS, NO_TIME] else HUNTS if part == PUTS_OUT else PLAYS
+	fell[n] = fell.get(n, 0) + 1
+	had = clampf(her.health, HAS * ENDS.get(n, 0.0) + 1.0, HAS)
+	_low_told = AFTER_FALL if n == HUNTS else ""
+	hud.say("", 0.0)
+	_begins_part(n, true)
+
+
+# ---------------------------------------------------------------- what others ask of it
+func low_lines() -> bool:
+	return part >= PLAYS and part <= NO_TIME
+
+
+func dark() -> bool:
+	return part == DARK
+
+
+func back() -> float:
+	return 0.35 if part >= PLAYS and part <= NO_TIME and not main.hero.aiming else 0.0
+
+
+## How loud the pulse is (main.gd): only when she has no more time.
+func beat() -> float:
+	return 1.0 if part == NO_TIME and not main.hero.dead() else 0.0
+
+
+func _sparks(p: Vector3) -> void:
+	if on() and rooms != null and part == HUNTS:
+		rooms.sparks(p)
+
+
+# ---------------------------------------------------------------- every frame (story.gd)
+func tick(delta: float) -> void:
+	_t += delta
+	_w += delta
+	var h: Node3D = main.hero
+	var p := Cellar.within(h.global_position)
+	hud.margins = Settings.safe_margins()
+	hud.phone = Settings.phone_mode
+	hud.tick(delta)
+	if _dark >= 0: # (the black stands in the picture before the rooms are made)
+		_dark += 1
+		if _dark > 2:
+			_open_up()
+		return
+	if part not in [DARK, OFF]:
+		hud.black = move_toward(hud.black, 0.0, delta / 0.5)
+	_music(delta)
+	rooms.flare = move_toward(rooms.flare, 1.0 if h.rage.on() and part in [PLAYS, HUNTS, NO_TIME] else 0.0, delta * 3.0)
+	main.pack.firm = 0.0 if h.rage.on() else 1.0
+	if part in [PLAYS, HUNTS, NO_TIME]:
+		_torn(delta)
+		_cages(her)
+	match part:
+		DARK:
+			if _t > BLACK:
+				part = LIFT
+				_t = 0.0
+				main._layout()
+				_say_in = 1.8
+				main.sound.play("bell", null, 0.0)
+		LIFT, WALK: _walks(p, delta)
+		MEET:
+			main.cam.heed(her, false)
+			if _t > MEET_FOR:
+				_begins_part(PLAYS, false)
+		PLAYS:
+			main.story._hints([her], delta)
+			_near(delta)
+			if her.health <= her.holds_at + 0.01 and not h.dead():
+				_puts_out()
+		PUTS_OUT: _going_out(delta)
+		HUNTS:
+			_hunts(delta)
+			if part == HUNTS and her.health <= her.holds_at + 0.01 and not h.dead():
+				if her.state != her.STAND and her.state != her.CLIMB:
+					her.spring_off()
+				_no_more_time()
+		NO_TIME:
+			rooms.pale = move_toward(rooms.pale, 1.0, delta / 1.6)
+			_near(delta)
+			if her.health <= her.holds_at + 0.01 and not h.dead():
+				_beaten()
+		LAST: _the_end(delta)
+		DONE: pass
+
+
+## Nobody is ever inside a pillar or a wall, whatever threw her there.
+func _cages(v: Node3D) -> void:
+	var q := Cellar.within(v.global_position)
+	var was := q
+	q.x = clampf(q.x, -6.5, 6.5)
+	q.z = clampf(q.z, 0.4, 12.6)
+	for c: Vector3 in Cellar.Plan.PILLARS:
+		var d := Vector2(q.x - c.x, q.z - c.z)
+		var r := 0.62 + 0.24
+		if absf(d.x) < r and absf(d.y) < r:
+			if absf(d.x) > absf(d.y):
+				q.x = c.x + r * (signf(d.x) if d.x != 0.0 else 1.0)
+			else:
+				q.z = c.z + r * (signf(d.y) if d.y != 0.0 else 1.0)
+	if q != was:
+		v.global_position = Cellar.out(q)
+
+
+## Out of the lift and down the vault: a light far off, and one more after another as he goes by.
+func _walks(p: Vector3, delta: float) -> void:
+	if _t > OPENS_AT and _once("lift"):
+		main.sound.play("doors", Cellar.out(Cellar.Plan.LIFT_GATE + Vector3.UP), -6.0, 1.2)
+	if part == LIFT:
+		rooms.open_lift(clampf((_t - OPENS_AT) / 0.8, 0.0, 1.0))
+		if _t > OPENS_AT + 0.8:
+			part = WALK
+	_errand("Find Tess.", delta)
+	for c in CATCH:
+		if p.z > c[1] and _once("catch%d" % c[0]):
+			rooms.light(c[0], true)
+			main.sound.play("lamp", Cellar.out(Cellar.Plan.CANDLES[c[0]]), -10.0, 2.0)
+	if not _rested and Vector2(p.x - Cellar.Plan.BOX.x, p.z - 0.7).length() < 0.9:
+		_rested = true
+		_box.visible = false
+		main.hero.bandages = main.hero.BANDAGES
+		main.hero.health = minf(main.hero.health + 40.0, main.hero.HEALTH)
+		main.sound.play("cloth", Cellar.out(Cellar.Plan.BOX), 4.0)
+		_tell("Bandages. %s: put one on" % Controls.say("The cross, top left", "{heal}"), 3.0)
+		_say_in = 4.0
+	if p.z > MEETS:
+		_meets()
+
+
+## (the scene itself is still to come: for now she only stands there)
+func _meets() -> void:
+	part = MEET
+	_t = 0.0
+	main._say("", 0.0)
+	rooms.light_all(true)
+	_stands(HER_PLACE, PI)
+	_does("stand")
+	_rim = 1.0
+	her.apart = true
+	_want = {"dread": 0.0, "fight": 0.0}
+	rooms.close_ring(true)
+	_speaks("Everyone runs from us tonight. You come down.", MEET_FOR + 0.4)
