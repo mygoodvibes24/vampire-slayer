@@ -59,6 +59,8 @@ var _rested := false # he has the bandages
 var _box: Node3D
 var _curtain := 0.0
 var _staff := 0.0
+var _seen := 0 # pictures of the room behind the black
+var _beat := 0 # of the crossing
 
 
 func setup(m: Node) -> void:
@@ -129,6 +131,8 @@ func begin() -> void:
 	rooms.open_staff(0.0)
 	rooms.close_ring(false)
 	rooms.mend()
+	rooms.crowd.reset()
+	rooms.dim_to = 1.0
 	_rested = false
 	_box.visible = false
 	hud.black = 1.0
@@ -152,9 +156,17 @@ func _enter() -> void:
 	main.sound._in = true
 	_nobody()
 	main.hero.collision_mask |= Club.RAILS
+	rooms.light(_inks())
 	for v in _all():
 		v.walks_into = 15 | Club.RAILS
 		v.collision_mask = v.walks_into
+
+
+func _inks() -> Array:
+	var l: Array = main.hero.mats + [main.hero.anim.pistol.mat]
+	for v in _all():
+		l += [v.mat, v.burn_mat]
+	return l
 
 
 func _nobody() -> void:
@@ -188,6 +200,7 @@ func stop() -> void:
 		v.collision_mask = 15
 	main.bike.visible = true
 	main.sound._in = false
+	rooms.light(_inks(), false)
 	main.go(main.street)
 
 
@@ -225,12 +238,15 @@ func _look_in() -> void:
 		c.visible = false
 	hud.say("", 0.0) # (the guest book is behind him)
 	hud.film = true
+	rooms.close_up = true
 	_eye.current = true
 	_eye.fov = 40.0
 	main._layout()
 
 
 func _end_look() -> void:
+	if rooms != null:
+		rooms.close_up = false
 	hud.film = false
 	hud.bars = 0.0
 	if _eye.current:
@@ -244,10 +260,25 @@ func _cross() -> void:
 	part = CROSS # (first: the buttons come back only when nothing is `cutting`)
 	_end_look()
 	main.hero.stroll = true
+	_beat = 0
 	pointer.sign = ""
 	_say_in = 0.3
 	pointer.place = Club.out(Club.MIDDLE + Vector3.UP * 1.2)
 	main.cam.snap_behind(0.0)
+
+
+## Three things happen on his way: those beside him stop and turn; then all of them; then they close it behind him.
+func _they_see(p: Vector3) -> void:
+	if _beat == 0 and p.z > ARRIVES.z + 0.7:
+		_beat = 1
+		rooms.crowd.stop_near(p, 4.6)
+	elif _beat == 1 and p.z > ARRIVES.z + 2.7:
+		_beat = 2
+		rooms.crowd.stop_near(p, 99.0)
+		main.sound.play("crowd", Club.out(p + Vector3(0, 1.6, 3)), -4.0)
+	elif _beat == 2 and p.z > ARRIVES.z + 4.5:
+		_beat = 3
+		rooms.crowd.close_behind(p)
 
 
 func cutting() -> bool:
@@ -282,6 +313,8 @@ func _wave(n: int, placed := false) -> void:
 	main.story.running = true
 	rooms.show_hall(false)
 	rooms.close_ring(true)
+	rooms.crowd.draw_back(placed)
+	rooms.dim_to = 0.35
 	for v in main.vampires:
 		v.leave()
 	_folk([])
@@ -407,6 +440,7 @@ func _breathe() -> void:
 	_say_in = 0.0
 	_rested = false
 	rooms.close_ring(false)
+	rooms.dim_to = 0.6
 	_box.visible = true
 	pointer.sign = "cross"
 	pointer.place = Club.out(BOX)
@@ -442,6 +476,8 @@ func _way_on() -> void:
 	main.pack.on = false
 	main.story.running = false
 	rooms.close_ring(false)
+	rooms.dim_to = 0.6
+	rooms.mat.set_shader_parameter("staff_lamp", Vector3(0.20, 1.0, 0.35))
 	rooms.show_hall(true)
 	pointer.sign = "door"
 	pointer.place = Club.out(Club.Plan.STAFF + Vector3(0, 2.0, 0))
@@ -461,6 +497,18 @@ func tick(delta: float) -> void:
 	rooms.open_staff(move_toward(rooms.staff_open, _staff, delta / 0.5))
 	match part:
 		DARK:
+			# every picture of the room once behind the black, before anybody sees it: nothing has to be made ready at the curtain
+			if _seen < 4:
+				_seen += 1
+				_t = 0.0
+				rooms.peep = _seen < 4
+				if rooms.peep:
+					_eye.current = true
+					_eye.fov = 70.0
+					_eye.global_position = Club.out(Vector3(0.0, 1.9, 0.5))
+					_eye.look_at(Club.out(Vector3(0.0, 2.35, 12.0)))
+				else:
+					_end_look()
 			if _t > BLACK:
 				part = HALL
 				main._layout() # (the buttons)
@@ -480,6 +528,7 @@ func tick(delta: float) -> void:
 				_cross()
 		CROSS:
 			_errand("Go on. Across the floor", delta)
+			_they_see(p)
 			if Vector2(p.x - Club.MIDDLE.x, p.z - Club.MIDDLE.z).length() < NEAR and h.state == h.MOVE and not h.leap.air:
 				_wave(0)
 		FIGHT:

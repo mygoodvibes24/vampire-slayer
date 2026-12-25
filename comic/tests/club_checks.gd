@@ -274,8 +274,15 @@ func _across() -> void:
 	var high := 0.0
 	var bot = Bot.new(main)
 	h.run_down()
+	var crowd = c.rooms.crowd
+	var turned := [] # how many have turned to him by the time each thing happens
+	var near := INF
 	while c.part == c.CROSS and t < 20.0:
 		await step(bot)
+		if c._beat > turned.size():
+			turned.append(crowd.guests.filter(func(g): return g.stares).size())
+		for g in crowd.guests:
+			near = minf(near, (g.at + g.aside - here()).length())
 		t += TICK
 		Input.action_press("sprint")
 		if int(t * 60.0) % 45 == 0:
@@ -287,6 +294,9 @@ func _across() -> void:
 	Input.action_release("sprint")
 	h.run_up()
 	ok(c.part == c.FIGHT and t > 4.5 and t < 7.0, "to its middle, %.1f s, and there it breaks out" % t)
+	ok(turned.size() == 3 and turned[0] >= 2 and turned[0] <= 14 and turned[1] == crowd.guests.size(), "first those beside him stop, then all of them, then they close the way (%s)" % str(turned))
+	ok(near > 0.75, "and make way for him (%.2f m)" % near)
+	ok(crowd.guests.any(func(g): return g.at.z < here().z - 1.5 and absf(g.at.x) < 0.8), "behind him nobody gets out any more")
 	ok(fast < 1.5 and high < 0.02, "whatever he presses he only walks (%.2f m/s)" % fast)
 	go(Vector3.ZERO)
 
@@ -360,12 +370,16 @@ func _fight() -> void:
 	main.story.known.erase("not cut")
 	main.story._learnt("cut")
 	ok("They know that cut" in main.toast.text and main.toast_busy(), "\"%s\"" % main.toast.text)
+	ok(c.rooms.crowd.nearest_to(c.Club.AREA) >= 1.95, "the guests stand back two metres and more (%.2f)" % c.rooms.crowd.nearest_to(c.Club.AREA))
 	var bot = Bot.new(main)
 	bot.heals = true
 	var t := 0.0
+	var least := INF
 	while c.part == c.FIGHT and t < 120.0:
 		await step(bot)
 		t += TICK
+		least = minf(least, c.rooms.crowd.nearest_to(c.Club.AREA))
+	ok(least >= 1.95, "and stay there (%.2f)" % least)
 	go(Vector3.ZERO)
 	ok(c.part == c.BREATH and not c.rooms.ringed, "won in %.0f s; the ring is open" % t)
 	print("THE BREATHER")

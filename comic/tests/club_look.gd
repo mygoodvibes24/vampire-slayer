@@ -1,13 +1,14 @@
 extends SceneTree
 ## Pictures of the club from the player's own camera, or from anywhere:
-##   godot --path comic --rendering-driver opengl3 --fixed-fps 60 -s res://tests/club_look.gd -- out=/tmp/x size=844x390 do="hall:-13,0,0 cross:2,0,0 floor:14,0,0 way:20,-3,3.1"
-## Each of `do` is a part of club_fight.gd (or `fight`: the first wave, played by the bot for as many seconds as the first
-## number says; `look`: the picture from the curtain) and where he stands: z, x, yaw. `eye:x,y,z,x,y,z,lens`: from there to there. `touch=1`: a phone.
+##   godot --path comic --rendering-driver opengl3 --fixed-fps 60 -s res://tests/club_look.gd -- out=/tmp/x size=844x390 do="hall:-13,0,0 cross:4.4,0,0 floor:12,0,0 way:20,-3,3.1"
+## Each of `do` is a part of club_fight.gd (or `wave1:s`, `wave2:s`: s seconds more of it, played by the bot; `walk:z`: across the floor as far as z; `look`: the picture from the curtain) and where he stands: z, x, yaw. `eye:x,y,z,x,y,z,lens`: from there to there. `touch=1`: a phone.
 ## `film=n`: from the curtain on, n seconds of the bot, a picture each frame.
 var o := {"out": "/tmp/club", "size": "844x390", "do": "cross:2,0,0", "touch": "1", "film": "", "seed": "5", "from": "", "every": "1"}
 var main: Node
 var c
 var n := 0
+var bot
+var n_wave := ""
 
 
 func _initialize() -> void:
@@ -57,13 +58,26 @@ func _run() -> void:
 			await _take("look")
 			c._cross()
 			continue
-		if k[0] == "fight":
-			c._wave(0)
-			var bot = load("res://tests/club_bot.gd").new(main)
+		if k[0].begins_with("wave"): # wave1:seconds, wave2:seconds of the bot
+			if n_wave != k[0]:
+				n_wave = k[0]
+				c.rooms.mend()
+				c._wave(int(k[0].right(1)) - 1, true)
+				bot = load("res://tests/club_bot.gd").new(main)
+				bot.heals = true
 			for i in int(p[0] * 60.0):
 				bot.play(1.0 / 60.0)
 				await process_frame
-			await _take("fight")
+			await _take(k[0])
+			continue
+		if k[0] == "walk": # from the curtain on, by the stick alone, to where z is
+			if c.part != c.CROSS:
+				c._cross()
+			while main.hero.global_position.z < p[0] and c.part == c.CROSS:
+				Input.action_press("forward")
+				await process_frame
+			await _take("walk")
+			Input.action_release("forward")
 			continue
 		c.hud.black = 0.0
 		c.part = c.get({"hall": "HALL", "cross": "CROSS", "floor": "BREATH", "way": "WAY"}[k[0]])
@@ -91,7 +105,7 @@ func _take(what: String) -> void:
 
 
 func _film() -> void:
-	var bot = load("res://tests/club_bot.gd").new(main)
+	bot = load("res://tests/club_bot.gd").new(main)
 	bot.heals = true
 	var most := [0, 0]
 	for i in int(float(o.film) * 60.0):
