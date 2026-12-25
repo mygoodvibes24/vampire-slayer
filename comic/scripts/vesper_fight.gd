@@ -475,13 +475,14 @@ func _hunts(delta: float) -> void:
 ## Out of the dark, for as long as it lasts: he rages, or he had no answer `TIRES` times.
 func _out_of_it() -> void:
 	her.holds_at = _least()
+	var hidden: bool = her.apart
 	her.apart = false
 	her.slides = false
 	her.pose_at = -1.0
 	her._shut(0.0)
 	_rim = 1.0
 	rooms.eyes = Vector4.ZERO
-	if main.pack.way.solid(her.global_position):
+	if hidden and main.pack.way.solid(her.global_position): # (never while he can see it)
 		var p := Cellar.within(her.global_position)
 		her.global_position = Cellar.out(Vector3(clampf(p.x, -5.1, 5.1), 0, p.z))
 	_next = "ref_rake"
@@ -610,7 +611,16 @@ func _in_picture() -> bool:
 	var size := cam.get_viewport().get_visible_rect().size
 	if at.x < size.x * 0.02 or at.x > size.x * 0.98 or at.y < 0.0 or at.y > size.y:
 		return false
+	if _behind_him(cam.global_position, e):
+		return false
 	return main.get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(main.hero.global_position + Vector3.UP * 1.5, e, 3)).is_empty()
+
+
+## He himself stands before them, as broad as his shoulders.
+func _behind_him(eye: Vector3, e: Vector3) -> bool:
+	var h: Vector3 = main.hero.global_position
+	var k := Geometry3D.get_closest_points_between_segments(eye, e, h, h + Vector3.UP * 1.85)
+	return k[0].distance_to(k[1]) < 0.30
 
 
 func _eyes_open(delta: float) -> void:
@@ -1111,7 +1121,7 @@ func tick(delta: float) -> void:
 func _cages(v: Node3D) -> void:
 	if v.state == v.CLIMB: # (in a leap: where it ends has been looked at)
 		return
-	var p := _clear_of_all(v.global_position)
+	var p := _clear_of_all(v.global_position, 0.24) # (as thick as she is)
 	if p != v.global_position:
 		v.global_position = p
 
@@ -1122,11 +1132,11 @@ func _springs() -> void:
 	her._drawn[1] = _clear_of_all(her._drawn[1])
 
 
-func _clear_of_all(p: Vector3) -> Vector3:
+func _clear_of_all(p: Vector3, wall := 0.5) -> Vector3:
 	var q := Cellar.within(p)
 	var was := q
-	q.x = clampf(q.x, -6.5, 6.5)
-	q.z = clampf(q.z, 0.4, 12.6)
+	q.x = clampf(q.x, wall - 7.0, 7.0 - wall)
+	q.z = clampf(q.z, wall, 13.0 - wall)
 	for c: Vector3 in Cellar.Plan.PILLARS:
 		var d := Vector2(q.x - c.x, q.z - c.z)
 		var r := 0.62 + 0.24

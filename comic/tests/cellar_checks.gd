@@ -96,7 +96,8 @@ func watch() -> void:
 	for v in [h] + ([her] if her.model.visible and not her.apart else []):
 		var p: Vector3 = c.Cellar.within(v.global_position)
 		sunk = maxf(sunk, -p.y)
-		var wrong: bool = absf(p.x) > 6.75 or p.z > 12.85 or p.z < 0.15 and absf(p.x) > 1.0 or p.z < -2.6
+		# (the walls stand at x 7 and z 13, and either of the two is 0.24 m thick from the middle: nearer than that is in the wall)
+		var wrong: bool = absf(p.x) > 6.765 or p.z > 12.765 or p.z < 0.15 and absf(p.x) > 1.0 or p.z < -2.6
 		for q: Vector3 in c.Cellar.Plan.PILLARS:
 			wrong = wrong or absf(p.x - q.x) < 0.62 and absf(p.z - q.z) < 0.62
 		if v == h and c.rooms.ringed:
