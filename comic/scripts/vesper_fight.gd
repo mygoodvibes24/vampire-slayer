@@ -458,7 +458,7 @@ func _hunts(delta: float) -> void:
 				her.pose_at = -1.0
 				_leaves()
 		"past":
-			_rim = move_toward(_rim, 0.0, delta * 3.0)
+			_rim = move_toward(_rim, 0.0, delta * COMES_LIT / 0.36)
 			if _w > 0.42 and her.state == her.STAND:
 				_vanishes()
 		"open":
