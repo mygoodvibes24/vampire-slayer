@@ -920,7 +920,7 @@ func _process(delta: float) -> void:
 	Engine.time_scale = r.slow()
 	sound.muffle(smoothstep(0.1, 1.0, r.look))
 	var hunt := 0 if stage == "dummies" or hero.dead() or story.ended or story.cutting() else pack.hunting().size()
-	sound.beat = 0.0 if hunt == 0 else 0.75 if hunt == 1 else 1.0
+	sound.beat = 0.0 if hunt == 0 or story.club.on() else 0.75 if hunt == 1 else 1.0
 	if r.on() and not hero.dead(): # his heart, and every fifth beat his breath
 		_heart -= delta
 		if _heart <= 0.0:

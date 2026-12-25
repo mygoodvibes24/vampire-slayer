@@ -57,6 +57,7 @@ func _run() -> void:
 	await _hall()
 	await _curtain()
 	await _across()
+	await _with_her()
 	await _all_over_it()
 	await _from_the_first_second()
 	await _fight()
@@ -84,7 +85,7 @@ func step(bot = null) -> void:
 
 
 func watch() -> void:
-	if not c.on() or c.part == c.DONE:
+	if not c.on() or c.part == c.DONE or c.rooms == null:
 		return
 	pictures += 1
 	for v in [h] + main.vampires.filter(func(q): return q.alive() and q.model.visible):
@@ -199,7 +200,13 @@ func _in_from_the_street() -> void:
 	await step()
 	d._way_in()
 	h.place(Vector3(15.2, 0, 32.0), PI * 0.5)
-	await step()
+	await till(func(): return c.on(), 0.1)
+	ok(c.part == c.DARK and c.hud.black == 1.0 and c.hud.is_visible_in_tree() and c.rooms == null, "it is black before the rooms are made")
+	var frames := 0
+	while c.rooms == null and frames < 30:
+		await step()
+		frames += 1
+	ok(frames >= 2 and frames < 10, "and for a picture or two after that (%d)" % frames)
 	ok(c.part == c.DARK and main.story.fight == main.story.CLUB and not main.story.ended, "through the burst doors, and no card: it goes dark")
 	ok(d.part == d.OFF and d.him == null, "the doorman and his music are gone")
 	ok(main.place == c.rooms and c.rooms.visible and not main.street.visible and not main.bike.visible and main.traffic.out().is_empty() and main.sound._in, "the rooms are there; the street, its cars, its rain are not")
@@ -294,12 +301,78 @@ func _across() -> void:
 		high = maxf(high, here().y)
 	Input.action_release("sprint")
 	h.run_up()
-	ok(c.part == c.FIGHT and t > 4.5 and t < 7.0, "to its middle, %.1f s, and there it breaks out" % t)
+	ok(c.part == c.SCENE and t > 4.5 and t < 7.0, "to its middle, %.1f s, and there the music stops" % t)
 	ok(turned.size() == 3 and turned[0] >= 2 and turned[0] <= 14 and turned[1] == crowd.guests.size(), "first those beside him stop, then all of them, then they close the way (%s)" % str(turned))
 	ok(near > 0.75, "and make way for him (%.2f m)" % near)
-	ok(crowd.guests.any(func(g): return g.at.z < here().z - 1.5 and absf(g.at.x) < 0.8), "behind him nobody gets out any more")
 	ok(fast < 1.5 and high < 0.02, "whatever he presses he only walks (%.2f m/s)" % fast)
 	go(Vector3.ZERO)
+
+
+func _with_her() -> void:
+	print("WITH VESPER")
+	var v = c.her
+	var crowd = c.rooms.crowd
+	ok(v.model.visible and c.Club.within(v.global_position).distance_to(c.HER) < 0.05, "she stands on her stage")
+	ok(not main.touch.visible and c.cutting() and c._eye.current and not main.hero_hud.visible, "no buttons over the pictures")
+	await key()
+	ok(c.part == c.SCENE, "a button in its first moment does not end it")
+	go(Vector3(0, 0, 1))
+	var from := here()
+	var said := []
+	var raised := 0.0
+	var up := false
+	var eyes := [0, 0]
+	var talked := 0.0
+	var shut := 0.0
+	var drawn := -1.0
+	while c.part == c.SCENE and c._t < 14.0:
+		await step()
+		if c.hud.told != "" and (said.is_empty() or said[-1] != c.hud.told):
+			said.append(c.hud.told)
+		var high: float = (v.model.global_transform * v.anim.bone_at("RightHand").origin).y
+		if high > (v.model.global_transform * v.anim.bone_at("Head").origin).y and raised == 0.0:
+			raised = c._t
+		up = up or raised > 0.0 and high < c.HER.y + 1.1
+		if c._t > 2.0 and c._t < 4.9:
+			eyes[0] = maxi(eyes[0], crowd.guests.filter(func(g): return g.stare > 0.3).size())
+		if c._t > 6.6 and c._t < 7.0:
+			eyes[1] = crowd.guests.filter(func(g): return g.stare > 0.9 and g.look < 1.2).size()
+		if c.hud.told == c.HERS[0]:
+			talked = maxf(talked, v._gape)
+		if c.hud.told == c.HIS:
+			shut = maxf(shut, v._gape)
+		if h.anim.sheath.mode == h.Sheath.HAND and drawn < 0.0:
+			drawn = c._t
+	go(Vector3.ZERO)
+	ok(absf(c.SHOTS[-1] - 10.0) < 0.01 and c.part == c.FIGHT and c.wave == 0, "ten seconds, and it breaks out")
+	ok(said == [c.HERS[0], c.HIS, c.HERS[1]], "\"%s\"" % "\" \"".join(said))
+	ok(raised > 0.3 and raised < 1.5 and up, "she lifts a hand (%.1f s) and lets it sink" % raised)
+	ok(talked > 0.2 and shut < 0.05, "her mouth moves while she talks, and not while he does")
+	ok(eyes[0] <= 2 and eyes[1] == crowd.guests.size(), "they look up to her, then all of them at him (%s)" % str(eyes))
+	ok(drawn > c.SHOTS[2] and drawn < c.SHOTS[3], "his sword comes out as he speaks (%.1f s)" % drawn)
+	ok(from.distance_to(c.FROM) < 0.1 and here().distance_to(c.FROM) < 0.4, "he does not stir from the middle meanwhile")
+	ok(main.touch.visible and main.hero_hud.visible and main.cam.current and not c.hud.film, "then he has the reins again")
+	# seen once more, and cut short; with Pause in it
+	h.anim.sheath.reset()
+	c.part = c.CROSS
+	c._nobody()
+	c._scene()
+	await wait(0.6)
+	var was: float = c._t
+	main._pause()
+	for i in 30:
+		await process_frame
+	ok(paused and absf(c._t - was) < 0.05, "Pause holds the scene")
+	main._pause()
+	await wait(2.4)
+	ok(not paused and c.part == c.SCENE and c._t > was + 2.0 and c.hud.told == c.HERS[0], "and it goes on")
+	await key()
+	await step()
+	ok(c.part == c.FIGHT and c.hud.told == "" and main.touch.visible and main.cam.current and v.stance == "ref_idle_vesper" and v.say < 0.0, "any button, and it breaks out")
+	ok(crowd.nearest_to(c.Club.AREA) >= 1.95 and crowd.her == null, "and all is as it is after the whole of it")
+	await wait(0.3)
+	ok(not v in main.vampires and not v in main.pack.folk and v.mat.next_pass == null and not v.alive(), "she only watches: nobody can aim at her")
+	c._nobody()
 
 
 ## He runs and jumps against whatever stands round the room, and must stay in it and get away again.
@@ -448,6 +521,9 @@ func _fight() -> void:
 				high = maxf(high, v.global_position.y)
 			seen[v] = true
 			sat = sat and (v.global_position.y < 0.05 or v.state in [v.CLIMB, v.DODGE])
+	ok(c._steps >= 0 or not c.her.model.visible, "Vesper has turned to go")
+	var she := await till(func(): return not c.her.model.visible, 9.0)
+	ok(she and c.rooms.staff_open > 0.0, "and is out by the staff door")
 	ok(high > 0.7, "really over them (%.1f m)" % high)
 	ok(seen.size() == 8 and sat, "%d of them in all, and everyone on the ground" % seen.size())
 	ok(c.part == c.WAY and not c.rooms.ringed, "won in %.0f s; the ring is open" % t)
@@ -488,6 +564,7 @@ func _fight() -> void:
 
 func _struck_down() -> void:
 	print("STRUCK DOWN")
+	c._her_place()
 	c.falls = [0, 0]
 	for n in 2:
 		c._wave(n, true)

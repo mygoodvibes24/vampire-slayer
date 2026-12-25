@@ -45,6 +45,7 @@ const BARMAN := [1, 11.0, 9.4]
 
 var guests: Array = []
 var beat := 0.0
+var her = null # where Vesper stands, while they look at her
 var fighting := false # they stand still, and nobody near the lens is drawn at all
 var _far: Array = [] # MultiMeshes, one for each figure
 var _near: Array = []
@@ -119,6 +120,7 @@ func _place(mm: MultiMesh, i: int, x: Transform3D, how: Color, painted := 1.0) -
 ## All of them dancing, as he finds them.
 func reset() -> void:
 	fighting = false
+	her = null
 	for g in guests:
 		g.at = g.home
 		g.to = g.home
@@ -143,6 +145,26 @@ func stop_near(p: Vector3, far: float) -> void:
 			g.stares = true
 			g.dance = 0.0
 			g.wait = d * 0.11
+
+
+## Vesper has lifted her hand: they stop, and look up to her.
+func look_at_her(p: Vector3) -> void:
+	her = p
+	for g in guests:
+		g.stares = false
+
+
+func still() -> void:
+	for g in guests:
+		g.dance = 0.0
+
+
+## And then, all at once, to him, their eyes burning.
+func all_at_him() -> void:
+	her = null
+	for g in guests:
+		g.stares = true
+		g.wait = 0.30 * g.seed
 
 
 ## They close the way he has come.
@@ -177,6 +199,7 @@ func draw_back(half := false, him := Vector3.ZERO) -> void:
 		if half and (o.z < 2.5 and absf(o.x) < 4.5 or absf(o.x) < 2.5):
 			g.at = g.to
 		g.aside = Vector3.ZERO
+	her = null
 	for g in guests:
 		g.stares = true
 		g.dance = 0.0
@@ -212,13 +235,16 @@ func tick(delta: float, him: Vector3, dim: float, close_up: bool) -> void:
 			g.stare = move_toward(g.stare, 1.0 if g.stares else 0.0, delta * 4.0)
 		var to: Vector3 = him - g.at - g.aside
 		var there := atan2(to.x, to.z)
-		if g.stares and g.wait <= 0.0:
+		if her != null: # (up to the stage)
+			to = her - g.at
+			there = atan2(to.x, to.z)
+		if (g.stares or her != null) and g.wait <= 0.0:
 			var turn := wrapf(there - g.yaw, -PI, PI)
 			if made > 1.4 and not absf(wrapf(atan2(g.to.x - g.at.x, g.to.z - g.at.z) - there, -PI, PI)) > 1.9: # (he walks where he goes, unless that is backwards from him)
 				turn = wrapf(atan2(g.to.x - g.at.x, g.to.z - g.at.z) - g.yaw, -PI, PI)
 			if absf(turn) > 0.55 or made > 0.4:
 				g.yaw += clampf(turn, -TURNS * 1.6 * delta, TURNS * 1.6 * delta)
-		var want_look := clampf(wrapf(there - g.yaw, -PI, PI), -1.15, 1.15) if g.stares and g.wait <= 0.0 else 0.0
+		var want_look := clampf(wrapf(there - g.yaw, -PI, PI), -1.15, 1.15) if (g.stares or her != null) and g.wait <= 0.0 else 0.0
 		g.look = lerpf(g.look, want_look, 1.0 - exp(-delta * 8.0))
 	_put(close_up)
 	for m: ShaderMaterial in _mats:

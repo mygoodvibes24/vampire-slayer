@@ -190,10 +190,11 @@ func setup(n: String, w: String, at: Vector3, yaw: float, variant: int, hp: floa
 	model.name = n
 	model.scale = Vector3.ONE * wear.get("tall", 1.0)
 	add_child(model)
-	var other: bool = wear.get(c.other[0], false)
+	var other: bool = c.has("other") and wear.get(c.other[0], false)
 	var short: bool = wear.get("short", false)
 	mesh = model.get_node("Skeleton3D/" + (c.other[1] if other else "Mesh"))
-	model.get_node("Skeleton3D/" + ("Mesh" if other else c.other[1])).free()
+	if c.has("other"):
+		model.get_node("Skeleton3D/" + ("Mesh" if other else c.other[1])).free()
 	var inks := Characters.vamp(who, wear)
 	mat = inks[0]
 	burn_mat = inks[1]
@@ -214,7 +215,7 @@ func setup(n: String, w: String, at: Vector3, yaw: float, variant: int, hp: floa
 		if ways.has(k):
 			mine.append(ways[k])
 	_ends = {OWN[kin].wake[0]: OWN[kin].wake[1]}
-	anim.setup_clips(model, mine + [c.idle, "death", "ref_reel_back", "ref_reel_left", "ref_reel_right", "ref_leg_left", "ref_leg_right", "ref_kneel", "ref_die_back", "ref_die_knees", "ref_die_headless", "ref_knocked", "ref_grab_down", "ref_grab_up"])
+	anim.setup_clips(model, mine + c.get("stances", []) + [c.idle, "death", "ref_reel_back", "ref_reel_left", "ref_reel_right", "ref_leg_left", "ref_leg_right", "ref_kneel", "ref_die_back", "ref_die_knees", "ref_die_headless", "ref_knocked", "ref_grab_down", "ref_grab_up"])
 	for p in PLAY:
 		if p.begins_with("ref_") and anim.clips.has(p):
 			_roots[p] = (anim.clips[p].a as Animation).get_meta("root")

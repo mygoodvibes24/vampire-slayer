@@ -1,7 +1,7 @@
 extends SceneTree
 ## Pictures of the club from the player's own camera, or from anywhere:
 ##   godot --path comic --rendering-driver opengl3 --fixed-fps 60 -s res://tests/club_look.gd -- out=/tmp/x size=844x390 do="hall:-13,0,0 cross:4.4,0,0 floor:12,0,0 way:20,-3,3.1"
-## Each of `do` is a part of club_fight.gd (or `wave1:s`, `wave2:s`: s seconds more of it, played by the bot; `walk:z`: across the floor as far as z; `look`: the picture from the curtain) and where he stands: z, x, yaw. `eye:x,y,z,x,y,z,lens`: from there to there. `touch=1`: a phone.
+## Each of `do` is a part of club_fight.gd (or `wave1:s`, `wave2:s`: s seconds more of it, played by the bot; `walk:z`: across the floor as far as z; `look`: the picture from the curtain; `scene:s`: the scene with Vesper, s seconds into it) and where he stands: z, x, yaw. `eye:x,y,z,x,y,z,lens`: from there to there. `touch=1`: a phone.
 ## `film=n`: from the curtain on, n seconds of the bot, a picture each frame.
 var o := {"out": "/tmp/club", "size": "844x390", "do": "cross:2,0,0", "touch": "1", "film": "", "seed": "5", "from": "", "every": "1"}
 var main: Node
@@ -35,6 +35,8 @@ func _run() -> void:
 	for i in 20:
 		await process_frame
 	main.begin("street", main.story.CLUB)
+	while c._dark >= 0 or c._seen < 4:
+		await process_frame
 	if o.film != "":
 		await _film()
 		quit()
@@ -57,6 +59,13 @@ func _run() -> void:
 				await process_frame
 			await _take("look")
 			c._cross()
+			continue
+		if k[0] == "scene": # so many seconds into the scene with Vesper
+			if c.part != c.SCENE:
+				c._scene()
+			while c._t < p[0] and c.part == c.SCENE:
+				await process_frame
+			await _take("scene")
 			continue
 		if k[0].begins_with("wave"): # wave1:seconds, wave2:seconds of the bot
 			if n_wave != k[0]:
