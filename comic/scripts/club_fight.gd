@@ -72,7 +72,7 @@ func setup(m: Node) -> void:
 	main.hero.shot.connect(func(_a, _b, w, _d, _e): _hit = _hit or w != null)
 
 
-## The rooms, when they are first needed; they stay.
+## The rooms, when they are first needed; they stay till he is far below them (away()).
 func build() -> void:
 	if rooms != null:
 		return
@@ -95,6 +95,20 @@ func build() -> void:
 	_box.position = BOX
 	_box.visible = false
 	rooms.add_child(_box)
+
+
+## He is so far on that all of it only fills the memory: when it is needed again, it is made again.
+func away() -> void:
+	if rooms == null or on():
+		return
+	for v in guests.values() + [her]:
+		v.queue_free()
+	guests = {}
+	her = null
+	_line = null
+	_box = null
+	rooms.queue_free()
+	rooms = null
 
 
 func _who(n: String) -> Node3D:

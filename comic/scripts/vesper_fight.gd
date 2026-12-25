@@ -128,6 +128,7 @@ var _lies := 0.0 # seconds she has been on the ground
 var _broken := false # he has stopped this blow of hers
 var _shied := 0 # how often she has shut her eyes at a blow, this rush
 var _openings := 0 # since she has no more time
+var _seen := 0 # pictures of it behind the black
 var _skin = null # her own colour
 var _cloak := 0.0 # how much of her coat shows in the dark
 var _flares := -1 # which candles burn up for her fall
@@ -194,7 +195,10 @@ func _open_up() -> void:
 	_said.clear()
 	_low_told = ""
 	_enter()
+	main.story.club.away() # (from down here nobody goes back up but by Pause)
+	main.street.rest(true)
 	_t = 0.0
+	_seen = 0
 	led = null
 	_rested = false
 	_box.visible = true
@@ -1251,6 +1255,7 @@ func tick(delta: float) -> void:
 	_lights_her(delta)
 	match part:
 		DARK:
+			_peep()
 			if _t > BLACK:
 				part = LIFT
 				_t = 0.0
@@ -1297,6 +1302,36 @@ func _lights_her(delta: float) -> void:
 		m.set_shader_parameter("cloak", _cloak)
 		m.set_shader_parameter("sear", rooms.win)
 	main.effects.dim = lerpf(1.0, 0.33, rooms.night_of(0))
+
+
+## Every picture of the cellar once behind the black, before anybody sees it: nothing has to be made ready later.
+func _peep() -> void:
+	if _seen >= 4:
+		return
+	_seen += 1
+	_t = 0.0
+	if _seen < 4:
+		var part_of_it := _seen
+		rooms.light_all(part_of_it != 2, true)
+		rooms.pale = 1.0
+		rooms.open_gate(1.0)
+		var e := Cellar.out(Vector3(1.0, 1.5, 9.0))
+		rooms.eyes = Vector4(e.x, e.y, e.z, 1.0)
+		if part_of_it == 1:
+			_stands(HER_PLACE, PI)
+			her.apart = true
+			main.pack.on = false
+		her._wear(her.burn_mat if part_of_it == 2 else her.mat)
+		_eye.current = true
+		_eye.fov = 70.0
+		_eye.global_position = Cellar.out(Vector3(0.0, 1.7, 3.0))
+		_eye.look_at(Cellar.out(Vector3(0.5, 1.2, 11.0)))
+		main.effects.warm(Cellar.out(Vector3(0, 1.0, 8.0)))
+	else:
+		her.leave()
+		_folk([])
+		rooms.dark_again()
+		main.cam.current = true
 
 
 ## Nobody is ever inside a pillar or a wall, whatever threw her there.
@@ -1466,6 +1501,7 @@ func skip() -> void:
 
 ## By the candles before the gate sits Vesper, and has time.
 func _meets() -> void:
+	main.story.cold.away()
 	part = MEET
 	_t = 0.0
 	rooms.light_all(true)

@@ -58,7 +58,7 @@ func _run() -> void:
 	var only := ""
 	for a in OS.get_cmdline_user_args():
 		only = a.trim_prefix("only=") if a.begins_with("only=") else only
-	for part in [_way_down, _she_plays, _the_rush, _too_soon, _the_pool, _no_answer, _rages, _no_more_time, _the_scenes, _the_whirl, _struck_down, _nothing_hangs, _by_hand, _to_and_fro, _players, _in_one_breath]:
+	for part in [_way_down, _she_plays, _the_rush, _too_soon, _the_pool, _no_answer, _rages, _no_more_time, _the_scenes, _the_whirl, _struck_down, _by_the_walls, _what_goes, _nothing_hangs, _by_hand, _to_and_fro, _players, _in_one_breath]:
 		if only == "" or part.get_method() in only.split(","):
 			await part.call()
 	print("ALL THE TIME")
@@ -786,6 +786,71 @@ func _struck_down() -> void:
 				var said := await till(func(): return words() == c.AFTER_FALL, 6.0)
 				ok(said, "and at her eyes: \"%s\"" % c.AFTER_FALL)
 		ok(main.pack.mild == c.EASIER, "after the second her blows cost less")
+
+
+## At every edge of the ground, his face to the wall or the pillar: neither his hands nor the pistol go into the stone.
+func _by_the_walls() -> void:
+	print("BY THE WALLS")
+	var deepest := 9.0
+	var where := ""
+	for spot in [[-5.8, 3.0, -PI * 0.5], [-5.8, 6.2, -PI * 0.5], [5.8, 9.0, PI * 0.5], [5.8, 1.2, PI * 0.5], [4.0, 0.9, PI], [-3.0, 0.9, PI], [-3.4, 10.3, 0.0], [0.2, 10.3, 0.0], [1.9, 10.3, 0.0], [-1.9, 4.5, -PI * 0.5], [1.9, 8.5, PI * 0.5], [3.4, 6.5, PI]]:
+		await part_(c.HUNTS)
+		c.her.leave()
+		main.vampires = []
+		h.folk = []
+		for what in ["gun", "attack", "kick"]:
+			h.place(at(spot[0], spot[1]), spot[2])
+			main.cam.snap_behind(spot[2])
+			go(Vector3(sin(spot[2]), 0, cos(spot[2])))
+			await wait(0.5)
+			match what:
+				"gun": h.gun_down()
+				"attack": h.attack_down()
+				"kick": h.kick_down()
+			for i in 42:
+				await step()
+				c._t = minf(c._t, 1.0)
+				var l := [h.model.global_transform * h.anim.bone_at("RightHand").origin, h.model.global_transform * h.anim.bone_at("LeftHand").origin]
+				if what == "gun" and i > 12:
+					l.append(h.pistol.muzzle())
+				for q in l:
+					var p: Vector3 = c.Cellar.within(q)
+					var free := minf(minf(7.0 - absf(p.x), 13.0 - p.z), p.z if absf(p.x) > 1.1 else 9.0)
+					for k: Vector3 in c.Cellar.Plan.PILLARS:
+						free = minf(free, maxf(absf(p.x - k.x), absf(p.z - k.z)) - c.Cellar.Plan.PILLAR * 0.5)
+					if free < deepest:
+						deepest = free
+						where = "%s at %s" % [what, [spot[0], spot[1]]]
+			h.gun_up()
+			h.attack_up()
+	go(Vector3.ZERO)
+	ok(deepest > 0.0, "the nearest his hands and the pistol come to the stone is %.2f m (%s)" % [deepest, where])
+
+
+## What is not needed below is let go, and is there again wherever he goes next.
+func _what_goes() -> void:
+	print("WHAT IS LET GO")
+	main.begin("street", main.story.CLUB)
+	await till(func(): return main.story.club.part == main.story.club.LOOK or main.story.club.part >= 2, 4.0)
+	main.begin("street", main.story.COLD)
+	await till(func(): return main.story.cold.part >= 2, 4.0)
+	var shapes := func() -> int: return main.street.get_node("Houses").find_children("*", "MeshInstance3D", true, false).filter(func(m): return m.mesh != null).size()
+	var all: int = shapes.call()
+	await again()
+	ok(all > 5 and shapes.call() == 0 and main.story.club.rooms == null and main.story.club.guests.is_empty(), "down here the street's %d shapes and the club are gone from the memory" % all)
+	ok(main.story.cold.rooms != null, "the cold room is not, till he has left the lift")
+	c._meets()
+	await step()
+	ok(main.story.cold.rooms == null and main.story.cold.her == null, "then it is")
+	main.begin("street", main.story.CLUB)
+	var club := await till(func(): return main.story.club.part >= 2, 4.0)
+	ok(club and main.story.club.rooms.visible and main.story.club.guests.size() == 4 and shapes.call() == all, "from Pause to the club: it is all there again")
+	main.begin("street", main.story.COLD)
+	ok(await till(func(): return main.story.cold.part >= 2, 4.0) and main.story.cold.rooms.visible and main.story.cold.her != null, "to the cold room too")
+	await again()
+	main.begin("street")
+	await step()
+	ok(main.street.visible and shapes.call() == all and main.street._houses.all(func(m): return m.mesh != null) and main.street.post.mesh != null, "and the street")
 
 
 func _nothing_hangs() -> void:

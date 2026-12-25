@@ -17,6 +17,7 @@ var air: Environment
 var town := ShaderMaterial.new()
 var _houses: Array[MeshInstance3D] = []
 var _open := false
+var resting := false # its shapes are not in the memory: rest()
 var stands := ShaderMaterial.new() # lamp posts, bins and the like
 var leaves: Array[MeshInstance3D] = [] # the two doors of The Lantern, each at its hinge
 var post: MeshInstance3D # the brass post its doorman tears out, and the rope that hangs on it
@@ -57,12 +58,26 @@ func fit(p: Vector3) -> Vector3:
 ## Indoors there is no sky: one looks through a wall into the dark.
 func enter() -> void:
 	super()
+	rest(false)
 	air.background_mode = Environment.BG_SKY
 
 
 func leave() -> void:
 	super()
 	air.background_mode = Environment.BG_COLOR
+
+
+## Its houses are the biggest thing in the game: while he is under the ground for good they are let go, and read again when he comes
+## back up, by whatever way (main.gd go()).
+func rest(yes: bool) -> void:
+	if yes == resting:
+		return
+	resting = yes
+	var all: Node3D = null if yes else load("res://assets/street/street.glb").instantiate()
+	for mi: MeshInstance3D in get_node("Houses").find_children("*", "MeshInstance3D", true, false):
+		mi.mesh = null if yes else (all.get_node(get_node("Houses").get_path_to(mi)) as MeshInstance3D).mesh
+	if all != null:
+		all.free()
 
 
 func tick(_delta: float, hero: Node3D) -> void:
@@ -79,6 +94,7 @@ func build() -> void:
 	stands.shader = load("res://shaders/stands.gdshader")
 	_ground()
 	var all: Node3D = load("res://assets/street/street.glb").instantiate()
+	all.name = "Houses"
 	add_child(all)
 	for mi: MeshInstance3D in all.find_children("*", "MeshInstance3D", true, false):
 		mi.material_override = stands if String(mi.name).begins_with("p") else town

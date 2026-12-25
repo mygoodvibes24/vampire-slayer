@@ -105,7 +105,7 @@ func setup(m: Node) -> void:
 	main.hero.hurt.connect(func(_d, f, _h): _sparks(main.hero.global_position.lerp(f, 0.3) + Vector3.UP * 1.3))
 
 
-## The rooms, when they are first needed; they stay.
+## The rooms, when they are first needed; they stay till he has left the lift (away()).
 func build() -> void:
 	if rooms != null:
 		return
@@ -120,6 +120,19 @@ func build() -> void:
 	_box.position = Cold.Plan.BOX
 	_box.visible = false
 	rooms.add_child(_box)
+
+
+## As club_fight.gd away().
+func away() -> void:
+	if rooms == null or on():
+		return
+	_took.erase(her)
+	her.queue_free()
+	her = null
+	_shown = null
+	_box = null
+	rooms.queue_free()
+	rooms = null
 
 
 func _who(n: String) -> Node3D:
