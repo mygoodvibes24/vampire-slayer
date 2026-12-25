@@ -5,7 +5,7 @@ A new look from scratch: a dark inked comic book in real 3D. Story, voice, contr
 ## How we work: pictures first
 1. The pictures are drawn first and the owner looks at them. They are in `docs/art/`: `1-lair` to `8-queen` are the scenes, `turn.jpg` is Dominic from all sides.
 2. Then the game is built after them. Every figure and place is held next to its picture until it looks like it, from the game's own camera.
-3. One thing at a time. So far: Dominic, his sword and pistol, the vampire in the long coat, the woman in red, others of both kinds, and Merrow Street with its cars. The other vampires and the places behind The Lantern's door come later.
+3. One thing at a time. So far: Dominic, his sword and pistol, the vampire in the long coat, the woman in red, others of both kinds, Merrow Street with its cars, the doorman, and The Lantern from its hall to the staff door, with Vesper. What is behind the staff door comes later.
 
 ## What is in `comic/`
 The game: a Godot 4.3 project. The older game (`game/`, its `tools/`, checks and trailer) was deleted in December 2026 at the owner's wish; it is in the git history up to commit `d2e49fa`.
@@ -13,6 +13,7 @@ The game: a Godot 4.3 project. The older game (`game/`, its `tools/`, checks and
 - `assets/vampire/`: the vampire (`man.glb`: long coat and short jacket in one file), his pictures, his moves
 - `assets/woman/`: the woman in red (`woman.glb`: hair down and hair up in one file), her pictures, her moves
 - `assets/doorman/`: the doorman of The Lantern (`doorman.glb`), his pictures, his moves
+- `assets/club/`: the rooms of The Lantern and its guests. `assets/vesper/`: Vesper's body and her face; all else of her is the woman's
 - `assets/opening/`: the lair, the road, his motorcycle, the opening's sounds and lettering
 - `assets/street/`: Merrow Street, its cars, its light, its signs
 - `scenes/street.tscn`: the game starts here: down Merrow Street to The Lantern (`scripts/story.gd`). `scenes/fight.tscn`: Dominic against one, then three, then four. Pause also offers the woman in red alone, and two men with two women (`scripts/main.gd` `LOTS`). `scenes/main.tscn`: the three practice dummies. Pause leads from one to the other
@@ -23,7 +24,7 @@ The game: a Godot 4.3 project. The older game (`game/`, its `tools/`, checks and
 - `tests/checks.gd`: what must hold for Dominic. `tests/vamp_checks.gd`: for the vampires, with whole fights played. `tests/woman_checks.gd`: for the woman in red, her two deaths and the mixed group. `tests/street_checks.gd`: for the street, its story and cars, the camera, the hints, Pause, and that one button alone loses the last fight. `tests/controls_checks.gd`: for the buttons and the page that changes them. `tests/doorman_checks.gd`: for the doorman's body and his three moves; `tests/doorman_look.gd` takes his pictures. `tests/bot.gd` plays him there. `tests/look.gd`: pictures and films of any row of button presses
 
 Play it: `godot --path comic`. For the browser: `comic/tools/build_web.sh`, then serve `build/comic/`.
-Check it: `godot --headless --path comic --fixed-fps 60 -s res://tests/checks.gd`, and the same with `vamp_checks.gd`, `woman_checks.gd`, `street_checks.gd`, `controls_checks.gd`, `opening_checks.gd`, `doorman_checks.gd` and `doorfight_checks.gd`
+Check it: `godot --headless --path comic --fixed-fps 60 -s res://tests/checks.gd`, and the same with `vamp_checks.gd`, `woman_checks.gd`, `street_checks.gd`, `controls_checks.gd`, `opening_checks.gd`, `doorman_checks.gd`, `doorfight_checks.gd` and `club_checks.gd`
 
 ## The vampire in the long coat
 - 1.78 m, 13,500 triangles (11,300 with the short jacket). Four at once with Dominic and the street: at most about 55 draw calls and 165,000 triangles.
@@ -54,7 +55,7 @@ Check it: `godot --headless --path comic --fixed-fps 60 -s res://tests/checks.gd
 - A boot that stands stays where it is. Where a blow takes him too far from it he puts it right with a quick step (`FAR_OFF` in `doorman.gd`) rather than drag it.
 - While he holds Dominic up or throws him the camera goes round to their side and a little back (`round_`, `back`), and stays there afterwards (`stays_round`).
 - His moves and Dominic's (`ref_lifted`, `ref_flung`, `ref_flung_dead`, `ref_door_stab`) are in `tools/ref_moves.gd`.
-- **For the club**: set `story.door.next` to a Callable and it is called when Dominic walks through the doors, in place of the end card; the signal `entered` says the same. `street.open_doors(k)` moves the doors, `club_party` is playing in full by then.
+- **What comes after**: `story.door.next` is called when Dominic walks through the doors, in place of the end card: it leads into the club; the signal `entered` says the same. `street.open_doors(k)` moves the doors, `club_party` is playing in full by then.
 - `tests/door_bot.gd` plays it in seven ways (good, ordinary, only light cuts, only the gun, running away, standing still, in rage); `tests/doorfight_checks.gd` uses it, and so does the bot of the street's checks.
 - Budget: at most about 40 draw calls and 155,000 triangles.
 - **The way there.** Once the street is his the line "The door. Go into The Lantern" comes back every nine seconds
@@ -76,6 +77,21 @@ Check it: `godot --headless --path comic --fixed-fps 60 -s res://tests/checks.gd
   short step (`falls` in doorman.gd); it never snaps into place.
 - **Try other seeds.** One seed of tests/doorfight_checks.gd passed while others found the corner cases above.
   After a change to his moves run it with four or five.
+
+## Inside The Lantern
+- The hall, the curtain, the dance floor, the scene with Vesper, two fights, the staff door. After pictures 5 and 6. From Pause: "The club". Struck down, he begins again at the wave he was in, without the scene.
+- `scripts/club_fight.gd` stages it, part after part (`enum`: dark, hall, look, cross, scene, fight, breath, way, done). `scripts/club.gd` builds the rooms (`Club.AT`: they lie 450 m east of the street; `Club.out` and `Club.within` go between their metres and the world's), `scripts/club_plan.gd` says what is solid and is written by `make/club/club.py`. z = 0 is the curtain, the floor lies at z 5 to 19, the stage at 22.
+- **The black comes first.** Two pictures are drawn black, then the rooms, Vesper and the vampires are made, then all of it is drawn four times behind the black (`peep`), so that nothing has to be made ready later. Whatever is added to the club belongs into that same black.
+- **The guests** (`scripts/crowd.gd`, `shaders/crowd.gdshader`, `make/club/crowd.py`): four figures without bones, cut from the vampire's and the woman's bodies, each once for near and once for far; the shader makes them dance, stand and turn, and paints faces, necklines and hands. Three kinds of them in few draw calls: those one passes, a dark row before the stage, and three seen from behind in the picture from the curtain. Whoever is within 2.5 m of the camera or between it and a vampire is not drawn. Nobody can touch or hurt them.
+- **The crossing.** He only walks. Those beside him stop, then all of them, then they close the way behind him.
+- **Vesper** has the woman's bones and all the woman's moves, so she can be fought: `characters.gd` "vesper". `make/vesper/vesper.py` reshapes the woman's body, `make/vesper/face.py` draws her face over the woman's. In vertex alpha below a half is the white streak in her hair and the bare skin of her neckline. Two moves are her own, `ref_idle_vesper` and `ref_hush_vesper`: after a change `tools/bake_moves.gd -- --who=vesper`.
+- **Her scene**: ten seconds, five pictures (`SHOTS`), any button ends it after 0.4 s. Then she stands on her stage while they fight, nobody can aim at her, and when the last one falls she goes out by the staff door (`WAY_OUT`).
+- **The fights** (`WAVES`): never more than four at him. Who falls once finds the same again, who falls twice in one wave finds them slower to see through him and weaker, and is told once what to do. The tables break.
+- **The music**: `club_wall` comes through the curtain, `club_party` is the same tune in the room, `music_stop` and silence as she lifts her hand, `club_fight` till the last one falls.
+- **What comes after**: `story.club.next`, called at the staff door in place of the end card.
+- `tests/club_checks.gd` plays it all: with thumbs, with keys and mouse, with a controller, with buttons of one's own, and once without a break from the last fight of the street. `tests/club_bot.gd` plays him. `tests/club_look.gd` takes pictures of any part of it, or a film.
+- Budget: at most 150 draw calls and 250,000 triangles; it takes about 70 and 225,000.
+- To rebuild (Python with bpy): `make/club/club.py assets/club scripts/club_plan.gd`, `make/club/crowd.py assets/club/crowd.glb`, `make/vesper/face.py assets/vesper`, `make/vesper/vesper.py assets/vesper/vesper.glb`, all from `comic/`.
 
 ## Merrow Street
 - After the story's third picture, with the layout and sizes of the live game's street and nothing of its models. Coordinates: he walks along +Z, his left is +X; the road is 18 m wide, house fronts at 13 m; he may walk from z -101 to 46; Canal Street crosses at -56; The Lantern's door is at (12, 32) on his left; the cathedral and the moon stand at the end.
