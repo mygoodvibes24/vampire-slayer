@@ -24,7 +24,7 @@ The game: a Godot 4.3 project. The older game (`game/`, its `tools/`, checks and
 - `tests/checks.gd`: what must hold for Dominic. `tests/vamp_checks.gd`: for the vampires, with whole fights played. `tests/woman_checks.gd`: for the woman in red, her two deaths and the mixed group. `tests/street_checks.gd`: for the street, its story and cars, the camera, the hints, Pause, and that one button alone loses the last fight. `tests/controls_checks.gd`: for the buttons and the page that changes them. `tests/doorman_checks.gd`: for the doorman's body and his three moves; `tests/doorman_look.gd` takes his pictures. `tests/bot.gd` plays him there. `tests/look.gd`: pictures and films of any row of button presses
 
 Play it: `godot --path comic`. For the browser: `comic/tools/build_web.sh`, then serve `build/comic/`.
-Check it: `godot --headless --path comic --fixed-fps 60 -s res://tests/checks.gd`, and the same with `vamp_checks.gd`, `woman_checks.gd`, `street_checks.gd`, `controls_checks.gd`, `opening_checks.gd`, `doorman_checks.gd`, `doorfight_checks.gd` and `club_checks.gd`
+Check it: `godot --headless --path comic --fixed-fps 60 -s res://tests/checks.gd`, and the same with `vamp_checks.gd`, `woman_checks.gd`, `street_checks.gd`, `controls_checks.gd`, `opening_checks.gd`, `doorman_checks.gd`, `doorfight_checks.gd`, `club_checks.gd` and `cold_checks.gd`
 
 ## The vampire in the long coat
 - 1.78 m, 13,500 triangles (11,300 with the short jacket). Four at once with Dominic and the street: at most about 55 draw calls and 165,000 triangles.
@@ -92,6 +92,21 @@ Check it: `godot --headless --path comic --fixed-fps 60 -s res://tests/checks.gd
 - `tests/club_checks.gd` plays it all: with thumbs, with keys and mouse, with a controller, with buttons of one's own, and once without a break from the last fight of the street. `tests/club_bot.gd` plays him. `tests/club_look.gd` takes pictures of any part of it, or a film.
 - Budget: at most 150 draw calls and 250,000 triangles; it takes about 70 and 225,000.
 - To rebuild (Python with bpy): `make/club/club.py assets/club scripts/club_plan.gd`, `make/club/crowd.py assets/club/crowd.glb`, `make/vesper/face.py assets/vesper`, `make/vesper/vesper.py assets/vesper/vesper.glb`, all from `comic/`.
+
+## Behind the staff door: the kitchen, the cold room, the lift
+- After picture 7. From Pause: "The cold room". `story.club.next` leads here; what follows at the foot of the lift is `story.cold.next`, and without it the card "Below the club".
+- `scripts/cold_fight.gd` stages it, part after part (`enum`: dark, kitchen, pull, opens, look, among, fight, way, lift, done). `scripts/cold.gd` builds the rooms (`Cold.AT`, 550 m east), `make/cold/cold.py` makes them and writes `scripts/cold_plan.gd`: what is solid, where the coffins, lamps and doors are.
+- **What a chapter indoors shares**: `scripts/chapter.gd` (black, what is said and said again, the arrow, scenes, music, who is there) under `club_fight.gd` and `cold_fight.gd`; `scripts/indoors.gd` (solid things, the ring round a fight) under `club.gd` and `cold.gd`. The next chapter begins with these two.
+- **Light**: no lamp is a real one. `cold.gdshaderinc` knows how far each is lit; `night` puts all of it out, `flash` lights it by the sparks of a blow. In the dark he and the vampires keep an edge (`night` in `ink.gdshader` and `vamp.gdshaderinc`), and they their eyes, never smaller than a few pixels.
+- **Those who sleep** (`vampire.gd` `asleep`, `perch`, `lids`): no breath, no sway, the head comes round after him. One stab beside the box ends one of them (`ref_door_stab`), and whom he has stabbed stays dead when he falls and begins again. A shot, a kick or a stab wakes the others at once; else they wake when he is past the middle, or after 15 s.
+- **The lamps go out** once in each fight: when two are left, or after 15 s, and not while a blow is on its way. For 4 s only one strikes at a time, none in the first second, and none from outside the picture unless he was heard 0.6 s before.
+- **How hard**: `LASTS` is how much more they can take than on the street, `PRESS` how closely they come. After the second fall `wise` and `mild` go down. `tests/cold_runs.gd` plays it with three kinds of players and prints how long and how close it was: run it after every change to either.
+- **The camera** may stand behind a wall: every face is seen from inside only. Whatever would still be drawn between it and him is cut away (`cold.gdshader`: `him`, `opened`).
+- `tests/cold_checks.gd` plays it all; `tests/cold_look.gd` takes pictures.
+
+## The download
+- `tools/build_web.sh` prints what a player fetches and fails above 54 MB, or 28 MB packed. The data goes as `game0.wasm`; if the host does not give it whole, the page fetches `game-data.json`, the same as text (`WEB_TEXT_COPY=0` leaves it out).
+- `tools/bake_moves.gd` keeps only the keys a move needs. Bake single moves with `--moves=`: baking all of them again changes some that are finished.
 
 ## Merrow Street
 - After the story's third picture, with the layout and sizes of the live game's street and nothing of its models. Coordinates: he walks along +Z, his left is +X; the road is 18 m wide, house fronts at 13 m; he may walk from z -101 to 46; Canal Street crosses at -56; The Lantern's door is at (12, 32) on his left; the cathedral and the moon stand at the end.

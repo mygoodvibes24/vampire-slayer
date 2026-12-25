@@ -115,6 +115,15 @@ void fragment() {
 	c = mix(c, red * (0.22 + 1.2 * sqrt(pic)), r1 * max(ink, night));
 	c = mix(c, blue * (0.18 + 1.1 * sqrt(pic)), r2 * max(ink, night) * 0.9);
 	c = mix(c, face * 1.7 * eyes, burns);
+	if (night > 0.0 && front > 0.5) { // in the dark they are what one sees of him: never smaller than a stroke of the pen
+		vec2 e = (UV - vec2(UV.x < 0.5 ? lid_at.x : lid_at.y, lid_at.z)) / lid_size;
+		vec2 one = vec2(length(vec2(dFdx(e.x), dFdy(e.x))), length(vec2(dFdx(e.y), dFdy(e.y)))); // a pixel of the picture
+		vec2 big = max(vec2(0.62, 0.55), 1.5 * one);
+		float d = length(e / big);
+		float on = (1.0 - lids) * night * eyes;
+		c = mix(c, vec3(0.95, 0.05, 0.02), (1.0 - smoothstep(0.85, 1.05, d)) * on);
+		c = mix(c, vec3(1.0, 0.62, 0.30), (1.0 - smoothstep(0.30, 0.50, d)) * on);
+	}
 	cut(c, wound0, wound_dir0);
 	cut(c, wound1, wound_dir1);
 #ifdef BURNING
