@@ -14,6 +14,7 @@ uniform vec3 blue : source_color = vec3(0.42, 0.60, 0.80);
 uniform float gain = 1.25;
 uniform float strokes = 62.0; // to a metre
 uniform float night = 0.0; // the lamps are out (cold.gd): black but for his edge
+uniform vec3 bars = vec3(0.0); // going down in the lift (cold_fight.gd): how much lies in shadow, how far the bars of light ran down him, how bright
 global uniform float fury;
 varying vec3 wn;
 varying vec3 wp;
@@ -42,6 +43,10 @@ void fragment() {
 	float stroke = mix(1.0, mix(step(0.5, band), mix(drawn, band, smoothstep(0.30, 0.55, w)), cloth), step(k, 0.30) * step(-0.16, k));
 	float light = max(lit * stroke, 0.42 * stroke * edge(-0.16, k) * (1.0 - lit));
 	vec3 c = pic * gain * mix(vec3(0.24, 0.13, 0.15), mix(vec3(0.80, 0.70, 0.68), vec3(1.15, 1.05, 1.0), bright), light);
+	if (bars.x > 0.0) {
+		float in_it = edge(0.60, abs(fract((wp.y + bars.y) / 0.62 + 0.10 * n.x) - 0.5) * 2.0) * bars.z;
+		c *= mix(1.0, 0.34 + 0.92 * in_it, bars.x);
+	}
 	float rim = 1.0 - max(dot(n, v), 0.0);
 	// (a narrow edge, never a patch: only this near the outline, which a broad side half turned away is not; nor where a
 	// limb lies close by. How near: what is left of the turn to the outline, by how fast it turns here)

@@ -8,7 +8,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."
 from kit import *
 
 OUT, PLAN = sys.argv[1], sys.argv[2]
-TILE, STEEL, HOLLOW, TUBE, ICE, EXIT, GAP, CAGE, SHADE, BULB, CHINA, PLASTER, RUBBER, NOTE, REDLAMP, LINER = range(40, 56)
+TILE, STEEL, HOLLOW, TUBE, ICE, EXIT, GAP, CAGE, SHADE, BULB, CHINA, PLASTER, RUBBER, NOTE, REDLAMP, LINER, SHAFT, FLAME = range(40, 58)
 STEEL_, DULL, PALE, DARK, INK = (0.36, 0.40, 0.45), (0.22, 0.25, 0.29), (0.60, 0.65, 0.68), (0.13, 0.15, 0.18), (0.03, 0.035, 0.045)
 WHITE, SNOW, COPPER = (0.74, 0.76, 0.76), (0.86, 0.92, 0.96), (0.42, 0.26, 0.18)
 rng = np.random.default_rng(7)
@@ -364,9 +364,30 @@ floor = Mesh()
 flat(floor, -KIT[0], KIT[0], KIT[1], -WALL, 0.0)
 flat(floor, da, db, -WALL, 0, 0.0)
 flat(floor, -ROOM[0], ROOM[0], 0, ROOM[2], 0.0)
-flat(floor, la, lb, ROOM[2], LIFT[3], 0.0)
+below = Mesh()  # the lift's own floor, which goes down with him
+flat(below, la, lb, ROOM[2], LIFT[3], 0.0)
+# round the lift, seen through its wires as it goes down: the shaft (cold.gdshader lets it run past)
+shaft = Mesh()
+sa, sb, s0, s1 = la - .32, lb + .32, ROOM[2] + .01, LIFT[3] + .3
+wall(shaft, (sb, s0), (sb, s1), -.4, LIFT[4] + .4, SHAFT, (0.40, 0.42, 0.44))
+wall(shaft, (sa, s1), (sa, s0), -.4, LIFT[4] + .4, SHAFT, (0.40, 0.42, 0.44))
+shaft.face([(sa, -.4, s0), (sb, -.4, s0), (sb, LIFT[4] + .4, s0), (sa, LIFT[4] + .4, s0)], SHAFT, (0.44, 0.46, 0.48))
+radio = Mesh()  # his radio, in the left hand's space: its foot in the palm, its front towards +z
+f = Frame((0, 0, 0), (1, 0, 0), (0, 0, 1))
+radio.box(f, -.029, .029, -.06, .085, -.016, .016, STEEL, (0.30, 0.33, 0.36), skip="")
+radio.box(f, -.022, .022, .015, .070, .018, .021, PLAIN, (0.03, 0.03, 0.035), skip="k")
+for v in (.028, .042, .056):
+    radio.box(f, -.018, .018, v - .003, v + .003, .021, .023, PLAIN, (0.24, 0.26, 0.28), skip="k", lines=False)
+radio.bar((-.020, .085, 0), (-.020, .165, 0), .009, PLAIN, (0.03, 0.03, 0.035))
+radio.box(f, .016, .023, .070, .077, .018, .022, REDLAMP, (1, .1, .06), skip="", lines=False)
+candle = Mesh()
+candle.lathe((0, 0, 0), [[.035, 0], [.032, .16], [0, .165]], 8, FLAME, (0.85, 0.60, 0.34), smooth=True)
+candle.lathe((0, .175, 0), [[0, 0], [.022, .035], [.014, .08], [0, .13]], 8, FLAME, (1, 0.93, 0.66), smooth=True)
+candle.disc((0, -.002, 0), (0, 1, 0), .42, 12, FLAME, (0.20, 0.085, 0.03))
+candle.box(f, -.45, .45, -.10, -.004, -.45, .45, FLAME, (0.055, 0.024, 0.012), skip="t", lines=False)
 
-meshes = {"Kitchen": kit, "Room": room, "Lift": lift, "Door": door, "Gate": gate, "Lever": lever, "Lamp": lamp, "Floor": floor}
+meshes = {"Kitchen": kit, "Room": room, "Lift": lift, "Door": door, "Gate": gate, "Lever": lever, "Lamp": lamp, "Floor": floor,
+          "Below": below, "Shaft": shaft, "Radio": radio, "Candle": candle}
 write_glb(os.path.join(OUT, "cold.glb"), meshes)
 for n, m in meshes.items():
     print("%-8s %6d triangles" % (n, m.tris()))

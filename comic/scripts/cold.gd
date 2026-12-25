@@ -17,6 +17,14 @@ var cone_mat := ShaderMaterial.new()
 var kitchen: MeshInstance3D
 var room: MeshInstance3D
 var lift: MeshInstance3D
+var shaft: MeshInstance3D
+var radio: MeshInstance3D # in his hand, going down
+var candle: MeshInstance3D
+var lift_mat: ShaderMaterial # what stays with him while the rest goes up
+var floor_mat: ShaderMaterial
+var floor_: MeshInstance3D
+var gone := 0.0 # metres the lift has gone down
+var bars := Vector3.ZERO # cold.gdshader
 var door: MeshInstance3D
 var lever: MeshInstance3D
 var gates: Array[MeshInstance3D] = []
@@ -82,11 +90,24 @@ func build() -> void:
 	door = all.find_child("Door", true, false)
 	lever = all.find_child("Lever", true, false)
 	lever.position = Plan.SWITCH
-	(all.find_child("Floor", true, false) as MeshInstance3D).material_override = ground
+	floor_ = all.find_child("Floor", true, false)
+	(all.find_child("Below", true, false) as MeshInstance3D).material_override = ground
+	lift_mat = mat.duplicate()
+	floor_mat = ground.duplicate()
+	floor_.material_override = floor_mat
+	shaft = all.find_child("Shaft", true, false)
+	radio = all.find_child("Radio", true, false)
+	candle = all.find_child("Candle", true, false)
+	for mi: MeshInstance3D in [lift, shaft, radio, candle]:
+		mi.material_override = lift_mat
+	for mi: MeshInstance3D in [shaft, radio, candle]:
+		mi.visible = false
 	var g: MeshInstance3D = all.find_child("Gate", true, false)
 	var other := g.duplicate() as MeshInstance3D
 	g.get_parent().add_child(other)
 	gates = [g, other]
+	for x in gates:
+		x.material_override = lift_mat
 	g.position = Plan.GATE - Vector3(Plan.GATE_WIDE * 0.5, 0, 0)
 	other.position = Plan.GATE + Vector3(Plan.GATE_WIDE * 0.5, 0, 0)
 	other.rotation.y = PI
@@ -105,7 +126,7 @@ func build() -> void:
 
 
 func _mats() -> Array:
-	return [mat, ground, lamp_mat, cone_mat, air_mat]
+	return [mat, ground, lamp_mat, cone_mat, air_mat] + ([lift_mat, floor_mat] if lift_mat != null else [])
 
 
 func _three(mesh: Mesh, m: ShaderMaterial) -> MultiMeshInstance3D:
@@ -140,8 +161,9 @@ func _cold_air() -> void:
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
 	mm.use_custom_data = true
-	mm.mesh = PlaneMesh.new() # (2 by 2)
-	(mm.mesh as PlaneMesh).size = Vector2(2, 2)
+	var flat := PlaneMesh.new()
+	flat.size = Vector2(2, 2)
+	mm.mesh = flat
 	mm.instance_count = 2 + PUFFS
 	for i in mm.instance_count:
 		mm.set_instance_transform(i, Transform3D(Basis().scaled(Vector3.ZERO), Vector3.ZERO))
@@ -179,13 +201,34 @@ func _breathe(delta: float) -> void:
 			air.multimesh.set_instance_custom_data(2 + i, Color(1, _puffs[i][2], _puffs[i][3], 0))
 
 
+# ---------------------------------------------------------------- the lift
+## It stands where it is and the rooms go up past it: `m` metres it has gone down, `deep` in all.
+func sink(m: float, deep := 23.0) -> void:
+	if m == gone and m == 0.0:
+		return
+	gone = m
+	for o: Node3D in [room, floor_, lamps, cones, air]:
+		o.position.y = m
+		o.visible = m < 5.0
+	door.position.y = m
+	door.visible = m < 5.0
+	for q: ShaderMaterial in [mat, floor_mat, lamp_mat, cone_mat, air_mat]:
+		q.set_shader_parameter("at", AT + Vector3.UP * m)
+	lift_mat.set_shader_parameter("gone", m)
+	lift_mat.set_shader_parameter("deep", deep)
+	shaft.visible = m > 0.0
+	candle.visible = m > deep - 4.0
+	candle.scale = Vector3.ONE * 1.5
+	candle.position = Vector3(0.45, 0.95 + m - deep, -1.0)
+
+
 # ---------------------------------------------------------------- what moves
 ## The cold room's door slides aside, to his left.
 func open_door(k: float) -> void:
 	if k > 0.0 and open == 0.0:
 		_runs = AIR_FOR
 	open = k
-	door.position = Plan.DOOR + Vector3(smoothstep(0.0, 1.0, k) * (Plan.DOOR_WIDE + 0.02), 0, 0)
+	door.position = Plan.DOOR + Vector3(smoothstep(0.0, 1.0, k) * (Plan.DOOR_WIDE + 0.02), gone, 0)
 	_block(_shut_door, k < 0.7)
 
 
@@ -223,6 +266,7 @@ func light(who: Array, yes := true) -> void:
 			m.set_shader_parameter(k[0], k[1] if yes else null)
 		if not yes:
 			m.set_shader_parameter("night", null)
+			m.set_shader_parameter("bars", null)
 	_shown_night = -1.0
 
 
@@ -242,6 +286,10 @@ func tick(delta: float, _hero: Node3D) -> void:
 		for k in [["tubes", tubes], ["lamps", lit], ["cage", cage], ["night", night], ["flash", flash], ["flash_at", flash_at]]:
 			m.set_shader_parameter(k[0], k[1])
 	mat.set_shader_parameter("opened", opened())
+	lift_mat.set_shader_parameter("bars", bars)
+	for i in his:
+		if i < _inks.size():
+			_inks[i].set_shader_parameter("bars", bars)
 	# (in a scene the picture is made as it is to be: nothing is cut out of it)
 	var eye := get_viewport().get_camera_3d() if visible else null
 	mat.set_shader_parameter("him", within(_hero.global_position) if eye != null and eye.name == "Camera" else Vector3(0, -99, 0))
@@ -279,6 +327,9 @@ func dark_again() -> void:
 	flash = 0.0
 	_runs = 0.0
 	_puffs.clear()
+	bars = Vector3.ZERO
+	radio.visible = false
+	sink(0.0)
 	open_door(0.0)
 	open_gate(0.0)
 	pull(0.0)

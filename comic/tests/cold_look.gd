@@ -3,7 +3,7 @@ extends SceneTree
 ##   godot --path comic --rendering-driver opengl3 --fixed-fps 60 -s res://tests/cold_look.gd -- out=/tmp/x size=844x390 do="kitchen:1 at:-0.3,-1.6,0 pull:0.5 lit:2 look:0.8 among:1.5,3.5,0.4 fight:1 wait:2 dark:1 way: eye:0,8,4,1,0,4,60"
 ## `kitchen:s` s seconds into it; `at:x,z,yaw` he stands there; `pull:s` s seconds after his hand goes to the switch; `lit:s` so
 ## long after it is thrown; `look:s` the picture from the threshold; `among:x,z,yaw`; `fight:s` begun again as after a fall; `wakes:s`
-## s seconds after they begin to wake; `dark:s` s seconds after the lamps go; `way:` it is won; `stab:s`; `wait:s`: s seconds more;
+## s seconds after they begin to wake; `dark:s` s seconds after the lamps go; `way:` it is won; `ride:s` s seconds into the lift's scene; `stab:s`; `wait:s`: s seconds more;
 ## `eye:x,y,z,x,y,z,lens`: from there to there. `touch=1`: a phone.
 var o := {"out": "/tmp/cold", "size": "844x390", "do": "kitchen:1", "touch": "1", "seed": "5"}
 var main: Node
@@ -112,6 +112,11 @@ func _run() -> void:
 				while c.part != c.WAY:
 					await process_frame
 				await _wait(0.5)
+			"ride": # `ride:s`: the lift, s seconds into its scene
+				if c.part != c.LIFT:
+					c._go_down()
+				while c._t < p[0] and c.part == c.LIFT:
+					await process_frame
 		await _take(k[0])
 	quit()
 

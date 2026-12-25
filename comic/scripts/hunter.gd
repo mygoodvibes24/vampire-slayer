@@ -172,7 +172,7 @@ func think(delta: float) -> void:
 		_speed = move_toward(_speed, 0.0, delta * 12.0)
 		v.walk(Vector3(sin(v.model.rotation.y), 0, cos(v.model.rotation.y)), _speed, delta)
 		return
-	if pack.in_dark and pack.still > 0.0: # (the lamps have just gone: only his eyes, and they do not move)
+	if (pack.in_dark or pack.stares) and pack.still > 0.0: # (the lamps have just gone: only his eyes, and they do not move)
 		_speed = 0.0
 		v.stand_to(hero.global_position, w.turn * 0.4, delta)
 		return

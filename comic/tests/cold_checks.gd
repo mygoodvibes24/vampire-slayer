@@ -29,6 +29,13 @@ var early := 0 # blows begun in its first second
 var together := 0 # pictures with two blows at once
 var unheard := [] # blows by one who was not in the picture and not heard 0.6 s before
 var dark_blows := 0
+var _was_out := -1.0
+var darks := 0 # how often the lamps went
+var faced := 0 # and one of them was in the picture then
+var unfaced := ""
+var taught := 0 # pictures of the dark with words or a ring round a button
+var crept := 0.0 # metres anybody went in its first second
+var _stood_at := {}
 var _heard := {} # who -> when he last hissed
 var _strikes := {}
 var _clock := 0.0
@@ -82,6 +89,9 @@ func _run() -> void:
 	ok(cut < behind * 0.03, "and seldom has something to be cut away for that (%d of them)" % cut)
 	ok(most_alive <= 3, "never more than three at him (%d)" % most_alive)
 	ok(dark_blows > 0 and early == 0, "in the dark nobody strikes in the first second (%d blows in it all told)" % dark_blows)
+	ok(crept < 0.25, "nor goes a step (%.2f m)" % crept)
+	ok(darks > 15 and faced == darks, "whenever the lamps go one of them is in the picture (%d of %d%s)" % [faced, darks, unfaced])
+	ok(taught == 0, "and nothing is taught while it is dark (%d pictures)" % taught)
 	ok(together == 0, "nor two at once (%d pictures)" % together)
 	ok(unheard.is_empty(), "and whoever strikes there is in the picture, or was heard 0.6 s before %s" % [unheard])
 	ok(most[0] <= DRAWS, "at the most %d draw calls (%s; at most %d)" % [most[0], most[2], DRAWS])
@@ -116,6 +126,23 @@ func watch() -> void:
 	var live: Array = main.vampires.filter(func(v): return v.alive())
 	if c.part == c.FIGHT:
 		most_alive = maxi(most_alive, live.size())
+	if c.out >= 0.0 and _was_out < 0.0: # the lamps have just gone
+		darks += 1
+		faced += 1 if main.vampires.any(func(v): return v.alive() and main.cam.shows(v)) and c._turning < c.OUT_TURN else 0
+		if faced < darks and unfaced == "":
+			unfaced = "; first after %.1f s of turning: %s" % [c._turning, live.map(func(v): return [v.name, v.state, main.cam.shows(v), c._faces_him(v), c.Cold.within(v.global_position).snapped(Vector3.ONE * 0.1), v == main.cam._heed, v == c._shown])]
+		_stood_at.clear()
+		for v in live:
+			_stood_at[v] = v.global_position
+	_was_out = c.out
+	if c.out > 0.1:
+		taught += 1 if words() != "" or main.touch.show_me != "" else 0
+		if c.out < 0.9:
+			for v in live:
+				if v.state != v.STAND: # (whom he strikes there is driven back)
+					_stood_at.erase(v)
+				if _stood_at.has(v):
+					crept = maxf(crept, _stood_at[v].distance_to(v.global_position))
 	if c.out >= 0.0:
 		var at_it: Array = live.filter(func(v): return v.state in [v.ATTACK, v.BITE])
 		together += 1 if at_it.size() > 1 else 0
@@ -308,9 +335,11 @@ func _kitchen() -> void:
 	ok(c.rooms.tubes == Vector3.ZERO and c.rooms.lit == Vector3.ZERO and c.rooms.cage == 0.0 and c.rooms.open == 0.0, "no lamp burns, and the way on is shut")
 	await till(func(): return words() != "", 4.0)
 	ok(words() == "The lift is gone. Find the power" and c.pointer.on, "\"%s\"" % words())
-	await wait(22.0)
+	await wait(2.0)
+	ok(c.hud.mark == null, "no arrow over the switch yet: its little red lamp shows it")
+	await wait(20.0)
 	ok(c.told.get("The lift is gone. Find the power", 0) >= 3 and c.part == c.KITCHEN, "said again and again while he does nothing (%d times)" % c.told.get("The lift is gone. Find the power", 0))
-	ok(c.hud.mark != null and c.pointer.side == 0.0, "an arrow stands over the switch when it is in the picture")
+	ok(c.hud.mark != null and c.pointer.side == 0.0, "who stands about gets an arrow over it")
 	main.cam.snap_behind(PI)
 	await wait(0.5)
 	ok(c.pointer.side != 0.0 and c.hud.mark == null, "and one at the edge points to it when it is not")
@@ -416,10 +445,10 @@ func _sleepers() -> void:
 	var stand := l.all(func(v): return absf(v.global_position.y - 0.16) < 0.001 and c.Cold.within(v.global_position).x > 4.2)
 	ok(stand, "each in his box")
 	var v: Node3D = main._who("w1")
-	h.place(v.home + Vector3(-1.9, 0, -1.3), 0.0)
+	h.place(v.home + Vector3(-1.9, 0, -1.6), 0.0) # (never past the middle, where they wake: that is 3.6 m now, it was 4.45)
 	await wait(2.5)
 	var a: float = v._look.x
-	h.place(v.home + Vector3(-1.9, 0, 1.2), 0.0)
+	h.place(v.home + Vector3(-1.9, 0, 0.8), 0.0)
 	await wait(0.15)
 	var quick: float = absf(v._look.x - a)
 	await wait(2.5)
@@ -434,18 +463,46 @@ func _they_wake() -> void:
 	var t := 0.0
 	var eyes := -1.0
 	var others := true
+	var saw := 0.0
+	var all_open := 0.0
+	var turned := true
 	while t < 14.0 and c.part == c.AMONG:
 		go(at(1.2, 8.0) - h.global_position)
 		await step()
 		t += TICK
 		if eyes < 0.0 and c.her._lids < 1.0:
 			eyes = here().z
+		if c.her._lids <= 0.0 and c.part == c.AMONG:
+			all_open += TICK
+			saw += TICK if main.cam.shows(c.her) else 0.0
+		if c._wakes > 0.3 and c.part == c.AMONG:
+			turned = turned and h.velocity.normalized().dot((at(1.2, 8.0) - h.global_position).normalized()) > 0.8
 		if c._wakes >= 0.0 and c.part == c.AMONG:
 			others = others and main._who("m0")._lids == 1.0 and main._who("w1")._lids == 1.0
 	go(Vector3.ZERO)
 	ok(eyes > c.MIDDLE - 0.05 and eyes < c.MIDDLE + 0.3, "past the middle the second woman's eyes open (%.1f m)" % eyes)
 	ok(others and c.part == c.FIGHT, "the others' not yet; then they wake")
-	ok(c.rooms.ringed and words() == "They wake", "and he cannot leave: \"%s\"" % words())
+	ok(saw > 0.3 and saw > all_open * 0.85, "open they are seen: the picture has come round to her before anybody stirs (%.2f s of %.2f)" % [saw, all_open])
+	ok(turned, "while it turns he goes on the way he went")
+	# (the words "They wake" are gone: the critic's review 16, the growl and the picture say it)
+	ok(c.rooms.ringed and words() == "", "and he cannot leave; nothing is written over it")
+	# a thumb that steers the picture keeps it
+	await among(0.6, 3.3)
+	await wait(0.2)
+	var yaw_: float = main.cam.yaw
+	t = 0.0
+	while t < 4.0 and c.part == c.AMONG:
+		main.cam.since_look = 0.0
+		go(at(0.6, 8.0) - h.global_position)
+		await step()
+		t += TICK
+	go(Vector3.ZERO)
+	ok(absf(wrapf(main.cam.yaw - yaw_, -PI, PI)) < 0.05 and c.part == c.FIGHT and t < 2.2, "a thumb on the picture keeps it where it is, and they wake all the same (%.1f s)" % t)
+	await among()
+	while c.part == c.AMONG:
+		go(at(1.2, 8.0) - h.global_position)
+		await step()
+	go(Vector3.ZERO)
 	var from: Vector3 = h.global_position
 	var up := []
 	t = 0.0
@@ -508,7 +565,7 @@ func _they_wake() -> void:
 	h.safe_t = 99.0
 	await till(func(): return c.part == c.FIGHT, 2.0)
 	await wait(7.0)
-	ok(c._rises.is_empty() and alive().all(func(v): return v.walks_into == 47 and not main.pack.way.solid(v.global_position)), "and nobody stays in his box because he stands before it")
+	ok(c._rises.is_empty() and alive().all(func(v): return v.walks_into == 47 and v.global_position.y < 0.01 and c.Cold.within(v.global_position).x < 3.88), "and nobody stays in his box because he stands before it")
 
 
 func _one_stab() -> void:
@@ -568,7 +625,7 @@ func to_the_dark() -> void:
 	h.safe_t = 99.0
 	await till(func(): return c._rises.is_empty(), 8.0)
 	main.vampires[0].leave()
-	c._t = maxf(c._t, c.OUT_FIRST)
+	c._all_out = maxf(c._all_out, c.OUT_FIRST)
 	await till(func(): return c.out >= 0.0, 6.0)
 
 
@@ -585,10 +642,12 @@ func _lamps_out() -> void:
 		await step()
 		t += TICK
 	busy = alive().filter(func(v): return v.state in [v.ATTACK, v.BITE]).size()
-	ok(t > 14.9 and t < 18.0 and busy == 0, "with three left after %.0f s, and never into a blow that is on its way" % t)
+	# (was: 15 to 18 s into the fight. They can take 1.5 times as much instead of 4 now, so it is over sooner, and the critic's
+	# review 16 ties the lamps to the fight: 10 s after the last has stepped out, or when the first of them dies)
+	ok(c._all_out > 9.9 and c._all_out < 13.0 and busy == 0, "with all three left %.0f s after the last stepped out (%.0f s into it), and never into a blow that is on its way" % [c._all_out, t])
 	await to_the_dark()
 	await step()
-	ok(c.out >= 0.0 and c.out < 0.1 and c.rooms.night == 1.0, "with two left it goes dark sooner")
+	ok(c.out >= 0.0 and c.out < 0.1 and c.rooms.night == 1.0, "when the first of them is dead it goes dark sooner")
 	ok(h.mats[0].get_shader_parameter("night") == 1.0 and main.vampires[1].mat.get_shader_parameter("night") == 1.0 and main.touch.visible and main.touch.modulate.a == 1.0, "he and they are black, the buttons are not")
 	ok(main.pack.most == 1 and main.pack.queue and main.pack.still > 0.9, "one at a time from now on, and none in the first second")
 	await wait(0.4)
@@ -703,8 +762,10 @@ func _the_lift() -> void:
 	var yes := await till(func(): return c.part == c.LIFT, 6.0, bot)
 	go(Vector3.ZERO)
 	ok(yes and not main.touch.visible, "he steps in")
-	yes = await till(func(): return main.story.ended, 25.0)
-	ok(yes and got.size() == 1 and c.hud.black > 0.95, "and it takes him down")
+	await _the_ride()
+	yes = main.story.ended
+	# (was: black at its end. Now the last picture stands behind the card: the gate, and one candle)
+	ok(yes and got.size() == 1 and c.rooms.candle.visible and c._eye.current and c.part == c.DONE, "and it takes him down")
 	var on_card: Array = main.story._card.find_children("*", "Label", true, false).map(func(l): return l.text) + main.story._card.find_children("*", "Button", true, false).map(func(b): return b.text)
 	ok("BELOW THE CLUB" in on_card and "The cold room again" in on_card and "Play it again" in on_card, "\"%s\"" % " ".join(on_card.filter(func(w): return w != "")))
 	await wait(1.4)
@@ -718,6 +779,50 @@ func _the_lift() -> void:
 	ok(got == [1, 2] and not main.story.ended, "whoever builds what lies below puts it there instead of the card (`next`)")
 	c.next = Callable()
 	c.entered.disconnect(hear)
+
+
+## Its scene, picture by picture.
+func _the_ride() -> void:
+	var said := []
+	var t := 0.0
+	var stood: Vector3 = h.global_position
+	var moved := 0.0
+	var seen_ := true
+	var radio := [99.0, 0.0]
+	var up := -1.0
+	var was := 0.0
+	var smooth := true
+	var held := 9.0
+	var lens := []
+	while c.part == c.LIFT and t < 25.0:
+		await step()
+		t += TICK
+		if c.part != c.LIFT:
+			break
+		var now: String = c.hud.told if c.hud._told_t > 0.0 else ""
+		if now != "" and not now in said:
+			said.append(now)
+		moved = maxf(moved, h.global_position.distance_to(stood))
+		var head: Vector3 = h.model.global_transform * (h.anim.bone_at("Head").origin as Vector3) + Vector3.UP * 0.05
+		var q: Vector2 = c._eye.unproject_position(head)
+		seen_ = seen_ and not c._eye.is_position_behind(head) and Rect2(Vector2.ZERO, root.size).has_point(q)
+		if c.rooms.radio.visible:
+			radio = [minf(radio[0], c._t), maxf(radio[1], c._t)]
+			if c._t > 4.0 and c._t < 13.5:
+				held = minf(held, 0.45 - c.rooms.radio.global_position.distance_to(head))
+		if up < 0.0 and c.rooms.gone > 2.5:
+			up = c._t
+		smooth = smooth and c.rooms.gone >= was and c.rooms.gone - was < 0.03
+		was = c.rooms.gone
+		if lens.is_empty() or lens[-1] != c._eye.fov:
+			lens.append(c._eye.fov)
+	ok(said == ["Dom? If that's you, turn round.", "Tess. Where are you?", "Don't come down.", "I mean it, Dom.", "I'm already on my way."], "Tess on the radio: %s" % " / ".join(said))
+	ok(absf(t - c.RIDE) < 0.1, "it lasts %.1f s" % t)
+	ok(lens.size() >= 5 and seen_, "six pictures, his face or the back of his head in each")
+	ok(moved < 0.02, "he stands still in it (%.3f m)" % moved)
+	ok(up > 2.0 and up < 3.4 and smooth and c.rooms.gone > 15.0, "the cold room goes up out of the picture (%.1f s), %.0f metres in all" % [up, c.rooms.gone])
+	ok(radio[0] < 3.2 and radio[1] > 13.0 and held > 0.0, "the radio is in his hand, near his mouth, as long as she talks")
+	ok(h.anim.sheath.mode == h.Sheath.HAND, "his sword is drawn at its end")
 
 
 ## From the staff door to the fight with nothing but keys, or a controller, as they come and with other buttons chosen.
@@ -766,6 +871,21 @@ func _by_hand() -> void:
 		await tap(list.attack[0])
 		await wait(0.8)
 		ok(c.stabbed.has("w1"), "%s: attack is the stab" % way)
+		# the lift: no button ends its scene in the first moments, then any does
+		c._way_on()
+		h.place(at(1.2, 7.6), 0.0)
+		main.cam.snap_behind(0.0)
+		await wait(0.9)
+		await press(ahead, true)
+		var inside := await till(func(): return c.part == c.LIFT, 5.0)
+		await press(ahead, false)
+		await tap(list.attack[0])
+		var early_: bool = c.part == c.LIFT and c._t < 0.4
+		await wait(0.5)
+		await tap(list[which][0])
+		ok(inside and early_ and main.story.ended, "%s: he walks into the lift, and any button skips its scene, but not at once" % way)
+		await again()
+		ok(c.rooms.gone == 0.0 and c.rooms.room.position.y == 0.0 and not c.rooms.radio.visible and not c.rooms.shaft.visible and not h.posed.is_valid(), "%s: begun again all of it is where it was" % way)
 		await tap(list.pause[0])
 		var stood := paused
 		await tap(list.pause[0])

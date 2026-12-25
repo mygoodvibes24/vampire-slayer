@@ -56,6 +56,7 @@ var turns: Array = [] # those whose turn it is
 var since := 9.0 # seconds since the last of them struck out
 var room := 0.0 # seconds left of ROOM
 var in_dark := false # the lamps are out (cold_fight.gd): whoever is not in the picture is heard before every blow, and nobody strikes out of his turn
+var stares := false # they stop and look at him: the lamps are about to go
 var still := 0.0 # seconds in which nobody strikes at all
 var _wait := 0.0
 var _bite_wait := 0.0

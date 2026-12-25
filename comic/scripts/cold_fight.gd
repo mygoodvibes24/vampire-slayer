@@ -32,13 +32,35 @@ const FROM := Vector3(-0.7, 0, 4.2) # where the fight begins again, his face to 
 const PRESS := [2, 0.65, 1.06] # main.gd PRESS
 const OUT_AT := 10.0 # seconds after the last has stepped out the lamps go, or when the first of them dies,
 const OUT_FIRST := 3.0 # but so long after the last has stepped out they still burn
-const OUT_TURN := 1.6 # seconds the picture has to turn to one of them first
+const OUT_TURN := 2.4 # seconds the picture has to turn to one of them first
 const STANDS := 6.0 # seconds he stands about in the dark kitchen till an arrow shows the switch
 const OUT_FOR := 4.0
 const STILL := 1.0 # seconds of it in which nobody strikes
 const WON := 1.4
 const REACHES := 1.7 # metres from the bandages
-const GOES := 2.4 # seconds from the gate to black
+const IN_LIFT := Vector3(1.62, 0, 9.96) # where he stands in it, his face to the gate
+const SETS_OFF := 1.0 # seconds into its scene
+const SPEED := 1.5 # metres a second
+const DRAWS := 14.7
+const NOISE := 13.9 # she is gone: only that is left of her
+const STOPS := 17.1
+const RIDE := 20.0 # seconds in all
+const WORDS := [ # when, how long, what, hers
+	[3.6, 3.2, "Dom? If that's you, turn round.", true],
+	[7.2, 2.1, "Tess. Where are you?", false],
+	[9.8, 1.6, "Don't come down.", true],
+	[11.8, 1.9, "I mean it, Dom.", true],
+	[15.2, 2.0, "I'm already on my way.", false],
+]
+const SHOTS := [ # till when, from, to where, lens, how far it moves meanwhile
+	[3.0, Vector3(0.40, 1.74, 11.25), Vector3(1.42, 1.22, 8.9), 60.0, Vector3(0.05, 0, -0.05)],
+	[7.0, Vector3(1.05, 1.66, 9.28), Vector3(1.60, 1.60, 9.96), 34.0, Vector3(0.05, 0, 0.03)],
+	[9.5, Vector3(0.62, 1.52, 9.55), Vector3(1.50, 1.54, 9.84), 24.0, Vector3(0.03, 0, 0.0)],
+	[14.0, Vector3(1.88, 1.62, 9.26), Vector3(1.60, 1.60, 9.96), 34.0, Vector3(-0.04, 0, 0.02)],
+	[17.0, Vector3(1.00, 1.18, 9.26), Vector3(1.66, 1.50, 9.96), 56.0, Vector3(0.03, 0.03, 0)],
+	[20.0, Vector3(1.00, 1.60, 11.44), Vector3(1.26, 1.36, 8.0), 52.0, Vector3(-0.02, 0, -0.12)],
+]
+const RADIO := Transform3D(Basis(), Vector3(0.0, 0.085, 0.012)) # in his left hand
 
 var rooms: Cold
 var tries := 0
@@ -59,6 +81,7 @@ var _pushed := Vector2.ZERO
 var _awake := 0 # how many there were
 var _all_out := 0.0 # seconds since the last of them stepped out
 var _turning := 0.0
+var _shown: Node3D # whom the picture turns to then
 var _stood := 0.0
 var _rises: Array = [] # [who, when]
 var _took := {} # what each can take elsewhere
@@ -71,7 +94,7 @@ var led = null # what his stick says while he steps up to the switch
 func setup(m: Node) -> void:
 	super(m)
 	name = "ColdFight"
-	tunes = {"dread": ["club_dread", -9.0], "fight": ["club_fight", -11.0]}
+	tunes = {"dread": ["club_dread", -9.0], "fight": ["cold_fight", -9.0]}
 	main.hero.struck.connect(_struck)
 	main.hero.shot.connect(func(_a, b, w, _d, n):
 		if part == AMONG:
@@ -175,7 +198,7 @@ func _enter() -> void:
 ## Where he breathes: in the cold only, faster when he fights.
 func _mouth() -> Array:
 	var h: Node3D = main.hero
-	if h.dead() or part == KITCHEN or part == DARK or part == PULL or Cold.within(h.global_position).z < -0.8:
+	if h.dead() or part in [KITCHEN, DARK, PULL, DONE] or part == LIFT and _t > 4.0 or Cold.within(h.global_position).z < -0.8:
 		return []
 	var head: Transform3D = h.model.global_transform * h.anim.bone_at("Head")
 	var ahead: Vector3 = h.model.global_basis.z.normalized()
@@ -211,12 +234,14 @@ func stop() -> void:
 	main.touch.use = ""
 	main.story.running = false
 	main.pack.in_dark = false
+	main.pack.stares = false
 	main.pack.still = 0.0
 	_silence()
 	if rooms == null: # (away again before they were made)
 		return
 	rooms.night = 0.0
 	rooms.flash = 0.0
+	rooms.dark_again()
 	rooms.tick(0.0, h)
 	for v in _took:
 		v.health_max = _took[v]
@@ -306,10 +331,15 @@ func _pose(delta: float) -> void:
 	var h: Node3D = main.hero
 	h.model.transform = Transform3D(Basis(Vector3.UP, h.heading).scaled(h.model.scale), Vector3.ZERO)
 	h.anim.ride(delta, self, 1.0)
+	if part == LIFT and rooms.radio.visible: # (his fingers round it)
+		h.anim.pistol._fist.pose(0.62, 0.35)
 
 
 ## His right hand goes to the switch and down with it.
 func lay(a: RefCounted, _k: float) -> void:
+	if part == LIFT or part == DONE:
+		_lay_ride(a)
+		return
 	var h: Node3D = main.hero
 	a.mix(a.clips.ref_idle, fposmod(_t, a.clips.ref_idle.len))
 	var w := smoothstep(0.0, PULLS[0], _t) * (1.0 - smoothstep(PULLS[1] + 0.08, PULLS[2], _t))
@@ -499,6 +529,8 @@ func _fight(placed: bool) -> void:
 	_awake = lot.size()
 	_all_out = 0.0
 	_turning = 0.0
+	_shown = null
+	main.pack.stares = false
 	lot.sort_custom(func(a, b): return a.home.distance_to(h.global_position) > b.home.distance_to(h.global_position))
 	_rises = []
 	for i in lot.size():
@@ -573,14 +605,17 @@ func _lamps(live: Array, delta: float) -> void:
 	_all_out += delta
 	if _all_out < OUT_FIRST or live.size() == _awake and _all_out < OUT_AT:
 		return
+	main.pack.stares = _turning > 0.5
 	main.pack.still = 0.1 # (whoever is at it finishes; nobody begins)
 	if h.held_by != null or live.any(func(v): return v.state in [v.ATTACK, v.BITE]):
 		return
 	# (the last thing one sees is one of them, his face to him)
 	if _turning < OUT_TURN and not live.any(_faces_him):
 		_turning += delta
-		live.sort_custom(func(a, b): return a.global_position.distance_to(h.global_position) < b.global_position.distance_to(h.global_position))
-		main.cam.heed(live[0], true)
+		if not _shown in live: # (one and the same, not to and fro)
+			live.sort_custom(func(a, b): return a.global_position.distance_to(h.global_position) < b.global_position.distance_to(h.global_position))
+			_shown = live[0]
+		main.cam.heed(_shown, true)
 		return
 	had_dark = true
 	out = 0.0
@@ -589,6 +624,7 @@ func _lamps(live: Array, delta: float) -> void:
 	rooms.night = 1.0
 	main.sound.play("lamp", Cold.out(Vector3(1.9, 2.7, 4.3)), 8.0)
 	main.pack.in_dark = true
+	main.pack.stares = false
 	main.pack.still = STILL
 	main.pack.most = 1
 	main.pack.queue = true
@@ -630,16 +666,19 @@ func low_lines() -> bool:
 
 
 func dark() -> bool:
-	return part == DARK or part == LIFT
+	return part == DARK
 
 
 func cutting() -> bool:
-	return part == LOOK
+	return part == LOOK or part == LIFT
 
 
 func skip() -> void:
 	if part == LOOK and _t > 0.4:
 		_t = LOOKS
+	elif part == LIFT and _t > 0.4:
+		_t = RIDE
+		_down(0.0)
 
 
 func back() -> float:
@@ -671,6 +710,7 @@ func _way_on() -> void:
 	_say_in = 0.0
 	_want = {"dread": 0.7, "fight": 0.0}
 	main.pack.on = false
+	main.pack.stares = false
 	main.story.running = false
 	if out >= 0.0:
 		_lamps_on()
@@ -700,39 +740,136 @@ func _to_the_lift(delta: float, p: Vector3) -> void:
 		_go_down()
 
 
-## In the lift. (Its scene is still to come: seen from the cold room the gate shuts, it sets off, and it is black.)
+## In the lift: he shuts the gate, the cold room goes up out of the picture, and Tess is on the radio. He stands where he is and
+## the walls run past him (cold.gd sink()).
 func _go_down() -> void:
 	part = LIFT
 	_t = 0.0
 	pointer.on = false
 	main._say("", 0.0)
+	_ring_off()
+	main.touch.use = ""
 	main.hero.attack_clear()
 	main.touch.reset()
 	_film_on()
-	_eye.fov = 43.0
-	_eye.global_position = Cold.out(Vector3(Cold.Plan.LIFT.x, 1.55, 7.3))
-	_eye.look_at(Cold.out(Vector3(Cold.Plan.LIFT.x, 1.25, 10.4)))
-	main.sound.play("lift", null, 0.0)
+	var h: Node3D = main.hero
+	h.place(Cold.out(IN_LIFT), PI)
+	h.stick = Vector2.ZERO
+	h.ground_speed = 0.0
+	h.velocity = Vector3.ZERO
+	if h.anim.sheath.armed():
+		h.anim.sheath.reset()
+	h.posed = _pose
+	h.anim.ease_from_here(0.0)
+	rooms.open_gate(1.0)
+	rooms.power()
+	_box.visible = false
+	_want = {"dread": 0.8, "fight": 0.0}
+	_ride_shot()
+
+
+## How far down it is `t` seconds into the scene: it starts softly and stops with a jolt.
+static func sunk(t: float) -> float:
+	var q := clampf(t - SETS_OFF, 0.0, STOPS - SETS_OFF)
+	return SPEED * (q * q * 0.5 if q < 1.0 else q - 0.5)
 
 
 func _down(delta: float) -> void:
 	led = Vector2.ZERO
-	rooms.open_gate(move_toward(rooms.gate_open, 0.0, delta / 0.6))
-	hud.black = smoothstep(GOES - 1.2, GOES - 0.1, _t)
-	if _t >= GOES:
+	var h: Node3D = main.hero
+	var a: RefCounted = h.anim
+	rooms.open_gate(1.0 - smoothstep(0.25, 1.0, _t))
+	if _t > 0.95 and _once("shut"):
+		main.sound.play("doors", null, -6.0, 1.3)
+	for i in 6:
+		if _t > SETS_OFF + 2.65 * i and _once("runs%d" % i):
+			main.sound.play("lift", null, 2.0 if i == 0 else -3.0)
+	rooms.sink(sunk(_t), sunk(STOPS))
+	var still := smoothstep(STOPS, STOPS + 0.5, _t)
+	rooms.cage = lerpf(1.0, 0.45, smoothstep(2.2, 3.0, _t))
+	rooms.bars = Vector3(smoothstep(1.4, 3.0, _t) * (1.0 - 0.45 * still), sunk(_t) * 0.55, 1.0 - still)
+	for l in WORDS:
+		if _t > l[0] and _once("says%d" % int(l[0] * 10)):
+			main.sound.play("radio" if l[3] else "radio_key", null, 0.0)
+			hud.say(l[2], l[1])
+			told[l[2]] = told.get(l[2], 0) + 1
+	if _t > NOISE and _once("noise"):
+		main.sound.play("noise")
+	a.say = maxf(_talks(WORDS[1][0], 1.3), _talks(WORDS[4][0], 1.2))
+	rooms.radio.visible = _t > 3.0 and _t < DRAWS + 0.1
+	# (he looks at the gate; to the radio; down, when she says so)
+	a.watch = Cold.out(Vector3(1.55, 1.62, 6.0))
+	if _t > 11.0 and _t < 14.2:
+		a.watch = Cold.out(Vector3(1.35, 0.55, 9.0))
+	if _t > DRAWS and _once("draws"):
+		a.sheath.draw()
+		main.sound.play("draw", null, -3.0, 0.95)
+	if _t > STOPS and _once("stops"):
+		main.sound.play("bell", null, 2.0)
+		_want = {"dread": 0.0, "fight": 0.0}
+	_ride_shot()
+	hud.black = smoothstep(RIDE - 0.5, RIDE - 0.05, _t) if next.is_valid() else 0.0
+	if _t >= RIDE:
 		_through()
+
+
+## Its pictures: [till, from, to where, lens], how it moves in it.
+func _ride_shot() -> void:
+	var i := 0
+	while i < SHOTS.size() - 1 and _t >= SHOTS[i][0]:
+		i += 1
+	var s: Array = SHOTS[i]
+	var was: float = SHOTS[i - 1][0] if i > 0 else 0.0
+	var k: float = (_t - was) / (s[0] - was)
+	_eye.fov = s[3]
+	var shake := Vector3(sin(_t * 31.0), sin(_t * 43.0 + 1.0), 0) * 0.0012 * (1.0 if _t > SETS_OFF and _t < STOPS else 0.0)
+	if _t > STOPS and _t < STOPS + 0.35:
+		shake += Vector3.DOWN * 0.03 * sin((_t - STOPS) / 0.35 * PI)
+	_eye.global_position = Cold.out(s[1] + s[4] * k + shake)
+	_eye.look_at(Cold.out(s[2] + shake))
+
+
+## His arms in the lift: the right one shuts the gate, the left one has the radio at his mouth till he draws.
+func _lay_ride(a: RefCounted) -> void:
+	var inv: Transform3D = main.hero.model.global_transform.affine_inverse()
+	a.mix(a.clips.ref_idle, fposmod(_t, a.clips.ref_idle.len))
+	var w := 1.0 - smoothstep(1.05, 1.6, _t)
+	if w > 0.0:
+		var g: Node3D = rooms.gates[1]
+		var at: Vector3 = inv * (g.global_transform * Vector3(Cold.Plan.GATE_WIDE * 0.5, 1.14, -0.05))
+		var b: Basis = Basis(Vector3.RIGHT, -1.45) * a.bone_at("RightHand").basis.orthonormalized()
+		for n in ["Spine02", "Spine01", "Spine"]:
+			a.over(n, Quaternion(Vector3.RIGHT, 0.06 * w))
+		a.arm_to("Right", Transform3D(b, at - b.y * 0.08), w, Vector3(-0.7, -0.6, -0.2), 0.10 * w)
+	w = smoothstep(2.6, 3.4, _t) * (1.0 - smoothstep(DRAWS - 0.7, DRAWS, _t))
+	if w > 0.0:
+		var head: Transform3D = a.bone_at("Head")
+		var up := Vector3(-0.16, 0.90, 0.30).normalized()
+		var palm := Vector3(-0.25, -0.35, -0.90)
+		palm = (palm - up * palm.dot(up)).normalized()
+		var x := Transform3D(Basis(up.cross(palm), up, palm), head.origin + Vector3(0.115, -0.235, 0.185))
+		a.arm_to("Left", x, w, Vector3(0.7, -0.8, 0.0))
+	w = smoothstep(DRAWS + 0.45, DRAWS + 0.95, _t)
+	if w > 0.0: # the sword upright before him
+		var hand: Basis = a.bone_at("RightHand").basis.orthonormalized()
+		var blade: Vector3 = (hand * a.sheath.grip.basis.orthonormalized().z).normalized()
+		a.arm_to("Right", Transform3D(Basis(Quaternion(blade, Vector3(0.22, 0.95, 0.12).normalized())) * hand, Vector3(-0.17, 1.20, 0.36)), w * 0.999, Vector3(-0.8, -0.6, -0.1))
+	var l: Transform3D = a.bone_at("LeftHand")
+	rooms.radio.global_transform = main.hero.model.global_transform * l.orthonormalized() * RADIO
 
 
 func _through() -> void:
 	part = DONE
-	_film_off()
 	led = null
 	_silence()
+	hud.say("", 0.0)
 	main._say("", 0.0)
 	entered.emit()
 	if next.is_valid():
+		_film_off()
+		_let_go()
 		next.call()
-	else:
+	else: # (the card stands before the last picture)
 		main.story._end("BELOW THE CLUB")
 
 
@@ -750,7 +887,7 @@ func tick(delta: float) -> void:
 		if _dark > 2:
 			_open_up()
 		return
-	if part not in [DARK, OFF, LIFT, DONE]:
+	if part not in [DARK, OFF, LIFT]:
 		hud.black = move_toward(hud.black, 0.0, delta / 0.5)
 	_music(delta)
 	match part:

@@ -38,6 +38,7 @@ const CLIPS := {
 	"lift": [["lift_run"], -13.0],
 	"bell": [["lift_bell"], -8.0],
 	"radio": [["radio_in_1", "radio_in_2"], -2.0],
+	"noise": [["radio_noise"], -12.0],
 	"radio_key": [["radio_key"], -2.0],
 	"horn": [["horn_1", "horn_2"], -13.0],
 	"brakes": [["brakes"], -14.0],

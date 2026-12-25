@@ -6,6 +6,9 @@ render_mode unshaded, cull_back;
 uniform sampler2D paint : filter_linear_mipmap, repeat_enable; // r washes, g dry brush, b spatter
 uniform float opened = 0.0; // so near the lens nothing of the coffins is drawn: it stands among them (cold.gd opened())
 uniform vec3 him = vec3(0.0, -99.0, 0.0); // where he stands: what is drawn between the lens and him, above his belt, is cut away
+uniform float gone = 0.0; // metres the lift has gone down
+uniform float deep = 23.0; // and how far it goes
+uniform vec3 bars = vec3(0.0); // the shaft's lamps through the gate: how much, how far they ran, how bright (ink.gdshader)
 varying vec3 wn;
 varying vec3 p;
 varying flat float kind;
@@ -42,6 +45,20 @@ void fragment() {
 		vec2 q = vec2(u.x + u.y, u.x - u.y) * 7.0;
 		vec2 w = fwidth(q), f = abs(fract(q) - 0.5);
 		if (min(f.x - w.x * 0.6, f.y - w.y * 0.6) > 0.07) { discard; }
+	}
+	if (k == 56) { // the shaft runs up past him: raw wall, a beam at every four metres
+		float y = p.y - gone;
+		if (an.z > 0.6 && (y > -0.02 || y < 2.45 - deep)) { discard; } // (the cold room above, and the way out below)
+		if (gone <= 0.0) { discard; }
+		vec2 q = vec2(u.x, y);
+		hand = texture(paint, q * vec2(0.31, 0.12)).rgb;
+		c *= 0.55 + 0.55 * edge(0.50, hand.r) - 0.25 * edge(0.6, hand.g);
+		float at_beam = abs(fract(y / 4.0) - 0.5) * 4.0;
+		c = mix(c, tone * 0.35, step(at_beam, 0.16));
+		vec2 b = vec2(u.x / 0.42 + 0.5 * step(0.5, fract(y / 0.44)), y / 0.22);
+		vec2 bf = min(fract(b), 1.0 - fract(b)), bw = fwidth(b);
+		vec2 j = 1.0 - smoothstep(vec2(0.03), vec2(0.03) + 1.4 * bw, bf);
+		line = max(max(j.x, j.y) * step(0.5, hand.b + 0.2 * hand.g) * step(0.16, at_beam), 1.0 - smoothstep(0.02, 0.03 + fwidth(y), abs(at_beam - 0.16)));
 	}
 	if (k == 40) { // tile: thin joints, here and there none; a dirty one, a cracked one
 		bool cold = p.z > -0.15;
@@ -97,6 +114,12 @@ void fragment() {
 		o += c * (vec3(0.26, 0.022, 0.016) * edge(0.13, r) + vec3(0.42, 0.05, 0.03) * edge(0.27, r) + vec3(0.40, 0.10, 0.05) * edge(0.50, r));
 		if (tone.r > tone.b * 2.0) { o += c * vec3(1.5, 1.15, 0.55) * edge(0.08, r) * (1.0 - tubes.z); } // (its box stays yellow)
 	}
+	if (bars.x > 0.0 && !own) {
+		float is = edge(0.62, abs(fract((p.y + bars.y) / 0.62 + 0.12 * p.x) - 0.5) * 2.0) * bars.z;
+		if (k == 56) { is = edge(0.55, abs(fract((p.y - gone) / 4.0) - 0.5) * 2.0 - 0.25 * hand.r + 0.15) * bars.z * 0.6; }
+		o = mix(o, o * 0.30 + c * vec3(0.40, 0.44, 0.46) * is, bars.x);
+	}
+	if (k == 57) { o = tone; own = true; }
 	vec2 px = fwidth(UV);
 	float p1 = max(px.x, px.y);
 	if (UV2.x + UV2.y > 0.0 && !own) { // ink along the edges
