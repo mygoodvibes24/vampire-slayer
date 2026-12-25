@@ -41,7 +41,7 @@ void fragment() {
 	if (k == 45 || k == 46) { // the candles do not stand huge before the lens
 		ivec2 q = ivec2(FRAGCOORD.xy) & ivec2(3);
 		float grid = (float((q.x * 5 + q.y * 9 + (q.x ^ q.y) * 3) & 15) + 0.5) / 16.0;
-		if (grid > smoothstep(0.95, 1.30, distance(CAMERA_POSITION_WORLD, p + at))) { discard; }
+		if (grid > smoothstep(1.20, 1.70, distance(CAMERA_POSITION_WORLD, p + at))) { discard; }
 	}
 	vec3 n = normalize(wn);
 	float burns = candles[int(which + 0.5)];

@@ -126,10 +126,10 @@ func _off(c, p: Vector3) -> float:
 
 
 ## Any button.
-func _any() -> void:
+func _any(which := KEY_B) -> void:
 	for down in [true, false]:
 		var click := InputEventKey.new()
-		click.physical_keycode = KEY_B
+		click.physical_keycode = which
 		click.pressed = down
 		Input.parse_input_event(click)
 		await step()
@@ -152,8 +152,8 @@ func _begin() -> void:
 	for i in 60:
 		await step(bot)
 	ok(main.story._eye.current and h.global_position.distance_to(from) < 0.8 and h.health == 100.0, "meanwhile nobody moves on nor strikes")
-	await _any()
-	ok(not main.story.cutting() and main.cam.current, "any button goes on")
+	await _any(KEY_C)
+	ok(not main.story.cutting() and main.cam.current, "SKIP goes on")
 	for i in 30:
 		await step(bot)
 	ok(main.story.running and her.mind.awake, "and then she comes")

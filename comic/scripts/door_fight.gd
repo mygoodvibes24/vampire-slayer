@@ -17,6 +17,8 @@ enum { OFF, WAIT, SCENE, FIGHT, FINISH, DOORWAY, DONE }
 
 const HOME := Vector3(10.4, 0, 32.0) # where he stands guard
 const HOME_YAW := -PI * 0.5
+const CAME_TO := Vector3(6.89, 0, 33.14) # (as far as he comes in the scene)
+const CAME_YAW := -1.79
 const FROM := Vector3(5.6, 0, 31.2) # and Dominic, when it begins
 const FROM_YAW := PI * 0.5
 const NEAR := 11.5 # metres from the door: they see him come
@@ -347,8 +349,12 @@ func _playing(delta: float) -> void:
 	hud.tick(delta)
 	if _t >= SHOTS[2]:
 		h.attack_clear()
-		var at := Vector3(4.7, 0, 30.9)
-		_start(at, atan2(him.global_position.x - at.x, him.global_position.z - at.z), him.global_position, him.yaw)
+		_from_the_scene()
+
+
+func _from_the_scene() -> void:
+	var at := Vector3(4.7, 0, 30.9)
+	_start(at, atan2(him.global_position.x - at.x, him.global_position.z - at.z), him.global_position, him.yaw)
 
 
 ## The three pictures: they draw back; he comes out from under the lantern; and then the one on the cover: he fills the
@@ -387,14 +393,27 @@ func cutting() -> bool:
 
 
 func skip() -> void:
-	if part == SCENE and _t > 0.4:
+	if part == SCENE:
 		_t = SHOTS[2]
 		for v in _pair:
 			v.leave()
 		_pair.clear()
-		_start(FROM, FROM_YAW, HOME, HOME_YAW)
-	elif part == FINISH and _burnt > 0.3:
-		_burnt = 9.0
+		him.visible = true
+		him.place(CAME_TO, CAME_YAW)
+		_from_the_scene()
+	elif part == FINISH: # (all of it has happened: he has fallen through his doors and is burnt)
+		if _once("in"):
+			him.finish()
+		if not _said.has("wide"):
+			_doors_burst()
+		_once("boot")
+		_leaf = 1.0
+		_leaf_v = 0.0
+		var h: Node3D = main.hero
+		if h.state == h.SWING:
+			h.place(h.global_position, h.heading)
+			h.anim.sheath.draw()
+		_way_in()
 
 
 # ---------------------------------------------------------------- the duel
@@ -700,6 +719,8 @@ func _finishing(delta: float) -> void:
 
 
 func _doors_burst() -> void:
+	if part != FINISH or _said.has("wide"):
+		return
 	_said["wide"] = true
 	_leaf_to = 1.0
 	_leaf_v = 11.0

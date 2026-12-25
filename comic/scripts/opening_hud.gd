@@ -19,8 +19,6 @@ var mark = null # where on the screen the thing is that he is to go to, or null
 var title := false # before it begins
 var told := "" # what he says now
 var task := "" # what there is to do
-var skip_hint := "" # with keys or a controller; a thumb has a button for it (touch_controls.gd)
-var held := 0.0 # 0..1: SKIP is held, for all of it
 var burst := ""
 var _burst_t := 0.0
 var _burst_at := Vector2.ZERO
@@ -136,13 +134,3 @@ func _draw() -> void:
 	if task != "" and not film:
 		var a := clampf(_task_t * 3.0, 0.0, 1.0)
 		_text(task, Vector2(mid, 76.0 + margins.y + (1.0 - a) * 12.0), 42, Color(1.0, 0.86, 0.42, a), 14)
-	if skip_hint != "":
-		var w := font.get_string_size(skip_hint, HORIZONTAL_ALIGNMENT_LEFT, -1, 25).x
-		draw_string_outline(font, Vector2(size.x - margins.z - w - 26, 42 + margins.y), skip_hint, HORIZONTAL_ALIGNMENT_LEFT, -1, 25, 8, INK)
-		draw_string(font, Vector2(size.x - margins.z - w - 26, 42 + margins.y), skip_hint, HORIZONTAL_ALIGNMENT_LEFT, -1, 25, Color(PALE, 0.80))
-	if held > 0.05: # (how long till all of it is skipped)
-		var at := Vector2(size.x - margins.z - 226.0, 52.0 + margins.y) if not phone else Vector2(size.x - margins.z - 202.0, 74.0 + margins.y)
-		if phone:
-			draw_arc(at, 60.0, -PI * 0.5, -PI * 0.5 + TAU * held, 40, Color(1.0, 0.86, 0.42), 8.0, true)
-		else:
-			draw_rect(Rect2(at, Vector2(200.0 * held, 6.0)), Color(1.0, 0.86, 0.42))

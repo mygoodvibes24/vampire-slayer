@@ -38,6 +38,7 @@ jobs:
           - { suite: comic club, comic: club_checks }
           - { suite: comic cold, comic: cold_checks }
           - { suite: comic cellar, comic: cellar_checks }
+          - { suite: comic skip, comic: skip_checks }
     name: checks (${{ matrix.suite }})
     steps:
       - uses: actions/checkout@v4

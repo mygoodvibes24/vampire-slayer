@@ -121,6 +121,24 @@ func buttons() -> Dictionary:
 	return all
 
 
+## A scene is on: SKIP and Pause, and nothing else. The thumb on the stick stays where it is and walks on afterwards;
+## what else is down was meant for the fight.
+func film(yes: bool) -> void:
+	only = ["skip", "pause"] if yes else []
+	words = {}
+	sticks = not yes
+	if yes:
+		use = ""
+		show_me = ""
+		var keep := [_stick_id, _stick_at, _stick_now, stick]
+		reset()
+		_stick_id = keep[0]
+		_stick_at = keep[1]
+		_stick_now = keep[2]
+		stick = keep[3]
+	queue_redraw()
+
+
 func reset() -> void:
 	_stick_id = -1
 	_look_id = -1

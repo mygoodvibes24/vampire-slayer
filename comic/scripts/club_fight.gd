@@ -423,9 +423,9 @@ func cutting() -> bool:
 
 
 func skip() -> void:
-	if part == LOOK and _t > 0.4:
+	if part == LOOK:
 		_t = LOOKS
-	elif part == SCENE and _t > 0.4:
+	elif part == SCENE:
 		_wave(0, true)
 
 
@@ -469,7 +469,7 @@ func _wave(n: int, placed := false) -> void:
 	_more = w.get("more", []).duplicate()
 	main._press_on(w.who.size(), w.press)
 	# (the same fight whichever way one came to it, from the doorman or from Pause, and for the first two tries; whoever
-	# has fallen twice in it is not seen through any more, and is told what to do)
+	# has fallen in it is told what to do, and after his second fall they do not see through him any more)
 	var easy: bool = falls[n] >= 2
 	main.pack.wise = 0.0 if easy else 1.0
 	main.pack.mild = 0.8 if easy else 1.0
@@ -483,8 +483,7 @@ func _wave(n: int, placed := false) -> void:
 	main.hero_hud.reset()
 	main._say(w.say, 2.4)
 	_ring_off()
-	if easy:
-		_told_kick = falls[n] == 2
+	_told_kick = falls[n] == 1
 
 
 ## One of them is there, his face to him, and wakes in `soon` seconds.
@@ -538,7 +537,7 @@ func _announced(n: String, f: Array) -> void:
 
 
 func _fighting(delta: float) -> void:
-	if _told_kick and _t > 1.6: # (once, after his second fall: the one thing he has not tried)
+	if _told_kick and _t > 1.6: # (once, after his first fall: the one thing he has not tried)
 		_told_kick = false
 		main.story.again_cut()
 	_late_ones()

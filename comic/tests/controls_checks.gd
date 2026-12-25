@@ -464,9 +464,12 @@ func _small() -> void:
 	C.restore("")
 	main.story._cut = 0.5
 	main.story.process_mode = Node.PROCESS_MODE_DISABLED
+	C.put(C.pad_list("standard"), "cam", 0, "a5")
+	await wait(40)
 	await axis(5, 1.0)
-	ok(main.story._cut > 2.0, "and a trigger skips a scene")
+	ok(main.story._cut > 2.0, "and a trigger skips a scene, if it is his Camera button")
 	await axis(5, 0.0)
+	C.restore("")
 	main.story._cut = -1.0
 	main.story.process_mode = Node.PROCESS_MODE_PAUSABLE
 	main.begin("dummies")

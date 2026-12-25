@@ -995,6 +995,9 @@ func _begins_part(n: int, placed: bool) -> void:
 		main._say("", 0.0)
 	h.calm = 0.0
 	h.anim.sheath.draw()
+	if n != HUNTS and _low_told != "" and main.toast.text == _low_told: # (that was for the dark)
+		main._say("", 0.0)
+	_low_told = _low_told if n == HUNTS else ""
 	_openings = 0
 	her.holds_at = _keeps()
 	her.unbroken = false
@@ -1487,8 +1490,6 @@ func cutting() -> bool:
 
 
 func skip() -> void:
-	if _t < 0.4:
-		return
 	if part == MEET:
 		_t = MEET_FOR
 		_meeting(0.0)

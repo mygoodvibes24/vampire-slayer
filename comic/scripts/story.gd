@@ -64,6 +64,7 @@ var _won := -1.0
 var _behind := {}
 var known := {} # of HINTS: told, or done without being told
 var _hint_t := 0.0
+var _hint_of := "" # which one stands there
 var _hurts := 0
 var _quick := 0
 var _eye: Camera3D
@@ -91,6 +92,7 @@ func setup(m: Node) -> void:
 	_frame = Panel_.new()
 	_frame.visible = false
 	main.hud.add_child(_frame)
+	main.hud.move_child(_frame, main.touch.get_index()) # (under the thumb's buttons)
 	_make_card()
 	door = DoorFight.new()
 	add_child(door)
@@ -126,13 +128,15 @@ func _learnt(what: String) -> void:
 	if on and running and fight != FIGHTS.size() and cold.out < 0.0 and not vesper.on() and not known.has("not " + what):
 		known["not " + what] = true
 		_hint_t = HINT + 1.0
+		_hint_of = "learnt"
 		main._say(Controls.say(LEARNT[what][0], LEARNT[what][1]), HINT)
 
 
-## The same once more, with the button lit (club_fight.gd, for whoever has fallen twice).
+## The same once more, with the button lit (club_fight.gd, for whoever has fallen).
 func again_cut() -> void:
 	known["not cut"] = true
 	_hint_t = HINT + 1.0
+	_hint_of = "cut"
 	main._say(Controls.say(LEARNT.cut[0], LEARNT.cut[1]), HINT)
 	if Controls.by_touch():
 		main.touch.show_me = "kick"
@@ -141,6 +145,10 @@ func again_cut() -> void:
 ## One line at a time, and none over another.
 func _hints(live: Array, delta: float) -> void:
 	_hint_t -= delta
+	if live.is_empty() and _hint_t > 0.0 and _hint_of in ["dash", "heavy", "cut"]: # (there is nobody left to do it to)
+		_hint_t = 0.0
+		main._say("", 0.0)
+		main.touch.show_me = ""
 	if _hint_t <= 1.0 and main.touch.show_me != "":
 		main.touch.show_me = ""
 	if _hint_t > 0.0 or main.toast_busy():
@@ -148,7 +156,7 @@ func _hints(live: Array, delta: float) -> void:
 	var h: Node3D = main.hero
 	if not known.has("rage") and h.rage.ready():
 		_hint("rage", "rage")
-	elif not running or h.held_by != null:
+	elif not running or h.held_by != null or live.is_empty():
 		return
 	elif not known.has("dash") and _hurts >= 2 and live.any(func(v): return v.state == v.ATTACK and v.global_position.distance_to(h.global_position) < 3.5):
 		_hint("dash", "run")
@@ -159,6 +167,7 @@ func _hints(live: Array, delta: float) -> void:
 func _hint(n: String, button: String) -> void:
 	known[n] = true
 	_hint_t = HINT + 1.0
+	_hint_of = n
 	main._say(Controls.say(HINTS[n][0], HINTS[n][1]), HINT)
 	if Controls.by_touch():
 		main.touch.show_me = button
@@ -428,7 +437,6 @@ func _smiling(delta: float) -> void:
 	_eye.look_at(face - side * 0.05)
 	_eye.current = true
 	_frame.visible = true
-	main.touch.visible = false
 	main.hero_hud.visible = false
 	main.gun_hud.visible = false
 	main.bars.visible = false
@@ -456,7 +464,21 @@ func cutting() -> bool:
 	return _cut >= 0.0 or door.cutting() or club.cutting() or cold.cutting() or vesper.cutting()
 
 
-## Any button: he has seen enough of her.
+## Which scene it is, "" for none; and how it is skipped (skip.gd).
+func scene() -> String:
+	if _cut >= 0.0:
+		return "her smile"
+	for c in [door, club, cold, vesper]:
+		if c.cutting():
+			return "%s %d" % [["the doorman", "the club", "the cold room", "Vesper"][[door, club, cold, vesper].find(c)], c.part]
+	return ""
+
+
+func skips() -> String:
+	return leads().skips() if _cut < 0.0 and leads().has_method("skips") else "tap"
+
+
+## SKIP (skip.gd): he has seen enough of it.
 func skip() -> void:
 	if door.cutting():
 		door.skip()
@@ -466,7 +488,7 @@ func skip() -> void:
 		cold.skip()
 	elif vesper.cutting():
 		vesper.skip()
-	elif _cut > 0.3:
+	elif _cut >= 0.0:
 		_cut = maxf(_cut, SMILE - 0.01)
 
 

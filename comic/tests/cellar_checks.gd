@@ -606,7 +606,7 @@ func _no_more_time() -> void:
 	ok("Vesper again" in main.story._once_more.text, "it offers \"%s\"" % main.story._once_more.text)
 
 
-## Both scenes as they are, and skipped with whatever he has in his hands.
+## Both scenes as they are, and skipped, with whatever he has in his hands.
 func _the_scenes() -> void:
 	print("THE SCENES")
 	var C = root.get_node("Controls")
@@ -614,7 +614,7 @@ func _the_scenes() -> void:
 	c._meets()
 	await step()
 	var he: Vector3 = h.global_position
-	ok(c.cutting() and c.hud.film and c._eye.current and not main.touch.visible and not main.hero_hud.visible, "she sits there: bars, and no buttons")
+	ok(c.cutting() and c.hud.film and c._eye.current and main.touch.visible and main.touch.buttons().keys().all(func(n): return n in ["skip", "pause"]) and not main.touch.sticks and not main.hero_hud.visible, "she sits there: bars, SKIP and Pause, and no other button")
 	h.stick = Vector2(0, 1)
 	var t := 0.0
 	var smiled := 0.0
@@ -694,17 +694,18 @@ func _the_scenes() -> void:
 		c.next = Callable()
 
 
-## Any button of that kind.
+## SKIP, with that.
 func _any(way: String) -> void:
 	if way == "touch":
+		var at: Vector2 = main.touch.buttons().skip[0] if main.touch.buttons().has("skip") else Vector2.ZERO
 		for down in [true, false]:
 			var e := InputEventScreenTouch.new()
-			e.position = Vector2(300, 200)
+			e.position = root.get_final_transform() * at
 			e.pressed = down
 			Input.parse_input_event(e)
 			await step()
 	else:
-		await tap("b0" if way == "pad" else "k74")
+		await tap("b3" if way == "pad" else "k67")
 
 
 ## Her third blow when she has no more time.

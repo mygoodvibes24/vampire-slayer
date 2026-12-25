@@ -23,6 +23,7 @@ const Story = preload("res://scripts/story.gd")
 const ControlsPage = preload("res://scripts/controls_page.gd")
 const Bike = preload("res://scripts/bike.gd")
 const Opening = preload("res://scripts/opening.gd")
+const Skip = preload("res://scripts/skip.gd")
 const MOUSE_LOOK := 0.0023
 const TOUCH_LOOK := 0.0042
 const PAD_LOOK := 2.4
@@ -83,6 +84,7 @@ var _beats := 0
 var traffic: Traffic
 var story: Story
 var opening: Opening
+var skip := Skip.new() # how a scene is skipped
 var told_stick := Vector2.ZERO # what the player asks, whoever listens (the opening does)
 var told_run := false
 var bike: Bike # his motorcycle, by the kerb where he begins
@@ -179,8 +181,11 @@ func _ready() -> void:
 	opening = Opening.new()
 	add_child(opening)
 	opening.setup(self)
-	touch.skip_down.connect(opening.skip_down)
-	touch.skip_up.connect(opening.skip_up)
+	hud.add_child(skip)
+	skip.done.connect(func(all): opening.skipped(all) if opening.on else story.skip())
+	touch.skip_down.connect(skip.press)
+	touch.skip_up.connect(skip.let_go)
+	touch.tapped.connect(_other)
 	touch.use_down.connect(opening.use)
 	touch.use_down.connect(story.use)
 	Settings.changed.connect(_layout)
@@ -273,10 +278,42 @@ func _one(n: String, who: String, look: int) -> Vampire:
 	return v
 
 
+## Which scene is on, for skip.gd; and as one of the story's begins or ends, the buttons that are there.
+func watch() -> void:
+	var now := "the opening" if opening.on else story.scene() if stage == "street" else ""
+	var kind: int = skip.BOTH if opening.on else skip.HOLD if now != "" and story.skips() == "hold" else skip.TAP
+	skip.quiet = opening.on and opening.part == "title"
+	var was: String = skip.scene
+	if not skip.watch(now, kind):
+		return
+	hud.move_child(skip, touch.get_index() - (1 if skip.get_index() < touch.get_index() else 0)) # (over the pictures' bars, under the thumb's buttons)
+	if opening.on:
+		return
+	if now != "":
+		touch.film(true)
+		hero.attack_clear()
+	elif was != "" and was != "the opening":
+		touch.film(false)
+	_layout()
+
+
+func _no_scene() -> void:
+	if skip.scene != "" and not opening.on:
+		touch.film(false)
+	skip.watch("")
+
+
+## A tap beside the buttons.
+func _other() -> void:
+	if not opening.on or opening.film:
+		skip.other()
+
+
 ## From the start: "street" (the story, from its first fight or another), "dummies", or "fight" with the first, second
 ## or third lot of vampires: the men, "woman" or "mixed".
 ## (`here`: from where he stands. "lair": from the very first picture, opening.gd)
 func begin(what: String, first := 0, who := "men", here := false) -> void:
+	_no_scene()
 	opening.stop()
 	if what == "lair":
 		begin("street")
@@ -436,7 +473,7 @@ func _fight(delta: float) -> void:
 			_say("She is back" if crew == "woman" else "%s of them" % ["One", "Two", "Three", "Four"][_lot(n).size() - 1], 1.8)
 
 
-## The title goes away at any button; so does a scene; and when he lies dead, any button and the same fight begins anew.
+## The title goes away at any button; a scene does not (skip.gd); and when he lies dead, any button and the same fight begins anew.
 func _input(e: InputEvent) -> void:
 	if opening.on and e.is_pressed():
 		sound.start()
@@ -451,12 +488,8 @@ func _input(e: InputEvent) -> void:
 		if e is InputEventJoypadButton: # (too soon: but it does not open Pause either)
 			get_viewport().set_input_as_handled()
 			return
-	if story.cutting() and e is InputEventMouseButton and e.device == InputEvent.DEVICE_ID_EMULATION:
-		get_viewport().set_input_as_handled() # (a finger comes twice, as a mouse and then as itself: skipped by the first, its second would press what stands there now, as Pause)
-		return
-	if story.cutting() and not get_tree().paused and Controls.press(e, true):
-		story.skip()
-		get_viewport().set_input_as_handled()
+	if story.cutting() and not get_tree().paused and Settings.phone_mode and e is InputEventMouseButton and e.device == InputEvent.DEVICE_ID_EMULATION:
+		get_viewport().set_input_as_handled() # (a finger comes twice, as a mouse and then as itself: only itself counts)
 		return
 	if _lost < DEAD_FOR or get_tree().paused:
 		return
@@ -688,7 +721,7 @@ func _shot(from: Vector3, to: Vector3, who: Node, _zone: String, normal: Vector3
 func _layout() -> void:
 	var m: Vector4 = Settings.safe_margins()
 	touch.margins = m
-	touch.visible = Settings.phone_mode and not get_tree().paused and not story.ended and not story.cutting() and not story.dark() and opening.part != "title"
+	touch.visible = Settings.phone_mode and not get_tree().paused and not story.ended and not story.dark() and opening.part != "title"
 	_put_toast()
 	hero_hud.margins = m
 	hero_hud.phone = Settings.phone_mode
@@ -744,7 +777,7 @@ func _next_cam() -> void:
 func _pause() -> void:
 	var on := not get_tree().paused
 	get_tree().paused = on
-	opening.skipping = -1.0 # (it may be let go while nobody listens)
+	skip.forget()
 	touch.reset()
 	hero.stick = Vector2.ZERO
 	hero.attack_clear()
@@ -790,7 +823,16 @@ func _unhandled_input(e: InputEvent) -> void:
 		elif _menu.visible and get_viewport().gui_get_focus_owner() == null and ["ui_up", "ui_down", "ui_left", "ui_right", "ui_accept"].any(func(a): return e.is_action_pressed(a)):
 			_menu_button("Go on").grab_focus() # (it was opened with a thumb)
 		return
-	if story.ended or story.cutting():
+	if story.ended:
+		return
+	if story.cutting():
+		watch()
+		if does.any(func(q): return q[0] == "cam" and q[1]):
+			skip.press()
+		elif does.any(func(q): return q[0] == "cam"):
+			skip.let_go()
+		elif does.any(func(q): return q[1]) or Controls.press(e):
+			skip.other()
 		return
 	if e.is_echo():
 		return
@@ -799,6 +841,8 @@ func _unhandled_input(e: InputEvent) -> void:
 	for q in does:
 		if opening.on:
 			opening.does(q[0], q[1])
+			if q[1] and q[0] != "cam":
+				_other()
 		else:
 			_does(q[0], q[1], q[2])
 	if e is InputEventMouseMotion and not Settings.phone_mode and _quiet <= 0.0 and (Input.mouse_mode == Input.MOUSE_MODE_CAPTURED or e.button_mask != 0):
@@ -916,13 +960,16 @@ func _process(delta: float) -> void:
 		fps.text = "%d fps" % Engine.get_frames_per_second()
 	if get_tree().paused:
 		return
+	skip.tick(get_process_delta_time() / maxf(Engine.time_scale, 0.05))
 	if opening.on:
 		_open(delta)
+		watch()
 		return
 	opening.after(delta)
 	if stage != "dummies":
 		_fight(delta)
 		story.tick(delta)
+		watch()
 		touch.bandages = hero.bandages
 		touch.hurt = hero.health < hero.HEALTH
 	else:

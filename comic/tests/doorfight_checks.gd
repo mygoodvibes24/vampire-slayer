@@ -362,10 +362,10 @@ func _scene() -> void:
 	await wait(0.6)
 	main.story.skip()
 	await step()
-	ok(d.part == d.FIGHT, "any button skips it")
+	ok(d.part == d.FIGHT, "it can be skipped")
 
 
-## A tap where Pause is, in the scene: it skips the scene, and that is all.
+## In the scene, on a phone: a tap on Pause pauses and a second goes on with the scene; one on SKIP ends it, and that is all.
 func _one_tap() -> void:
 	var settings := root.get_node("Settings")
 	var was: bool = settings.phone_mode
@@ -373,22 +373,33 @@ func _one_tap() -> void:
 	main.begin("street", main.story.FIGHTS.size())
 	_hear()
 	await wait(0.7)
-	ok(d.part == d.SCENE and not main.touch.visible, "once more the scene, on a phone")
-	var e := InputEventScreenTouch.new()
-	e.position = root.get_final_transform() * (main.touch.buttons().pause[0] as Vector2)
-	e.pressed = true
-	Input.parse_input_event(e)
-	Input.flush_buffered_events()
-	for i in 3:
+	ok(d.part == d.SCENE and main.touch.visible and main.touch.buttons().keys().all(func(n): return n in ["skip", "pause"]) and not main.touch.sticks, "once more the scene, on a phone: SKIP and Pause, and nothing else")
+	await _finger("pause")
+	var t: float = d._t
+	for i in 20:
 		await process_frame
-	ok(d.part == d.FIGHT and not paused, "one tap on it where Pause will be: the scene is over, and the game goes on")
-	e = e.duplicate()
-	e.pressed = false
-	Input.parse_input_event(e)
-	Input.flush_buffered_events()
-	await step()
+	ok(paused and d.part == d.SCENE and d._t == t, "a tap on Pause pauses the scene")
+	main._pause()
+	await wait(0.2)
+	ok(not paused and d.part == d.SCENE and d._t > t and main.touch.visible, "and it goes on where it was")
+	var view: int = main.cam.view
+	await _finger("skip")
+	ok(d.part == d.FIGHT and not paused and main.cam.view == view, "one tap on SKIP: the scene is over, and the game goes on")
 	paused = false
 	settings.phone_mode = was
+
+
+## A finger on that button, and off it again.
+func _finger(n: String) -> void:
+	var at: Vector2 = root.get_final_transform() * (main.touch.buttons()[n][0] as Vector2)
+	for down in [true, false]:
+		var e := InputEventScreenTouch.new()
+		e.position = at
+		e.pressed = down
+		Input.parse_input_event(e)
+		Input.flush_buffered_events()
+		for i in 3:
+			await process_frame
 
 
 ## The street is his, and he does not go in: he is told again, and shown where.

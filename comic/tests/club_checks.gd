@@ -186,11 +186,11 @@ func tune() -> String:
 	return " ".join(c._want.keys().filter(func(n): return c._want[n] > 0.2))
 
 
-func key() -> void:
+func key(which := KEY_K) -> void:
 	for down in [true, false]:
 		var e := InputEventKey.new()
-		e.keycode = KEY_K
-		e.physical_keycode = KEY_K
+		e.keycode = which
+		e.physical_keycode = which
 		e.pressed = down
 		Input.parse_input_event(e)
 		Input.flush_buffered_events()
@@ -265,7 +265,7 @@ func _curtain() -> void:
 	main.cam.snap_behind(0.0)
 	var bot = Bot.new(main)
 	var yes := await till(func(): return c.part == c.LOOK, 8.0, bot)
-	ok(not main.touch.visible, "no buttons over that picture")
+	ok(main.touch.visible and main.touch.buttons().keys().all(func(n): return n in ["skip", "pause"]) and not main.touch.sticks, "SKIP and Pause over that picture, and no other button")
 	ok(yes and c.rooms.open > 0.6 and c.cutting() and c._eye.current, "it parts for him, and one sees the whole room")
 	var t := 0.0
 	while c.part == c.LOOK and t < 4.0:
@@ -327,9 +327,9 @@ func _with_her() -> void:
 	var v = c.her
 	var crowd = c.rooms.crowd
 	ok(v.model.visible and c.Club.within(v.global_position).distance_to(c.HER) < 0.05, "she stands on her stage")
-	ok(not main.touch.visible and c.cutting() and c._eye.current and not main.hero_hud.visible, "no buttons over the pictures")
-	await key()
-	ok(c.part == c.SCENE, "a button in its first moment does not end it")
+	ok(main.touch.visible and main.touch.buttons().keys().all(func(n): return n in ["skip", "pause"]) and not main.touch.sticks and c.cutting() and c._eye.current and not main.hero_hud.visible, "SKIP and Pause over the pictures, and no other button")
+	await key(KEY_C)
+	ok(c.part == c.SCENE, "SKIP in its first moment does not end it")
 	go(Vector3(0, 0, 1))
 	var from := here()
 	var said := []
@@ -384,9 +384,9 @@ func _with_her() -> void:
 	main._pause()
 	await wait(2.4)
 	ok(not paused and c.part == c.SCENE and c._t > was + 2.0 and c.hud.told == c.HERS[0], "and it goes on")
-	await key()
+	await key(KEY_C)
 	await step()
-	ok(c.part == c.FIGHT and c.hud.told == "" and main.touch.visible and main.cam.current and v.stance == "ref_idle_vesper" and v.say < 0.0, "any button, and it breaks out")
+	ok(c.part == c.FIGHT and c.hud.told == "" and main.touch.visible and main.cam.current and v.stance == "ref_idle_vesper" and v.say < 0.0, "SKIP, and it breaks out")
 	ok(crowd.nearest_to(c.Club.AREA) >= 1.95 and crowd.her == null, "and all is as it is after the whole of it")
 	await wait(0.3)
 	ok(not v in main.vampires and not v in main.pack.folk and v.mat.next_pass == null and not v.alive(), "she only watches: nobody can aim at her")
@@ -580,6 +580,19 @@ func _fight() -> void:
 	go(Vector3.ZERO)
 
 
+## What is said and lit in the first moments of a fight.
+func _told_to_kick() -> Array:
+	root.get_node("Controls").last = "touch"
+	var words := ""
+	var lit := false
+	main.touch.show_me = ""
+	for i in 150:
+		await step()
+		words = main.toast.text if "They know that cut" in main.toast.text and main.toast_busy() else words
+		lit = lit or main.touch.show_me == "kick"
+	return [words, lit]
+
+
 func _struck_down() -> void:
 	print("STRUCK DOWN")
 	c._her_place()
@@ -595,6 +608,9 @@ func _struck_down() -> void:
 		await key()
 		ok(not h.dead() and h.health == h.HEALTH and c.part == c.FIGHT and c.wave == n and c.tries == tried + 1, "any button, and the %s fight begins again" % ["first", "second"][n])
 		ok(main.vampires.size() == 2 and main.vampires.all(func(v): return v.alive() and v.health == v.health_max) and main.pack.wise == 1.0 and main.pack.mild == 1.0 and h.bandages == h.BANDAGES and here().distance_to(c.FROM) < 1.0, "on the floor, from its beginning, nothing before it")
+		h.safe_t = 9.0
+		var told := await _told_to_kick()
+		ok(told[0] != "" and told[1], "and after this first fall he is told what to do: \"%s\", and KICK is lit" % told[0])
 		# and again, and a third time
 		for more in 2:
 			await wait(0.3)
@@ -605,16 +621,40 @@ func _struck_down() -> void:
 			await till(func(): return main._lost > main.DEAD_FOR + 0.1, 6.0)
 			await key()
 			h.safe_t = 9.0
-			root.get_node("Controls").last = "touch"
-			var words := ""
-			var lit := false
-			for i in 150:
-				await step()
-				words = main.toast.text if "They know that cut" in main.toast.text and main.toast_busy() else words
-				lit = lit or main.touch.show_me == "kick"
+			told = await _told_to_kick()
 			ok(c.falls[n] == 2 + more and main.pack.wise == 0.0 and main.pack.mild == 0.8, "fallen %s times in it: they see through nothing any more, and strike less" % ["two", "three"][more])
-			ok((words != "") == (more == 0) and lit == (more == 0), "and what to do is said once: \"%s\"" % words)
+			ok(told[0] == "" and not told[1], "and what to do is not said over and over")
 			h.safe_t = 0.0
+	# the heavy cut is explained just as the last of them falls: nothing is lit any more when nobody is there
+	for early in [false, true]:
+		main.story.known.erase("heavy")
+		c._wave(0, true)
+		h.safe_t = 99.0
+		await wait(1.0)
+		main.story._hint_t = 0.0
+		main.toast.text = ""
+		if early:
+			main.story._hint("heavy", "attack")
+			await step()
+			ok(main.touch.show_me == "attack", "(ATTACK is lit, for the heavy cut)")
+		main.story._quick = 9
+		c._late = []
+		c._more = []
+		if not early:
+			main.story._hint_t = 0.2 # (it would be said a moment after the last one fell)
+		for v in main.vampires:
+			v.hurt(999.0, true, v.chest_at(), Vector3.RIGHT, h.global_position)
+		var ring := 0
+		while c.part == c.FIGHT:
+			await step()
+			ring += 1 if main.touch.show_me != "" or "heavy" in main.toast.text and main.toast_busy() else 0
+		for i in 120:
+			await step()
+			ring += 1 if main.touch.show_me != "" else 0
+		ok(c.part == c.BREATH and ring <= 1, "between the fights no button is lit (%d pictures)" % ring)
+	c._wave(1, true)
+	h.safe_t = 0.0
+	await wait(0.3)
 	# Pause in it, and on
 	var was: float = c._t
 	main._pause()
@@ -702,8 +742,8 @@ func _by_hand() -> void:
 		var there := await till(func(): return c.part == c.SCENE, 12.0)
 		await press(ahead, false)
 		await wait(0.6)
-		await tap(list.attack[0])
-		ok(there and c.part == c.FIGHT and h.state == h.MOVE, "%s: across the floor; attack ends the scene, and strikes nobody" % way)
+		await tap(list.cam[0])
+		ok(there and c.part == c.FIGHT and h.state == h.MOVE, "%s: across the floor; SKIP ends the scene, and strikes nobody" % way)
 		h.safe_t = 99.0
 		main.pack.on = false
 		await wait(0.8)

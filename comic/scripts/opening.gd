@@ -28,7 +28,6 @@ const LINES := {
 	10: "I was only human back then. Remember that.",
 	11: "That was the last quiet I ever had.",
 }
-const HOLD := 0.7 # seconds SKIP is held for all of it
 const WAITS := 25.0 # the title goes by itself then (but a browser is silent till somebody touches it)
 const HELPS := 14.0 # seconds the player does nothing in the cellar before Dominic goes on by himself
 const HERS := 872.0 # metres along the road where the woman in red stands
@@ -50,8 +49,8 @@ var ride: Ride
 var eye := Camera3D.new()
 var t := 0.0 # seconds into this part
 var idle := 0.0 # seconds the player has done nothing
-var skipping := -1.0 # seconds SKIP has been down, -1: not
-var _since := 0 # and when it went down
+var skipping: float: # seconds SKIP has been down, -1: not (skip.gd)
+	get: return main.skip.down_for
 var took := {} # what he has taken
 var done := {} # (the checks: how each part ended: "through", "skipped")
 var _shots: Array = []
@@ -106,7 +105,6 @@ func begin(from := "title") -> void:
 	on = true
 	done.clear()
 	took.clear()
-	skipping = -1.0
 	main.street.visible = false
 	main.story.stop()
 	for v in main._men + main._women:
@@ -324,16 +322,21 @@ func _buttons() -> void:
 
 
 func skip_down() -> void:
-	if on and skipping < 0.0:
-		skipping = 0.0
-		_since = Time.get_ticks_msec()
+	if on:
+		main.watch()
+		main.skip.press()
 
 
 func skip_up() -> void:
-	if not on or skipping < 0.0:
-		return
-	skipping = -1.0
-	if part == "title":
+	if on:
+		main.skip.let_go()
+
+
+## SKIP: tapped, this part; held, all of it.
+func skipped(all: bool) -> void:
+	if all:
+		finish(true)
+	elif part == "title":
 		_go("lair")
 	else:
 		skip()
@@ -380,17 +383,9 @@ func tick(delta: float) -> void:
 	if not on or _warming:
 		return
 	t += delta
-	if skipping >= 0.0:
-		skipping = maxf(skipping + get_process_delta_time(), (Time.get_ticks_msec() - _since) / 1000.0) # (by the clock, however slowly the pictures come)
-		if skipping >= HOLD:
-			skipping = -1.0
-			finish(true)
-			return
-	hud.held = maxf(skipping, 0.0) / HOLD if part != "title" else 0.0
 	hud.margins = Settings.safe_margins() if Engine.get_process_frames() % 30 == 0 else hud.margins
 	hud.phone = Settings.phone_mode
 	hud.film = film and part != "title"
-	hud.skip_hint = "" if part == "title" or Controls.by_touch() else Controls.fill("{cam}: skip   hold: skip all")
 	hud.black = move_toward(hud.black, _black_to, delta * _black_v)
 	hud.tick(delta)
 	if lair != null:
@@ -1177,9 +1172,7 @@ func _join() -> void:
 	main.bike.dismount()
 	var keep := [hud, ear]
 	hud.film = false
-	hud.skip_hint = ""
 	hud.ask("")
-	hud.held = 0.0
 	ear.engine(false, 0.0)
 	hud = null
 	ear = null

@@ -142,6 +142,11 @@ func skip() -> void:
 	pass
 
 
+## How this scene is skipped (skip.gd): with a tap; or "hold", what nobody should lose by a slip.
+func skips() -> String:
+	return "tap"
+
+
 ## It is black: no buttons.
 func dark() -> bool:
 	return false

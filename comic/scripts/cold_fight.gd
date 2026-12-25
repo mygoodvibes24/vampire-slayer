@@ -697,9 +697,9 @@ func cutting() -> bool:
 
 
 func skip() -> void:
-	if part == LOOK and _t > 0.4:
+	if part == LOOK:
 		_t = LOOKS
-	elif part == LIFT and _t > 0.4:
+	elif part == LIFT:
 		_t = RIDE
 		_down(0.0)
 
