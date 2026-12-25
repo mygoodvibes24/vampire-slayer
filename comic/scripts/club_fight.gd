@@ -42,6 +42,8 @@ var rooms: Club
 var part := OFF
 var wave := 0
 var tries := 0
+var falls := [0, 0] # how often he was struck down in each fight
+var _told_kick := false
 var next := Callable()
 var hud: Hud
 var pointer: Pointer
@@ -120,6 +122,7 @@ func _all() -> Array:
 func begin() -> void:
 	build()
 	tries = 0
+	falls = [0, 0]
 	wave = 0
 	told.clear()
 	_enter()
@@ -207,6 +210,7 @@ func stop() -> void:
 ## Struck down: the wave he was in, on the floor.
 func again() -> void:
 	tries += 1
+	falls[wave] += 1
 	rooms.mend()
 	_wave(wave, true)
 
@@ -276,7 +280,7 @@ func _they_see(p: Vector3) -> void:
 		_beat = 2
 		rooms.crowd.stop_near(p, 99.0)
 		main.sound.play("crowd", Club.out(p + Vector3(0, 1.6, 3)), -4.0)
-	elif _beat == 2 and p.z > ARRIVES.z + 4.5:
+	elif _beat == 2 and p.z > ARRIVES.z + 5.2:
 		_beat = 3
 		rooms.crowd.close_behind(p)
 
@@ -308,23 +312,26 @@ func _wave(n: int, placed := false) -> void:
 		h.place(Club.out(FROM), 0.0)
 		h.bandages = h.BANDAGES
 		main.cam.snap_behind(0.0)
+	h.calm = 0.0 # (or he puts it straight back)
 	h.anim.sheath.draw()
 	_box.visible = false
 	main.story.running = true
 	rooms.show_hall(false)
 	rooms.close_ring(true)
-	rooms.crowd.draw_back(placed)
+	rooms.crowd.draw_back(not placed, Club.within(h.global_position))
 	_curtain = 0.0 # (it falls shut behind him)
-	rooms.dim_to = 0.5
+	rooms.dim_to = 0.65
 	for v in main.vampires:
 		v.leave()
 	_folk([])
 	_late = []
 	_more = w.get("more", []).duplicate()
 	main._press_on(w.who.size(), w.press)
-	# (the same fight whichever way one came to it: from the doorman, from Pause, or lost)
-	main.pack.wise = 1.0
-	main.pack.mild = 1.0
+	# (the same fight whichever way one came to it, from the doorman or from Pause, and for the first two tries; whoever
+	# has fallen twice in it is not seen through any more, and is told what to do)
+	var easy: bool = falls[n] >= 2
+	main.pack.wise = 0.0 if easy else 1.0
+	main.pack.mild = 0.8 if easy else 1.0
 	main.pack.on = true
 	for i in w.who.size():
 		var f: Array = w.from[i]
@@ -334,6 +341,14 @@ func _wave(n: int, placed := false) -> void:
 			_comes(w.who[i], f, 0.35 + 0.35 * i)
 	main.hero_hud.reset()
 	main._say(w.say, 2.4)
+	_ring_off()
+	if easy:
+		_told_kick = falls[n] == 2
+
+
+## No button is pointed out any more.
+func _ring_off() -> void:
+	main.touch.show_me = ""
 
 
 func _folk(lot: Array) -> void:
@@ -398,6 +413,9 @@ func _announced(n: String, f: Array) -> void:
 
 
 func _fighting(delta: float) -> void:
+	if _told_kick and _t > 1.6: # (once, after his second fall: the one thing he has not tried)
+		_told_kick = false
+		main.story.again_cut()
 	_late_ones()
 	var live: Array = main.vampires.filter(func(v): return v.alive())
 	main.story._hints(live, delta)
@@ -414,6 +432,7 @@ func _fighting(delta: float) -> void:
 	if _won > WON:
 		main.story.running = false
 		main.pack.on = false
+		_ring_off()
 		if wave + 1 < WAVES.size():
 			_breathe()
 		else:

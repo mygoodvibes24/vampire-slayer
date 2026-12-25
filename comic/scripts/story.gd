@@ -115,6 +115,15 @@ func _learnt(what: String) -> void:
 		main._say(Controls.say(LEARNT[what][0], LEARNT[what][1]), HINT)
 
 
+## The same once more, with the button lit (club_fight.gd, for whoever has fallen twice).
+func again_cut() -> void:
+	known["not cut"] = true
+	_hint_t = HINT + 1.0
+	main._say(Controls.say(LEARNT.cut[0], LEARNT.cut[1]), HINT)
+	if Controls.by_touch():
+		main.touch.show_me = "kick"
+
+
 ## One line at a time, and none over another.
 func _hints(live: Array, delta: float) -> void:
 	_hint_t -= delta

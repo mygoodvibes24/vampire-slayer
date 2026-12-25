@@ -13,11 +13,14 @@ vec3 haze(vec3 c, vec3 p, float far) {
 	if (p.z < -0.4) { return c; }
 	float much = smoothstep(5.0, 24.0, far) * mix(0.70, 0.30, smoothstep(1.0, 6.5, p.y)) * (0.75 + 0.25 * dim);
 	vec3 of = mix(vec3(0.190, 0.048, 0.150), vec3(0.38, 0.035, 0.070), smoothstep(12.0, 24.0, p.z) * smoothstep(9.0, 2.0, abs(p.x)) * hot);
-	return mix(c, of, much);
+	c = mix(c, of, much);
+	// and a band of it at the height of their heads, before the far walls: whoever fights stands out against it
+	float low = exp(-pow((p.y - 1.5) / 1.5, 2.0));
+	return mix(c, vec3(0.42, 0.075, 0.27), smoothstep(7.0, 17.0, far) * low * 0.42 * (1.35 - 0.60 * dim));
 }
 // the spots of the mirror ball: a grid on the sphere of ways out of it, one spot in most cells, turning
 float spots(vec3 p, float t) {
-	vec3 d = normalize(p - vec3(0.0, 5.5, 12.0));
+	vec3 d = normalize(p - vec3(0.0, 4.85, 12.0));
 	float lat = asin(clamp(d.y, -1.0, 1.0)) * 6.5;
 	float row = floor(lat);
 	float many = floor(9.0 + 32.0 * sqrt(max(1.0 - pow((row + 0.5) / 6.5 * 0.62, 2.0), 0.02)));

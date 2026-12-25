@@ -83,7 +83,8 @@ func build() -> void:
 	staff = all.find_child("Staff", true, false)
 	staff.position = Plan.STAFF + Vector3(0.55, 0, 0)
 	ball = all.find_child("Ball", true, false)
-	ball.position = MIDDLE + Vector3.UP * 5.5
+	ball.position = MIDDLE + Vector3.UP * 4.85 # (wholly inside the picture at the curtain)
+	ball.scale = Vector3.ONE * 1.25
 	var g: MeshInstance3D = all.find_child("Gate", true, false)
 	var other := g.duplicate() as MeshInstance3D
 	g.get_parent().add_child(other)
