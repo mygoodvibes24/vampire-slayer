@@ -241,7 +241,7 @@ func _ladies() -> void:
 func _one(n: String, who: String, look: int) -> Vampire:
 	var v := Vampire.new()
 	add_child(v)
-	var wear: Dictionary = Characters.ALL[who].wear[look % Characters.ALL[who].wear.size()]
+	var wear: Dictionary = Characters.wear_of(who, look)
 	v.setup(n, who, Vector3(0, 0, 8), PI, look, wear.get("health", Characters.ALL[who].get("health", HP)))
 	v.hero = hero
 	v.returns = false
@@ -672,7 +672,7 @@ func _shot(from: Vector3, to: Vector3, who: Node, _zone: String, normal: Vector3
 func _layout() -> void:
 	var m: Vector4 = Settings.safe_margins()
 	touch.margins = m
-	touch.visible = Settings.phone_mode and not get_tree().paused and not story.ended and not story.cutting() and opening.part != "title"
+	touch.visible = Settings.phone_mode and not get_tree().paused and not story.ended and not story.cutting() and not story.dark() and opening.part != "title"
 	_put_toast()
 	hero_hud.margins = m
 	hero_hud.phone = Settings.phone_mode
@@ -952,7 +952,7 @@ func _process(delta: float) -> void:
 	var now: Dictionary = hero.Swings.ALL[hero.swing] if hero.state == hero.SWING and hero.swing_r < 0.75 else {}
 	cam.round_to = 0.7 if r.breaking() else now.get("round", story.door.round_())
 	cam.dip_to = -0.30 if hero.dead() else now.get("dip", story.door.dip()) # (down to where he lies)
-	cam.back_to = story.door.back()
+	cam.back_to = maxf(story.door.back(), story.club.back())
 	cam.fury = r.look
 	cam.update_view(delta)
 	shades.tick(delta, folk)

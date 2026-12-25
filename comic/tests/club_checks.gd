@@ -12,6 +12,8 @@ var c
 var good := 0
 var bad := 0
 # watched the whole time
+var hidden := 0 # pictures in the hall, the camera in its wall or not, that something is drawn between it and him
+var most_alive := 0
 var out := 0 # pictures somebody was outside the rooms, or off the ground of the fight
 var out_at := ""
 var sunk := 0.0
@@ -63,6 +65,8 @@ func _run() -> void:
 	ok(out == 0, "nobody was ever outside it, nor off the ground of a fight (%d pictures%s)" % [out, out_at])
 	ok(sunk < 0.02, "nobody sank into the floor (%.3f m)" % sunk)
 	ok(in_wall == 0, "in the fight the camera was never in a wall (%d%s)" % [in_wall, wall_at])
+	ok(hidden == 0, "in the hall, wherever the camera stands, he is seen: nothing with its face to it is between them (%d)" % hidden)
+	ok(most_alive <= 4, "never more than four at him at once (%d)" % most_alive)
 	ok(unseen == 0, "and nowhere stood a wall between it and him (%d of %d pictures%s)" % [unseen, pictures, unseen_at])
 	ok(most[0] <= DRAWS, "at the most %d draw calls (%s; at most %d)" % [most[0], most[2], DRAWS])
 	ok(most[1] <= TRIANGLES, "and %d triangles (%s; at most %d)" % [most[1], most[3], TRIANGLES])
@@ -85,11 +89,15 @@ func watch() -> void:
 	for v in [h] + main.vampires.filter(func(q): return q.alive() and q.model.visible):
 		var p: Vector3 = c.Club.within(v.global_position)
 		sunk = maxf(sunk, -p.y)
-		var a: Rect2 = c.Club.AREA.grow(0.02) if c.rooms.ringed else Rect2(-11.9, -14.2, 23.8, 42.1)
+		var a: Rect2 = c.Club.AREA.grow(0.02) if c.rooms.ringed else Rect2(-11.9, -14.2, 23.8, 40.1)
 		var q := Vector2(p.x, p.z)
+		if v != h and (v.state == v.CLIMB or main.pack.way.solid(v.global_position)): # (in the middle of his leap over a table)
+			continue
 		if not a.has_point(q) or p.z < -0.3 and absf(p.x) > 1.9 or p.z > -0.3 and p.z < 0.0 and absf(p.x) > 1.15:
 			out += 1
 			out_at = "; last %s at %s in %s" % [v.name, p, c.NAMES[c.part]]
+	if c.part == c.FIGHT:
+		most_alive = maxi(most_alive, main.vampires.filter(func(v): return v.alive()).size())
 	if pictures % 20 == 0:
 		_cost()
 	if not main.cam.current:
@@ -102,11 +110,33 @@ func watch() -> void:
 	if inside and c.part == c.FIGHT:
 		in_wall += 1
 		wall_at = "; last at %s, he at %s" % [c.Club.within(eye), c.Club.within(h.global_position)]
+	if c.part == c.HALL and _faces_between(eye, h.global_position + Vector3.UP * 1.45):
+		hidden += 1
 	# (a wall is seen from inside only: what the ray enters by its face is before him, what it comes out of is not drawn)
 	var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(eye, h.global_position + Vector3.UP * 1.6, 1))
 	if not hit.is_empty() and not inside:
 		unseen += 1
 		unseen_at = "; last at %s, he at %s" % [c.Club.within(eye), c.Club.within(h.global_position)]
+
+
+## Is any face of the hall that is turned to `a` between `a` and `b`? (They are all one-sided.)
+var _hall_faces := PackedVector3Array()
+func _faces_between(a: Vector3, b: Vector3) -> bool:
+	if _hall_faces.is_empty():
+		_hall_faces = c.rooms.hall.mesh.get_faces()
+	var inv: Transform3D = c.rooms.hall.global_transform.affine_inverse()
+	var p := inv * a
+	var q := inv * b
+	for i in range(0, _hall_faces.size(), 3):
+		var u := _hall_faces[i]
+		var v := _hall_faces[i + 1]
+		var w := _hall_faces[i + 2]
+		var n := (w - u).cross(v - u) # (Godot's faces turn clockwise)
+		if n.dot(p - u) <= 0.0 or n.dot(q - u) >= 0.0:
+			continue
+		if Geometry3D.segment_intersects_triangle(p, q, u, v, w) != null:
+			return true
+	return false
 
 
 func till(what: Callable, most_: float, bot = null) -> bool:
@@ -174,8 +204,9 @@ func _in_from_the_street() -> void:
 	ok(main.place == c.rooms and c.rooms.visible and not main.street.visible and not main.bike.visible and main.traffic.out().is_empty() and main.sound._in, "the rooms are there; the street, its cars, its rain are not")
 	ok(main.street.air.background_mode == Environment.BG_COLOR, "nor the sky")
 	ok(h.leap.place == c.rooms and main.pack.place == c.rooms and main.pack.way == c.rooms.way, "he and the pack know the new place")
+	ok(not main.touch.visible, "no buttons over the black")
 	var yes := await till(func(): return c.part == c.HALL and c.hud.black <= 0.0, 2.0)
-	ok(yes and here().distance_to(c.Club.DOORS) < 0.2, "then he stands in the hall")
+	ok(yes and here().distance_to(c.Club.DOORS) < 0.2 and main.touch.visible, "then he stands in the hall, the buttons under the thumbs")
 
 
 func _hall() -> void:
@@ -236,12 +267,27 @@ func _across() -> void:
 	ok(c.pointer.visible, "and the way is pointed out when he looks elsewhere")
 	h.place(at(0, 2.6), 0.0)
 	main.cam.snap_behind(0.0)
+	h.place(at(0, c.ARRIVES.z), 0.0)
+	main.cam.snap_behind(0.0)
 	var t := 0.0
+	var fast := 0.0
+	var high := 0.0
 	var bot = Bot.new(main)
+	h.run_down()
 	while c.part == c.CROSS and t < 20.0:
 		await step(bot)
 		t += TICK
-	ok(c.part == c.FIGHT and t > 3.0, "to its middle, %.1f s, and there it breaks out" % t)
+		Input.action_press("sprint")
+		if int(t * 60.0) % 45 == 0:
+			h.jump_down()
+			h.run_up()
+			h.run_down()
+		fast = maxf(fast, h.ground_speed)
+		high = maxf(high, here().y)
+	Input.action_release("sprint")
+	h.run_up()
+	ok(c.part == c.FIGHT and t > 4.5 and t < 7.0, "to its middle, %.1f s, and there it breaks out" % t)
+	ok(fast < 1.5 and high < 0.02, "whatever he presses he only walks (%.2f m/s)" % fast)
 	go(Vector3.ZERO)
 
 
@@ -258,7 +304,7 @@ func _all_over_it() -> void:
 	var reached := 0
 	var places := 0
 	for x in range(-11, 12, 2):
-		for z in range(1, 28, 3):
+		for z in range(1, 26, 3):
 			var p: Vector3 = at(x, z)
 			if way.solid(p):
 				continue
@@ -268,14 +314,14 @@ func _all_over_it() -> void:
 	ok(places > 60 and reached == places, "from the curtain one can walk to all of it (%d of %d places)" % [reached, places])
 	for a in 24:
 		var d := Vector3(sin(a * TAU / 24.0), 0, cos(a * TAU / 24.0))
-		h.place(way.room_near(at(d.x * 7.5, 14.0 + d.z * 9.0)), atan2(d.x, d.z))
+		h.place(way.room_near(at(d.x * 7.5, 13.0 + d.z * 8.5)), atan2(d.x, d.z))
 		main.cam.snap_behind(h.heading)
 		go(d)
 		await wait(1.2)
 		h.jump_down()
 		await wait(1.0)
 		var was: Vector3 = h.global_position
-		go(at(0, 14) - h.global_position)
+		go(at(0, 12) - h.global_position)
 		await wait(0.9)
 		stuck += 1 if h.global_position.distance_to(was) < 0.7 else 0
 	go(Vector3.ZERO)
@@ -285,29 +331,104 @@ func _all_over_it() -> void:
 
 func _fight() -> void:
 	print("THE FIRST OF THEM")
-	c._wave(0)
-	ok(c.rooms.ringed and main.vampires.size() == 3 and h.collision_mask & 32 != 0, "three, and the ring is shut")
-	var from: Array = main.vampires.map(func(v): return v.global_position.distance_to(at(0, 14)))
-	ok(from.all(func(d): return d >= 5.0 and d <= 7.0), "from 5 to 7 m away (%s)" % str(from.map(func(d): return snappedf(d, 0.1))))
+	main.pack.wise = 0.0
+	main.pack.mild = 0.3
+	main.cam.snap_behind(0.0)
+	c._wave(0, true)
+	ok(c.rooms.ringed and main.vampires.size() == 2 and h.collision_mask & 32 != 0, "two step out, and the ring is shut")
+	ok(main.pack.wise == 1.0 and main.pack.mild == 1.0, "it is the same fight whatever was before it")
+	var from: Array = main.vampires.map(func(v): return v.global_position.distance_to(h.global_position))
+	ok(from.all(func(d): return d >= 4.8 and d <= 6.5), "from 5 to 6 m away (%s)" % str(from.map(func(d): return snappedf(d, 0.1))))
+	var wide: float = main.cam.get_viewport().get_visible_rect().size.x
+	var shown: Array = main.vampires.map(func(v): return snappedf(main.cam.unproject_position(v.chest_at()).x / wide, 0.01))
+	ok(shown.all(func(x): return x > 0.05 and x < 0.72), "both before him, neither under the buttons (%s of the picture's width)" % str(shown))
 	await wait(0.3)
 	ok(main.toast.global_position.y > main.toast.get_viewport_rect().size.y * 0.6, "what is said in a fight stands at the foot of the picture")
+	h.safe_t = 1e9 # (this one is to be won: whether he can lose is asked elsewhere)
+	main.sound.on = true
+	var hissed: int = main.sound.played.get("hiss", 0)
+	for v in main.vampires: # (nobody strikes, he does nothing: then the third comes by the clock)
+		v.mind.cool = 9.0
+	var came := await till(func(): return main.vampires.size() == 3, 5.0)
+	var third = main.vampires[-1]
+	ok(came and c._t > 2.9 and main.sound.played.get("hiss", 0) > hissed, "the third comes %.1f s later, and is heard" % c._t)
+	ok(not main.cam.shows(third) or main.cam._heed == third, "from behind him")
+	var turned := await till(func(): return main.cam.shows(third), 1.6)
+	ok(turned, "and the picture comes round to him")
+	ok(main.cam.back_to > 0.4, "the camera stands farther off while they are several")
+	# seen through, as on the street
+	main.story.known.erase("not cut")
+	main.story._learnt("cut")
+	ok("They know that cut" in main.toast.text and main.toast_busy(), "\"%s\"" % main.toast.text)
 	var bot = Bot.new(main)
 	bot.heals = true
-	h.safe_t = 1e9 # (this one is to be won: whether he can lose is asked elsewhere)
 	var t := 0.0
 	while c.part == c.FIGHT and t < 120.0:
 		await step(bot)
 		t += TICK
+	go(Vector3.ZERO)
+	ok(c.part == c.BREATH and not c.rooms.ringed, "won in %.0f s; the ring is open" % t)
+	print("THE BREATHER")
+	await wait(0.3)
+	ok("bandages on the bar" in main.toast.text and c._box.visible, "\"%s\"" % main.toast.text)
+	h.bandages = 0
+	h.health = 30.0
+	var had := await till(func(): return c._rested, 12.0, bot)
+	ok(had and h.bandages == h.BANDAGES and not c._box.visible, "he fetches them")
+	h.place(at(8.4, 3.0), 0.0)
+	go(Vector3.ZERO)
+	await wait(6.0)
+	ok(c.part == c.BREATH and "Back to the floor" in main.toast.text, "nobody comes at him at the bar; \"%s\"" % main.toast.text)
+	var on := await till(func(): return c.part == c.FIGHT, 12.0, bot)
+	ok(on and c.wave == 1, "back on the floor, the next ones come")
+	c._nobody()
+	c.wave = 0
+	c._breathe()
+	h.place(at(0, 12), 0.0)
+	on = await till(func(): return c.part == c.FIGHT, 20.0)
+	ok(on and c.wave == 1 and c._rested == false, "and they come, too, if he leaves the box where it is")
+	print("THE SECOND")
+	ok(main.vampires.size() == 2 and main.vampires.all(func(v): return v.state == v.CLIMB), "two over the tables")
+	h.safe_t = 1e9
+	var high := 0.0
+	var sat := true
+	t = 0.0
+	var seen := {}
+	while c.part == c.FIGHT and t < 180.0:
+		await step(bot)
+		t += TICK
+		for v in main.vampires:
+			if t < 1.4:
+				high = maxf(high, v.global_position.y)
+			seen[v] = true
+			sat = sat and (v.global_position.y < 0.05 or v.state in [v.CLIMB, v.DODGE])
+	ok(high > 0.7, "really over them (%.1f m)" % high)
+	ok(seen.size() == 8 and sat, "%d of them in all, and everyone on the ground" % seen.size())
+	ok(c.part == c.WAY and not c.rooms.ringed, "won in %.0f s; the ring is open" % t)
 	h.safe_t = 0.0
 	go(Vector3.ZERO)
-	ok(c.part == c.WAY and not c.rooms.ringed, "won in %.0f s; the ring is open" % t)
+	print("A TABLE")
+	c.rooms.mend()
+	c._wave(0, true)
+	main.pack.on = false
+	var v0 = main.vampires[0]
+	var tab: Vector3 = c.rooms.table_at(3)
+	h.place(tab + Vector3(2.4, 0, -2.4), 0.0)
+	v0.global_position = tab + Vector3(1.2, 0, -1.2)
+	v0.hurt(1.0, true, v0.chest_at(), Vector3(-1, 0, 1).normalized(), h.global_position, 6.0, "body", "kick")
+	await wait(1.0)
+	ok(not c.rooms.whole[3], "one who is kicked into a table breaks it")
+	ok(main.pack.way.path(at(0, 12), tab).size() > 0 and not main.pack.way.solid(tab), "and one can walk there then")
+	main.story.again()
+	ok(c.rooms.whole.all(func(w): return w) and main.pack.way.solid(tab), "begun again, it is whole")
 	# at the ring's edge, both ways
-	c._wave(0)
+	c._wave(0, true)
+	c._late = []
 	for v in main.vampires:
 		v.mind.awake = false
 	main.pack.on = false
 	for q in [Vector3(1, 0, 0), Vector3(-1, 0, 0), Vector3(0, 0, 1), Vector3(0, 0, -1), Vector3(1, 0, 1), Vector3(-1, 0, -1)]:
-		h.place(at(q.x * 5.0, 14.0 + q.z * 5.0), atan2(q.x, q.z))
+		h.place(at(q.x * 5.0, 12.0 + q.z * 5.0), atan2(q.x, q.z))
 		main.cam.snap_behind(h.heading)
 		go(q)
 		h.jump_down()
@@ -321,15 +442,26 @@ func _fight() -> void:
 
 func _struck_down() -> void:
 	print("STRUCK DOWN")
-	c._wave(0)
-	await step()
-	h.health = 1.0
-	h.safe_t = 0.0
-	h.struck_by(50.0, main.vampires[0].global_position, "claw")
-	await till(func(): return main._lost > main.DEAD_FOR + 0.1, 6.0)
-	await key()
-	ok(not h.dead() and h.health == h.HEALTH and c.part == c.FIGHT and c.wave == 0 and c.tries == 1, "any button, and that fight begins again")
-	ok(main.vampires.all(func(v): return v.alive() and v.health == v.health_max) and here().distance_to(c.FROM) < 1.0, "on the floor, all of them whole, no scene before it")
+	for n in 2:
+		c._wave(n, true)
+		var tried: int = c.tries
+		await wait(1.2)
+		h.health = 1.0
+		h.safe_t = 0.0
+		h.struck_by(50.0, main.vampires[0].global_position, "claw")
+		await till(func(): return main._lost > main.DEAD_FOR + 0.1, 6.0)
+		await key()
+		ok(not h.dead() and h.health == h.HEALTH and c.part == c.FIGHT and c.wave == n and c.tries == tried + 1, "any button, and the %s fight begins again" % ["first", "second"][n])
+		ok(main.vampires.size() == 2 and main.vampires.all(func(v): return v.alive() and v.health == v.health_max) and main.pack.wise == 1.0 and h.bandages == h.BANDAGES and here().distance_to(c.FROM) < 1.0, "on the floor, from its beginning, nothing before it")
+	# Pause in it, and on
+	var was: float = c._t
+	main._pause()
+	for i in 30:
+		await process_frame
+	ok(paused and absf(c._t - was) < 0.05 and not main.touch.visible, "Pause holds it")
+	main._pause()
+	await wait(0.3)
+	ok(not paused and c.part == c.FIGHT and c._t > was, "and it goes on")
 
 
 func _staff_door() -> void:
@@ -358,7 +490,7 @@ func _staff_door() -> void:
 	c._way_on()
 	c._staff = 1.0
 	c.rooms.open_staff(1.0)
-	h.place(at(c.Club.Plan.STAFF.x, 27.5), 0.0)
+	h.place(at(c.Club.Plan.STAFF.x, 25.5), 0.0)
 	await step()
 	await step()
 	ok(got.size() == 1 and not main.story.ended, "whoever builds the kitchen puts it there instead of the card (`next`)")

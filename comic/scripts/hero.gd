@@ -88,6 +88,7 @@ var swing := "" # the swing now playing
 var swing_t := 0.0 # seconds into its clip
 var swing_r := 0.0 # seconds since it began (swings.gd says which moment of the clip that is)
 var _lead := 0.0 # added to the wind-up while the sword is still coming off his back
+var stroll := false # and he only walks: he does not run, leap or dash
 var peace := false # among people who do him nothing yet: he strikes and shoots nobody (club_fight.gd)
 var calm := 0.0 # seconds since the last of the fighting
 var target: Node3D
@@ -254,6 +255,8 @@ func jump_down() -> void:
 	if _tapped():
 		return
 	_lower()
+	if stroll:
+		return
 	leap.want = Leap.EARLY if leap.air else Leap.LATER
 
 
@@ -265,7 +268,7 @@ func run_down() -> void:
 
 
 func run_up() -> void:
-	if _run_t >= 0.0 and _run_t < RUN_TAP:
+	if _run_t >= 0.0 and _run_t < RUN_TAP and not stroll:
 		_dash = Leap.LATER
 	_run_t = -1.0
 
@@ -1449,6 +1452,8 @@ func _move(delta: float) -> void:
 	anim.backwards = false
 	if tilt > 0.08:
 		var target_pace := HeroAnim.SPRINT if sprint else (lerpf(0.7, HeroAnim.WALK, clampf(tilt / 0.5, 0, 1)) if tilt < STICK_WALK else HeroAnim.RUN)
+		if stroll:
+			target_pace = minf(target_pace, HeroAnim.WALK * 1.08)
 		if binding >= 0.0:
 			target_pace = minf(target_pace, HeroAnim.WALK * 1.2)
 		if _press > 0.12: # winding up a heavy swing slows him to a walk

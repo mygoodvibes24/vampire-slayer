@@ -2,7 +2,11 @@ extends "res://tests/bot.gd"
 ## Plays him inside The Lantern (club_fight.gd): down the hall, through the curtain, across the floor, fights whoever
 ## comes, and goes out by the staff door. It fights as bot.gd does.
 
+var hand := 1.0 # how quick his thumb is: a beginner's takes 1.6 times as long between two presses, and turns the picture later
+
+
 func play(delta: float) -> void:
+	delta /= hand
 	var h = main.hero
 	var c = main.story.club
 	for k in _up.keys():
@@ -19,12 +23,13 @@ func play(delta: float) -> void:
 			_t = 0.14
 			h.kick_down()
 		return
-	if heals and h.health < 45.0 and h.bandages > 0 and h.binding < 0.0 and h.state == h.MOVE:
+	if heals and h.health < (45.0 if c.part == c.FIGHT else 90.0) and h.bandages > 0 and h.binding < 0.0 and h.state == h.MOVE:
 		h.heal_down()
 	match c.part:
 		c.HALL: _to(c.Club.out(Vector3(0, 0, 0.5)), delta)
 		c.CROSS: _to(c.Club.out(c.Club.MIDDLE), delta)
 		c.WAY: _to(c.Club.out(c.Club.Plan.STAFF - Vector3(0, 0, 0.4)), delta)
+		c.BREATH: _to(c.Club.out(c.BOX * Vector3(1, 0, 1) - Vector3(1.2, 0, 0)) if not c._rested else c.Club.out(c.Club.MIDDLE), delta)
 		c.FIGHT: _fight(h, delta)
 		_: _stick(Vector2.ZERO)
 

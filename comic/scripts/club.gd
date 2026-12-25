@@ -9,11 +9,11 @@ const Plan = preload("res://scripts/club_plan.gd")
 const AT := Vector3(450, 0, 0)
 const DOORS := Vector3(0, 0, -11.7) # (all of these from AT) where he stands when they have shut behind him, a camera's length from them
 const CURTAIN := Vector3(0, 0, -0.15)
-const MIDDLE := Vector3(0, 0, 14) # of the dance floor
-const AREA := Rect2(-8, 6, 16, 16) # x, z: the ground of the fight: the floor, and two metres of the aisle round it
-const HER := Vector3(0, 0.9, 25.7) # on the stage
+const MIDDLE := Vector3(0, 0, 12) # of the dance floor
+const AREA := Rect2(-7, 5, 14, 14) # x, z: the ground of the fight: the floor, and a metre of the aisle round it
+const HER := Vector3(0, 1.2, 23.7) # on the stage
 const RAILS := 32 # the layer of what only people mind: that nobody gets up on the bar, and the ring
-const FIELD := Rect2(-12, -14.3, 24, 42.3)
+const FIELD := Rect2(-12, -14.3, 24, 40.3)
 
 var mat := ShaderMaterial.new()
 var hall: MeshInstance3D
@@ -29,7 +29,13 @@ var staff_shut: CollisionShape3D
 var open := 0.0 # the curtain, 0..1
 var staff_open := 0.0
 var ringed := false # nobody leaves the ground of the fight
+var bits: Array = [] # the pieces of a table
+var whole: Array = [] # each of the tables
+var _of_table: Array = [] # its two shapes
+var _flying := {} # table -> [who is thrown at it, seconds since]
 var _t := 0.0
+
+signal broke(at: Vector3) # a table
 
 
 ## `p` as it lies in here, in the world, and the other way round.
@@ -60,7 +66,7 @@ func build() -> void:
 	staff = all.find_child("Staff", true, false)
 	staff.position = Plan.STAFF + Vector3(0.55, 0, 0)
 	ball = all.find_child("Ball", true, false)
-	ball.position = Vector3(0, 5.5, 14)
+	ball.position = MIDDLE + Vector3.UP * 5.5
 	var g: MeshInstance3D = all.find_child("Gate", true, false)
 	var other := g.duplicate() as MeshInstance3D
 	g.get_parent().add_child(other)
@@ -68,6 +74,10 @@ func build() -> void:
 	g.position = CURTAIN - Vector3(Plan.GATE, 0, 0)
 	other.position = CURTAIN + Vector3(Plan.GATE, 0, 0)
 	other.rotation.y = PI
+	for i in 3:
+		var b: MeshInstance3D = all.find_child("Bit%d" % i, true, false)
+		bits.append(b.mesh)
+		b.free()
 	var t: MeshInstance3D = all.find_child("Table", true, false)
 	tables = MultiMeshInstance3D.new()
 	tables.multimesh = MultiMesh.new()
@@ -86,8 +96,10 @@ func build() -> void:
 	ring = _body(0)
 	for s in Plan.SOLID:
 		_box({1: walls, 2: props, 32: rails}[s[0]], Vector3(s[1], s[2], s[3]), Vector3(s[4], s[5], s[6]))
-	for t_ in Plan.TABLES: # (a bullet finds them, too)
-		_box(props, Vector3(t_[0], 0.38, t_[1]), Vector3(0.62, 0.76, 0.62))
+	for i in Plan.TABLES.size(): # (a bullet finds them, too; and over each only people stop, that nobody gets up on it)
+		var t_: Array = Plan.TABLES[i]
+		_of_table.append([_box(props, Vector3(t_[0], 0.38, t_[1]), Vector3(0.62, 0.76, 0.62)), _box(rails, Vector3(t_[0], 2.5, t_[1]), Vector3(0.68, 5.0, 0.68))])
+		whole.append(true)
 	var a := AREA
 	var c := a.get_center()
 	for q in [[a.position.x - 0.5, c.y, 1.0, a.size.y + 2.0], [a.end.x + 0.5, c.y, 1.0, a.size.y + 2.0], [c.x, a.position.y - 0.5, a.size.x + 2.0, 1.0], [c.x, a.end.y + 0.5, a.size.x + 2.0, 1.0]]:
@@ -144,8 +156,9 @@ func close_ring(yes: bool) -> void:
 		way.shut(c, yes)
 	if not yes: # (what stands in it is shut still)
 		for b: StaticBody3D in solid():
-			for c in b.get_children():
-				way.shut(c, true)
+			for c: CollisionShape3D in b.get_children():
+				if not c.disabled:
+					way.shut(c, true)
 
 
 # ---------------------------------------------------------------- what moves
@@ -168,11 +181,70 @@ func show_hall(yes: bool) -> void:
 func tick(delta: float, _hero: Node3D) -> void:
 	_t += delta
 	ball.rotation.y = _t * 0.25
+	_breaks(delta)
+
+
+## Somebody is thrown from `p` along `d`: a table in his way gives, and he goes through it (vampire.gd _knock).
+func thrown(who: Node3D, d: Vector3, far: float) -> void:
+	for i in whole.size():
+		if not whole[i]:
+			continue
+		var to := (table_at(i) - who.global_position) * Vector3(1, 0, 1)
+		var along := to.dot(d)
+		if along > 0.0 and along < far and (to - d * along).length() < 0.62:
+			_solid(i, false)
+			_flying[i] = [who, 0.0]
+
+
+func table_at(i: int) -> Vector3:
+	return out(Vector3(Plan.TABLES[i][0], 0, Plan.TABLES[i][1]))
+
+
+func _solid(i: int, yes: bool) -> void:
+	for c: CollisionShape3D in _of_table[i]:
+		c.disabled = not yes
+
+
+func _breaks(delta: float) -> void:
+	for i in _flying.keys():
+		var f: Array = _flying[i]
+		f[1] += delta
+		if (f[0].global_position - table_at(i)).length() < 0.95:
+			break_table(i)
+		elif f[1] > 0.7: # (he did not get so far)
+			_solid(i, true)
+			_flying.erase(i)
+
+
+func break_table(i: int) -> void:
+	_flying.erase(i)
+	if not whole[i]:
+		return
+	whole[i] = false
+	_solid(i, false)
+	for c in _of_table[i]:
+		ways()
+		way.shut(c, false)
+	tables.multimesh.set_instance_transform(i, Transform3D(Basis().scaled(Vector3.ONE * 0.001), Vector3(0, -5, 0)))
+	broke.emit(table_at(i) + Vector3.UP * 0.6)
+
+
+## All four on their legs again.
+func mend() -> void:
+	_flying.clear()
+	for i in whole.size():
+		whole[i] = true
+		_solid(i, true)
+		tables.multimesh.set_instance_transform(i, Transform3D(Basis(), Vector3(Plan.TABLES[i][0], 0, Plan.TABLES[i][1])))
+		if way != null:
+			for c in _of_table[i]:
+				way.shut(c, true)
 
 
 func leave() -> void:
 	super()
 	close_ring(false)
+	mend()
 	draw_curtain(0.0)
 	open_staff(0.0)
 	show_hall(true)

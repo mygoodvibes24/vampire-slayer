@@ -43,6 +43,8 @@ const ALL := {
 			{"tall": 0.97, "coat": Color(0.13, 0.19, 0.29, 1.0), "lining": Color(0.20, 0.24, 0.31, 1.0), "vest": Color(0.23, 0.21, 0.20, 1.0), "hair": Color(0.36, 0.17, 0.10, 1.0), "skin": Color(0.98, 0.93, 0.88)},
 			{"tall": 1.05, "coat": Color(0.46, 0.44, 0.45, 1.0), "lining": Color(0.27, 0.11, 0.12, 1.0), "skin": Color(0.88, 0.92, 0.93)},
 			{"short": true, "tall": 0.96, "coat": Color(0.22, 0.24, 0.17, 1.0), "lining": Color(0.19, 0.16, 0.13, 1.0), "vest": Color(0.34, 0.31, 0.29, 1.0), "hair": Color(0.52, 0.41, 0.24, 1.0)}],
+		"guests": [
+			{"short": true, "tall": 1.02, "coat": Color(0.24, 0.18, 0.32, 1.0), "lining": Color(0.50, 0.10, 0.13, 1.0), "vest": Color(0.20, 0.18, 0.20, 1.0), "skin": Color(0.95, 0.94, 0.98)}],
 	},
 	# lighter and quicker than he is, and she can take less
 	"woman": {
@@ -68,6 +70,9 @@ const ALL := {
 			{"tall": 0.98, "coat": Color(0.15, 0.32, 0.33, 1.0), "lining": Color(0.13, 0.14, 0.16, 1.0), "hair": Color(0.50, 0.17, 0.09, 1.0), "skin": Color(1.0, 0.95, 0.91)},
 			{"up": true, "tall": 1.0, "coat": Color(0.60, 0.55, 0.47, 1.0), "lining": Color(0.24, 0.17, 0.14, 1.0), "skin": Color(0.90, 0.93, 0.95)},
 			{"tall": 1.03, "coat": Color(0.31, 0.20, 0.36, 1.0), "lining": Color(0.15, 0.13, 0.17, 1.0), "hair": Color(0.72, 0.73, 0.79, 1.0)}],
+		# only in the club (club_fight.gd): counted on from the last of `wear`
+		"guests": [{"up": true, "tall": 1.01, "coat": Color(0.42, 0.06, 0.10, 1.0), "lining": Color(0.12, 0.10, 0.12, 1.0), "hair": Color(0.16, 0.14, 0.17, 1.0), "skin": Color(0.92, 0.93, 0.98)},
+			{"tall": 1.0, "coat": Color(0.62, 0.60, 0.64, 1.0), "lining": Color(0.34, 0.08, 0.10, 1.0), "hair": Color(0.13, 0.12, 0.16, 1.0)}],
 	},
 	# the doorman of The Lantern (make/doorman/). scripts/doorman.gd is his body, scripts/door_keeper.gd his fight; he knows only
 	# his own moves ("keeper"). "rig": "vampire" would bake him what all the others share as well, "kin": "doorman" the
@@ -86,6 +91,12 @@ const ALL := {
 		"wear": [{}],
 	},
 }
+
+
+## The clothes of the n-th of them.
+static func wear_of(who: String, n: int) -> Dictionary:
+	var all: Array = ALL[who].wear + ALL[who].get("guests", [])
+	return all[n % all.size()] if n >= ALL[who].wear.size() else ALL[who].wear[n]
 
 
 ## The body with its gear and all its clips: Skeleton3D, Skeleton3D/Mesh, Skeleton3D/Gear, AnimationPlayer.

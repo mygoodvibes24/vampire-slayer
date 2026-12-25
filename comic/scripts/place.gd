@@ -50,6 +50,11 @@ func solid() -> Array:
 	return [walls, props]
 
 
+## `who` is thrown along `d`, `far` metres if nothing stops him: what stands there may give (the club's tables).
+func thrown(_who: Node3D, _d: Vector3, _far: float) -> void:
+	pass
+
+
 ## The camera stands in a wall: what is between it and him is not drawn.
 func open_up(_yes: bool) -> void:
 	pass

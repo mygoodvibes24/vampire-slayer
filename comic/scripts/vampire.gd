@@ -143,6 +143,7 @@ var apart := false # out of reach, only to be looked at: nobody aims at him
 var _hand_w := 0.0
 var _hand_was := {}
 var _vy := 0.0
+var _arc := 0.0 # metres he goes up in a leap over something
 var _squeeze := 0.0 # seconds he still works himself out from against something
 var _ends := {} # clip -> its end, for those in OWN
 var _rate := 1.0
@@ -166,7 +167,7 @@ func setup(n: String, w: String, at: Vector3, yaw: float, variant: int, hp: floa
 	who = w
 	var c: Dictionary = Characters.ALL[who]
 	kin = c.get("kin", who)
-	var wear: Dictionary = c.wear[variant % (c.wear as Array).size()]
+	var wear: Dictionary = Characters.wear_of(who, variant)
 	height = c.height * wear.get("tall", 1.0)
 	bulk = c.bulk
 	health = hp
@@ -593,6 +594,8 @@ func _knock(away: Vector3, shove: float) -> void:
 	var far := shove * (DOWN_AT + shove / SLIDE * 0.35) + LENGTH # what he would need
 	var best := away
 	var room := 0.0
+	if pack != null:
+		pack.place.thrown(self, away, far)
 	for turn in [0.0, 0.35, -0.35, 0.75, -0.75]:
 		var d := away.rotated(Vector3.UP, turn)
 		var r := _room(d, far)
@@ -1213,6 +1216,13 @@ func climb(at: Vector3) -> void:
 	collision_mask = 0
 
 
+## Over whatever stands between him and `to`, in one leap (the club: over a table).
+func vault(to: Vector3) -> void:
+	climb(to)
+	_rate = 0.62
+	_arc = 1.0
+
+
 func _climbs(delta: float) -> void:
 	model.rotation.y = lerp_angle(model.rotation.y, _yaw_to, 1.0 - exp(-12.0 * delta))
 	var t := _clip_t()
@@ -1223,8 +1233,9 @@ func _climbs(delta: float) -> void:
 	if _clip == "ref_climb":
 		along = smoothstep(0.42, 0.80, t)
 		high = smoothstep(0.22, 0.66, t)
-	global_position = Vector3(lerpf(a.x, b.x, along), lerpf(a.y, b.y, high) + (sin(PI * along) * 0.4 if _clip == "ref_spring" else 0.0), lerpf(a.z, b.z, along))
+	global_position = Vector3(lerpf(a.x, b.x, along), lerpf(a.y, b.y, high) + sin(PI * along) * (_arc if _arc > 0.0 else 0.4 if _clip == "ref_spring" else 0.0), lerpf(a.z, b.z, along))
 	if t >= _to():
+		_arc = 0.0
 		collision_mask = walks_into
 		_set_up(true)
 		state = STAND
@@ -1311,6 +1322,7 @@ func _return() -> void:
 	proud = false
 	_no_head()
 	_set_up(false)
+	_arc = 0.0
 	collision_mask = walks_into
 	_gait_speed = 0.0
 	_gait = ""

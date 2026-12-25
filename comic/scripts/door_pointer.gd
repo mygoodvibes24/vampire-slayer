@@ -11,6 +11,7 @@ const HIGH := 0.29 # of the picture's height: under CAM and Pause, over RAGE
 
 var main: Node
 var on := false # there is somewhere to go
+var sign := "lantern" # or "door", "cross", "": only the arrow
 var place := LANTERN # what must be in the picture: the lantern, or the open doors
 var side := 0.0 # -1 left, 1 right, 0: it is in the picture
 var _k := 0.0
@@ -63,6 +64,17 @@ func _draw() -> void:
 	for q in [[9.0, INK], [0.0, RED]]:
 		var g: float = q[0]
 		draw_colored_polygon(PackedVector2Array([tip + Vector2(side * g * 1.3, 0), at + Vector2(side * (50.0 - g * 0.6), -23.0 - g), at + Vector2(side * (50.0 - g * 0.6), 23.0 + g)]), a.call(q[1]))
+	if sign == "door":
+		draw_polyline(PackedVector2Array([at + Vector2(-17, 27), at + Vector2(-17, -27), at + Vector2(17, -27), at + Vector2(17, 27), at + Vector2(-17, 27)]), a.call(RED), 5.0, true)
+		draw_circle(at + Vector2(8, 2), 4.0, a.call(FIRE))
+		return
+	if sign == "cross":
+		draw_rect(Rect2(at - Vector2(24, 8), Vector2(48, 16)), a.call(RED))
+		draw_rect(Rect2(at - Vector2(8, 24), Vector2(16, 48)), a.call(RED))
+		return
+	if sign == "":
+		draw_polyline(PackedVector2Array([at + Vector2(-side * 16, -20), at + Vector2(side * 14, 0), at + Vector2(-side * 16, 20)]), a.call(RED), 9.0, true)
+		return
 	# the lantern
 	var p := PackedVector2Array([Vector2(-19, -12), Vector2(19, -12), Vector2(13, 28), Vector2(-13, 28), Vector2(-19, -12)])
 	for i in p.size():

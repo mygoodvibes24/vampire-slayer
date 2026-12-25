@@ -643,7 +643,7 @@ func _rages() -> void:
 		elif lasts > 1.0:
 			break
 	# (one brought to his knees loses his head however much health he has, now and then the bot does just that: then it
-	# must last exactly so much longer)
+	# must last so much longer)
 	var fell: int = there.filter(func(v): return not v.alive()).size()
 	lasts -= fell * h.rage.PER_FOE
 	ok(lasts > 12.5 and lasts < 14.0, "it lasts %.1f s%s" % [lasts, "" if fell == 0 else ", and %.1f s more for each of the %d he beheaded" % [h.rage.PER_FOE, fell]])

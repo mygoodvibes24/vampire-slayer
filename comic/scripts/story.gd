@@ -109,7 +109,7 @@ func _cuts(_who, _at: Vector3, _along: Vector3, m: Dictionary) -> void:
 
 
 func _learnt(what: String) -> void:
-	if on and running and fight < FIGHTS.size() and not known.has("not " + what):
+	if on and running and fight != FIGHTS.size() and not known.has("not " + what):
 		known["not " + what] = true
 		_hint_t = HINT + 1.0
 		main._say(Controls.say(LEARNT[what][0], LEARNT[what][1]), HINT)
@@ -231,12 +231,17 @@ func _stand_ready() -> void:
 func again() -> void:
 	tries += 1
 	if fight >= FIGHTS.size():
+		_tell_again()
 		(club if fight >= CLUB else door).again()
 		return
-	for k in LEARNT: # (told again if it was that)
-		known.erase("not " + k)
+	_tell_again()
 	_place()
 	main._say("", 0.0)
+
+
+func _tell_again() -> void:
+	for k in LEARNT: # (told again if it was that)
+		known.erase("not " + k)
 
 
 func tick(delta: float) -> void:
@@ -406,6 +411,11 @@ func skip() -> void:
 		_cut = maxf(_cut, SMILE - 0.01)
 
 
+## It is black for a moment: no buttons then.
+func dark() -> bool:
+	return club.part == club.DARK
+
+
 ## They fight before him, and big: what is said stands at the foot of the picture, between the thumbs.
 func low_lines() -> bool:
 	return door.part == door.FIGHT or club.part in [club.FIGHT, club.BREATH]
@@ -436,9 +446,15 @@ class Panel_:
 
 # ---------------------------------------------------------------- the bandages on the bench
 func _make_box() -> void:
-	_box = Node3D.new()
+	_box = first_aid_box()
 	add_child(_box)
 	_box.position = BOX
+	_box.visible = false
+
+
+## (the club has one on its bar)
+static func first_aid_box() -> Node3D:
+	var box := Node3D.new()
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	for q in [[Vector3(0.24, 0.16, 0.34), Vector3.ZERO], [Vector3(0.25, 0.05, 0.16), Vector3(0, 0, 0)], [Vector3(0.25, 0.14, 0.05), Vector3(0, 0, 0)], [Vector3(0.10, 0.165, 0.16), Vector3.ZERO], [Vector3(0.16, 0.165, 0.05), Vector3.ZERO]]:
@@ -458,8 +474,8 @@ func _make_box() -> void:
 	m.set_shader_parameter("band", Color(0.72, 0.05, 0.05))
 	mi.material_override = m
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	_box.add_child(mi)
-	_box.visible = false
+	box.add_child(mi)
+	return box
 
 
 func _first_aid(p: Vector3, _delta: float) -> void:

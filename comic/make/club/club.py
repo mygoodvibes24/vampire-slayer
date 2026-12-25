@@ -1,7 +1,7 @@
 """The rooms of The Lantern: the hall behind its doors and the club itself (docs/COMIC.md), after the picture of the dance
 floor. club.py OUT_DIR PLAN.gd
 Metres. He walks along +Z, his left is +X, as on Merrow Street; z = 0 is the curtain. The hall lies before it, the room
-behind: 24 wide, 28 long, the dance floor in its middle.
+behind: 24 wide, 26 long, the dance floor in its middle.
 Writes club.glb and scripts/club_plan.gd: what is solid, and where people stand."""
 import sys, os
 import numpy as np
@@ -16,17 +16,17 @@ rng = np.random.default_rng(12)
 
 HALL_W, HALL_Z, HALL_H = 2.0, -14.3, 3.2  # half its width, where its doors stand, how high
 WALL = 0.3  # between hall and room
-ROOM_W, ROOM_Z, ROOM_H = 12.0, 28.0, 7.5
+ROOM_W, ROOM_Z, ROOM_H = 12.0, 26.0, 7.5
 GATE_W, GATE_H = 1.2, 2.7  # half the curtain's width
-FLOOR = (6.0, 8.0, 20.0)  # the dance floor: half its width, from, to
+FLOOR = (6.0, 6.0, 18.0)  # the dance floor: half its width, from, to
 BAL, BAL_D, BAL_T = 3.8, 2.5, 0.3  # the balcony: its floor, how deep, how thick
-STAGE = (4.5, 24.0, 0.9)  # half its width, its front, how high
-BAR = (9.7, 10.4, 6.0, 18.0, 1.1)  # its front and back, from, to, how high
+STAGE = (4.5, 22.0, 1.2)  # half its width, its front, how high
+BAR = (9.7, 10.4, 4.0, 16.0, 1.1)  # its front and back, from, to, how high
 STAFF = (-6.6, 1.1, 2.2)  # the staff door: its middle, how wide, how high
-TABLES = [(6.9, 9.6), (-6.9, 9.6), (6.9, 18.4), (-6.9, 18.4)]
+TABLES = [(6.2, 5.8), (-6.2, 5.8), (6.2, 18.2), (-6.2, 18.2)]  # in the corners of the fight: a body can hit one
 COATS = (-10.6, -6.6)  # from, to
 DESK = (-5.2, -3.6)
-COLUMNS = [(s * 9.6, z) for s in (-1, 1) for z in (2.4, 25.2)]
+COLUMNS = [(s * 9.6, z) for s in (-1, 1) for z in (2.0, 23.2)]
 solid = []  # [layer, x, y, z, wide, high, deep]: 1 walls (they stop the camera), 2 things, 32 only people
 
 
@@ -223,7 +223,7 @@ for s in (-1, 1):  # two speakers beside it
     block(2, c - 0.36, c + 0.36, 0, 1.5, sz - 0.55, sz)
     block(32, c - 0.36, c + 0.36, 0, 5.0, sz - 0.55, sz)
 # what hangs under the roof
-for z in (4.0, 10.0, 18.0, 23.0):
+for z in (3.0, 8.0, 16.0, 21.0):
     for y in (6.55, 6.95):
         room.bar((-X, y, z), (X, y, z), 0.07, IRON, INK)
     for k in range(20):
@@ -259,12 +259,23 @@ ball = Mesh()
 n = 16
 ball.lathe((0, 0, 0), [[0.7 * np.sin(np.pi * k / 10), -0.7 * np.cos(np.pi * k / 10)] for k in range(11)], n, MIRROR, (0.6, 0.6, 0.62))
 ball.bar((0, 0.68, 0), (0, 2.0, 0), 0.03, IRON, INK)
+bits = [Mesh() for _ in range(3)]  # what is left of a table: two halves of its top, and its leg
+for k in range(2):
+    a = [np.pi * j / 6 + np.pi * k for j in range(7)]
+    rim = [(0.40 * np.cos(t), 0, 0.40 * np.sin(t)) for t in a]
+    for j in range(6):
+        p, q = rim[j], rim[j + 1]
+        up = lambda v: (v[0], 0.035, v[2])
+        bits[k].face([(0, 0.035, 0), up(q), up(p)], PLAIN, WOOD_, lines=False)
+        bits[k].face([(0, 0, 0), p, q], PLAIN, WOOD_, lines=False)
+        bits[k].face([p, up(p), up(q), q], PLAIN, GOLD, lines=False)
+    bits[k].face([rim[0], (0, 0, 0), (0, 0.035, 0), up(rim[0])], PLAIN, GOLD, lines=False)
+    bits[k].face([(0, 0, 0), rim[6], up(rim[6]), (0, 0.035, 0)], PLAIN, GOLD, lines=False)
+bits[2].lathe((0, 0, 0), [[0.24, 0], [0.24, 0.03], [0.035, 0.06], [0.035, 0.60], [0, 0.62]], 10, PLAIN, WOOD_)
 table = Mesh()
 table.lathe((0, 0, 0), [[0.24, 0], [0.24, 0.03], [0.035, 0.06], [0.035, 0.72], [0.40, 0.73], [0.40, 0.765], [0, 0.765]], 12, PLAIN, WOOD_)
-for x, z in TABLES:
-    block(32, x - 0.34, x + 0.34, 0, 5.0, z - 0.34, z + 0.34)
 
-write_glb(os.path.join(OUT, "club.glb"), {"Hall": hall, "Room": room, "Floor": floor, "Gate": gate, "Staff": staff, "Lamp": lamp, "Ball": ball, "Table": table})
+write_glb(os.path.join(OUT, "club.glb"), {"Hall": hall, "Room": room, "Floor": floor, "Gate": gate, "Staff": staff, "Lamp": lamp, "Ball": ball, "Table": table, "Bit0": bits[0], "Bit1": bits[1], "Bit2": bits[2]})
 with open(PLAN, "w") as f:
     f.write('extends RefCounted\n## Made by make/club/club.py: what is solid in The Lantern, and its measures. Metres, from the middle of the curtain.\n\n')
     f.write("## [layer, x, y, z, wide, high, deep]: 1 walls, which stop the camera too, 2 things, 32 only people\nconst SOLID := [\n")
