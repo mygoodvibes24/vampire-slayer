@@ -74,6 +74,25 @@ const ALL := {
 		"guests": [{"up": true, "tall": 1.01, "coat": Color(0.42, 0.06, 0.10, 1.0), "lining": Color(0.12, 0.10, 0.12, 1.0), "hair": Color(0.16, 0.14, 0.17, 1.0), "skin": Color(0.92, 0.93, 0.98)},
 			{"tall": 1.0, "coat": Color(0.62, 0.60, 0.64, 1.0), "lining": Color(0.34, 0.08, 0.10, 1.0), "hair": Color(0.13, 0.12, 0.16, 1.0)}],
 	},
+	# who keeps The Lantern (make/vesper/): the woman's bones and moves, a body and a face of her own
+	"vesper": {
+		"scene": "res://assets/vesper/vesper.glb",
+		"clips": "res://assets/woman/clips.res",
+		"moves": "res://assets/woman/moves.res",
+		"rig": "vampire",
+		"kin": "woman",
+		"height": 1.68,
+		"bulk": 0.92,
+		"health": 200.0,
+		"idle": "ref_idle_woman",
+		"pics": "res://assets/woman/woman",
+		"face": "res://assets/vesper/vesper_face.jpg",
+		"middles": Vector4(0.038, 0.026, 0.0030, 0.020),
+		"claws": 0.30,
+		"hit": [["body", "Hips", "Spine01", 0.18], ["body", "Spine01", "Spine", 0.16], ["head", "neck", "Head", 0.10, 0.10], ["left arm", "LeftArm", "LeftForeArm", 0.055], ["right arm", "RightArm", "RightForeArm", 0.055],
+			["left arm", "LeftForeArm", "LeftHand", 0.045], ["right arm", "RightForeArm", "RightHand", 0.045], ["left leg", "LeftUpLeg", "LeftLeg", 0.085], ["right leg", "RightUpLeg", "RightLeg", 0.085], ["left leg", "LeftLeg", "LeftFoot", 0.06], ["right leg", "RightLeg", "RightFoot", 0.06]],
+		"wear": [{"tall": 1.045, "coat": Color(0.52, 0.045, 0.085, 1.0), "lining": Color(0.10, 0.09, 0.11, 1.0), "skin": Color(0.95, 0.95, 1.0)}],
+	},
 	# the doorman of The Lantern (make/doorman/). scripts/doorman.gd is his body, scripts/door_keeper.gd his fight; he knows only
 	# his own moves ("keeper"). "rig": "vampire" would bake him what all the others share as well, "kin": "doorman" the
 	# swing, the shove and the walk an earlier doorman had
@@ -174,7 +193,7 @@ static func vamp(who: String, wear: Dictionary) -> Array[ShaderMaterial]:
 		var m := ShaderMaterial.new()
 		m.shader = load("res://shaders/vamp_burn.gdshader" if burns else "res://shaders/vamp.gdshader")
 		for k in [["tex", ".jpg"], ["face_tex", "_face.jpg"], ["wear", "_wear.png"]]:
-			m.set_shader_parameter(k[0], load(ALL[who].pics + k[1]))
+			m.set_shader_parameter(k[0], load(ALL[who].face if k[0] == "face_tex" and ALL[who].has("face") else ALL[who].pics + k[1]))
 		m.set_shader_parameter("middles", ALL[who].middles)
 		for k in ["coat", "lining", "vest", "hair", "skin"]:
 			if wear.has(k):

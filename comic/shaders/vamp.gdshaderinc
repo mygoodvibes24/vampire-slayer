@@ -26,10 +26,12 @@ varying vec3 wp;
 varying vec3 mark;
 varying float along;
 varying float front;
+varying float bare; // (Vesper's: below a half her hair is white here, her cloth bare skin)
 void vertex() {
 	wn = (MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz;
 	wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	mark = COLOR.rgb;
+	bare = COLOR.a;
 	along = UV2.x * strokes;
 	front = UV2.y;
 }
@@ -67,6 +69,8 @@ void fragment() {
 	float strands = dot(texture(tex, UV).rgb, vec3(0.333)) / middles.w; // (hair keeps every line)
 	pic = mix(pic, hair.rgb * clamp(sqrt(strands), 0.16, 1.6), hair.a * (1.0 - is.a));
 	pic *= mix(skin, vec3(1.0), clamp(is.r + is.g + is.b + 1.0 - is.a, 0.0, 1.0));
+	float pale = 1.0 - edge(0.5, bare);
+	pic = mix(pic, mix(vec3(0.70, 0.71, 0.76) * clamp(sqrt(strands), 0.45, 1.25), vec3(0.72, 0.70, 0.72) * skin, step(0.5, is.a)), pale);
 	vec3 face = texture(face_tex, UV).rgb;
 	float burns = front * smoothstep(0.18, 0.40, face.r - max(face.g, face.b) * 1.1); // (only his eyes are so red)
 	pic = mix(pic, face * mix(skin, vec3(1.0), burns), step(0.5, front));
