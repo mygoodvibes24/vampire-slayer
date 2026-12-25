@@ -63,7 +63,9 @@ func _run() -> void:
 	await _fight()
 	await _struck_down()
 	await _staff_door()
+	await _by_hand()
 	await _to_and_fro()
+	await _in_one_breath()
 	ok(out == 0, "nobody was ever outside it, nor off the ground of a fight (%d pictures%s)" % [out, out_at])
 	ok(sunk < 0.02, "nobody sank into the floor (%.3f m)" % sunk)
 	ok(in_wall == 0, "in the fight the camera was never in a wall (%d%s)" % [in_wall, wall_at])
@@ -606,6 +608,154 @@ func _struck_down() -> void:
 	main._pause()
 	await wait(0.3)
 	ok(not paused and c.part == c.FIGHT and c._t > was, "and it goes on")
+
+
+## A key ("k74"), a mouse button ("m1"), a controller's button ("b2") or trigger ("a5"), or its left stick ("stick"), as
+## the machine hands it on.
+func press(what: String, down: bool) -> void:
+	var n := int(what.substr(1))
+	var e: InputEvent
+	match what[0]:
+		"k":
+			e = InputEventKey.new()
+			e.physical_keycode = n
+			e.keycode = n
+			e.pressed = down
+		"m":
+			e = InputEventMouseButton.new()
+			e.button_index = n
+			e.position = Vector2(400, 300)
+			e.pressed = down
+		"b":
+			e = InputEventJoypadButton.new()
+			e.button_index = n
+			e.pressed = down
+		"a":
+			e = InputEventJoypadMotion.new()
+			e.axis = n
+			e.axis_value = 1.0 if down else 0.0
+		"s":
+			e = InputEventJoypadMotion.new()
+			e.axis = JOY_AXIS_LEFT_Y
+			e.axis_value = -1.0 if down else 0.0
+	Input.parse_input_event(e)
+	Input.flush_buffered_events()
+	await step()
+
+
+func tap(what: String) -> void:
+	await press(what, true)
+	await wait(0.05)
+	await press(what, false)
+
+
+## From the hall to the staff door with nothing but a keyboard and a mouse, or a controller, as they come and with other
+## buttons chosen.
+func _by_hand() -> void:
+	print("WITH KEYS, WITH A CONTROLLER, AND WITH BUTTONS OF ONE'S OWN")
+	var C = root.get_node("Controls")
+	var S = root.get_node("Settings")
+	var did := []
+	var leaps := func(): did.append("jump")
+	var blows := func(m): did.append("kick" if m.has("limb") else "cut")
+	h.leapt.connect(leaps)
+	h.swung.connect(blows)
+	S.phone_mode = false
+	main._layout()
+	for way in ["keyboard and mouse", "own keys", "controller", "own buttons"]:
+		var pad: bool = "controller" in way or "buttons" in way
+		var own: bool = "own" in way
+		C.fake = {0: ["Xbox Wireless Controller", true]} if pad else {}
+		C.reset("standard" if pad else "keys")
+		var list: Dictionary = C.pad_list("standard") if pad else C.keys
+		if own:
+			for q in ([["attack", "b0"], ["kick", "a4"], ["jump", "b3"], ["gun", "b9"], ["sprint", "a5"], ["pause", "b8"]] if pad else [["forward", "k73"], ["attack", "k74"], ["kick", "k75"], ["jump", "k76"], ["gun", "k85"], ["sprint", "k79"], ["pause", "k77"]]):
+				C.put(list, q[0], 0, q[1])
+			C._apply()
+		var ahead: String = "stick" if pad else list.forward[0]
+		main.begin("street", main.story.CLUB)
+		await till(func(): return c.part == c.HALL and c.hud.black <= 0.0, 3.0)
+		main.toast.text = ""
+		await tap(list.attack[0])
+		var drew := await till(func(): return h.anim.sheath.mode == h.Sheath.HAND, 1.5)
+		await press(ahead, true)
+		await press(list.sprint[0], true)
+		var looked := await till(func(): return c.part == c.LOOK, 12.0)
+		await press(list.sprint[0], false)
+		ok(drew and looked, "%s: attack draws his sword, and he runs down the hall and through the curtain" % way)
+		var there := await till(func(): return c.part == c.SCENE, 12.0)
+		await press(ahead, false)
+		await wait(0.6)
+		await tap(list.attack[0])
+		ok(there and c.part == c.FIGHT and h.state == h.MOVE, "%s: across the floor; attack ends the scene, and strikes nobody" % way)
+		h.safe_t = 99.0
+		main.pack.on = false
+		await wait(0.8)
+		did.clear()
+		var held := false
+		for move in ["attack", "kick", "jump", "gun"]:
+			h.safe_t = 99.0
+			await press(list[move][0], true)
+			await wait(0.35)
+			held = held or h.aiming
+			await press(list[move][0], false)
+			await wait(1.6)
+		ok("cut" in did and "kick" in did and "jump" in did and held, "%s: attack, kick, jump and gun do what they say (%s)" % [way, did])
+		await tap(list.pause[0])
+		var stood := paused
+		await tap(list.pause[0])
+		ok(stood and not paused, "%s: Pause pauses" % way)
+		var says: String = C.say("The cross, top left", "{kick}")
+		ok(says == C.word(list.kick[0], 0 if pad else -1), "%s: and it is named as it is: %s" % [way, says])
+		c._way_on()
+		c._nobody()
+		h.place(at(c.Club.Plan.STAFF.x, 21.5), 0.0)
+		main.cam.snap_behind(0.0)
+		h.anim.sheath.reset()
+		await press(ahead, true)
+		var out_ := await till(func(): return main.story.ended, 12.0)
+		await press(ahead, false)
+		ok(out_, "%s: and out by the staff door" % way)
+		C.reset("standard" if pad else "keys")
+	C.fake = {}
+	C.pad = -1
+	h.leapt.disconnect(leaps)
+	h.swung.disconnect(blows)
+	S.phone_mode = true
+	main._layout()
+	C.last = "touch"
+	main.begin("street", main.story.CLUB)
+	await step()
+
+
+## From where the last fight of the street begins to the staff door, by his buttons alone: nobody is put anywhere, nothing
+## is skipped, and who falls presses a button and tries again.
+func _in_one_breath() -> void:
+	print("IN ONE BREATH, FROM THE LAST FIGHT OF THE STREET TO THE STAFF DOOR")
+	var last: int = main.story.FIGHTS.size() - 1
+	main.begin("street", last)
+	var bot = StreetBot.new(main)
+	bot.heals = true
+	var parts := []
+	var fell := {}
+	var t := 0.0
+	while t < 60.0 * 15.0 and not main.story.ended:
+		bot.tick(TICK)
+		await step()
+		t += TICK
+		var now: String = "street" if main.story.fight == last else "doorman" if main.story.fight < main.story.CLUB else c.NAMES[c.part] + (str(c.wave + 1) if c.part == c.FIGHT else "")
+		if parts.is_empty() or parts[-1] != now:
+			parts.append(now)
+		if main._lost > main.DEAD_FOR + 0.1:
+			fell[now] = fell.get(now, 0) + 1
+			await key()
+			bot = StreetBot.new(main)
+			bot.heals = true
+	go(Vector3.ZERO)
+	parts.erase(c.NAMES[c.DONE])
+	ok(main.story.ended and c.part == c.DONE, "the last three, the doorman, the hall, Vesper, both fights, and out: %.0f s" % t)
+	ok(parts == ["street", "doorman"] + [c.DARK, c.HALL, c.LOOK, c.CROSS, c.SCENE].map(func(p): return c.NAMES[p]) + [c.NAMES[c.FIGHT] + "1", c.NAMES[c.BREATH], c.NAMES[c.FIGHT] + "2", c.NAMES[c.WAY]], "each part once and in its order: %s" % " ".join(parts))
+	ok(fell.values().all(func(n): return n < 3), "and none of it took him more than three tries (struck down: %s)" % str(fell))
 
 
 func _staff_door() -> void:
