@@ -89,6 +89,7 @@ var swing_t := 0.0 # seconds into its clip
 var swing_r := 0.0 # seconds since it began (swings.gd says which moment of the clip that is)
 var _lead := 0.0 # added to the wind-up while the sword is still coming off his back
 var stroll := false # and he only walks: he does not run, leap or dash
+var hands := Callable() # -> bool: his hands have something else to do here, and did it (the switch, cold_fight.gd)
 var peace := false # among people who do him nothing yet: he strikes and shoots nobody (club_fight.gd)
 var calm := 0.0 # seconds since the last of the fighting
 var target: Node3D
@@ -195,7 +196,7 @@ func posed_height() -> float:
 
 # ---------------------------------------------------------------- the buttons
 func attack_down() -> void:
-	if _tapped():
+	if _tapped() or _busy_hands():
 		return
 	if aiming and _gun >= 0.0: # GUN is held: this is the trigger
 		_pull = mini(_pull + 1, 2)
@@ -214,6 +215,10 @@ func attack_up() -> void:
 	_press = -1.0
 
 
+func _busy_hands() -> bool:
+	return hands.is_valid() and hands.call()
+
+
 ## RAGE: out with it, if there is enough of it in him.
 func rage_down() -> void:
 	if not rage.let_out() and not _tapped(): # (held fast, any button helps)
@@ -221,7 +226,7 @@ func rage_down() -> void:
 
 
 func kick_down() -> void:
-	if _tapped() or peace:
+	if _tapped() or _busy_hands() or peace:
 		return
 	_lower()
 	_ask("kick")
@@ -252,7 +257,7 @@ func gun_up() -> void:
 
 ## JUMP.
 func jump_down() -> void:
-	if _tapped():
+	if _tapped() or _busy_hands():
 		return
 	_lower()
 	if stroll:
@@ -1045,6 +1050,12 @@ func _choose() -> String:
 		target = find_target(false, Swings.LUNGE, 0.8)
 		return "ref_lunge"
 	if what != "kick": # someone at his mercy comes first
+		var bed := _sleeper()
+		if bed != null:
+			_row = 0
+			_kicks = 0
+			target = bed
+			return "ref_door_stab"
 		var low := _at_mercy(Swings.RUN_UP)
 		if low != null:
 			_row = 0
@@ -1173,6 +1184,20 @@ func _run_up(delta: float) -> void:
 	_move(delta)
 	stick = was[0]
 	sprint = was[1]
+
+
+## One who sleeps upright before him (cold_fight.gd).
+func _sleeper() -> Node3D:
+	var best: Node3D = null
+	var most := Swings.BED
+	for v in folk:
+		if v.get("asleep") != true or v.stirs or not v.alive():
+			continue
+		var to: Vector3 = v.global_position - global_position
+		if _flat(to) < most and absf(wrapf(atan2(to.x, to.z) - heading, -PI, PI)) < 1.9:
+			best = v
+			most = _flat(to)
+	return best
 
 
 ## One on his knees or on the ground right before him, with nobody on his feet nearer.
@@ -1648,7 +1673,7 @@ func _begin(n: String) -> void:
 		if target != null:
 			_aim()
 	elif target != null:
-		var need: float = _flat((_held_at if m.has("grab") else _under_boot() if m.has("boot") else target.global_position) - global_position) - m.ideal
+		var need: float = _flat((_held_at if m.has("grab") else _under_boot() if m.has("boot") else target.global_position) - global_position) - m.ideal + (0.24 if n == "ref_door_stab" and target.get("asleep") == true else 0.0)
 		_aim()
 		_extra = clampf(need - own, m.get("less", 0.0), m.extra + (Swings.FURY_EXTRA if rage.on() and m.has("rush") else 0.0))
 		if need < own and _extra == 0.0:

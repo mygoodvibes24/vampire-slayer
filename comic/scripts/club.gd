@@ -1,4 +1,4 @@
-extends "res://scripts/place.gd"
+extends "res://scripts/indoors.gd"
 ## The Lantern, inside (make/club/club.py): the hall behind its doors, the curtain, and the room with the dance floor,
 ## the bar, the balcony and the stage. It stands far from the street and is a place like it (place.gd); main.gd `go()`
 ## leads here. What happens in it is club_fight.gd.
@@ -13,7 +13,6 @@ const CURTAIN := Vector3(0, 0, -0.15)
 const MIDDLE := Vector3(0, 0, 12) # of the dance floor
 const AREA := Rect2(-7, 5, 14, 14) # x, z: the ground of the fight: the floor, and a metre of the aisle round it
 const HER := Vector3(0, 1.2, 23.7) # on the stage
-const RAILS := 32 # the layer of what only people mind: that nobody gets up on the bar, and the ring
 const FIELD := Rect2(-12, -14.3, 24, 40.3)
 
 ## Where a beam hangs, where it falls [x, z on the floor], and its light.
@@ -36,12 +35,9 @@ var staff: MeshInstance3D
 var lamp: MeshInstance3D
 var ball: MeshInstance3D
 var tables: MultiMeshInstance3D
-var rails: StaticBody3D
-var ring: StaticBody3D
 var staff_shut: CollisionShape3D
 var open := 0.0 # the curtain, 0..1
 var staff_open := 0.0
-var ringed := false # nobody leaves the ground of the fight
 var bits: Array = [] # the pieces of a table
 var whole: Array = [] # each of the tables
 var _of_table: Array = [] # its two shapes
@@ -63,6 +59,9 @@ static func within(p: Vector3) -> Vector3:
 func build() -> void:
 	name = "Club"
 	position = AT
+	spot = AT
+	bounds = FIELD
+	ground_of_it = AREA
 	var paint: Texture2D = load("res://assets/street/paint.png")
 	mat.shader = load("res://shaders/club.gdshader")
 	mat.set_shader_parameter("paint", paint)
@@ -108,20 +107,11 @@ func build() -> void:
 	tables.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(tables)
 	t.free()
-	walls = _body(1)
-	props = _body(2)
-	rails = _body(RAILS)
-	ring = _body(0)
-	for s in Plan.SOLID:
-		_box({1: walls, 2: props, 32: rails}[s[0]], Vector3(s[1], s[2], s[3]), Vector3(s[4], s[5], s[6]))
+	_solids(Plan.SOLID)
 	for i in Plan.TABLES.size(): # (a bullet finds them, too; and over each only people stop, that nobody gets up on it)
 		var t_: Array = Plan.TABLES[i]
 		_of_table.append([_box(props, Vector3(t_[0], 0.38, t_[1]), Vector3(0.62, 0.76, 0.62)), _box(rails, Vector3(t_[0], 2.5, t_[1]), Vector3(0.68, 5.0, 0.68))])
 		whole.append(true)
-	var a := AREA
-	var c := a.get_center()
-	for q in [[a.position.x - 0.5, c.y, 1.0, a.size.y + 2.0], [a.end.x + 0.5, c.y, 1.0, a.size.y + 2.0], [c.x, a.position.y - 0.5, a.size.x + 2.0, 1.0], [c.x, a.end.y + 0.5, a.size.x + 2.0, 1.0]]:
-		_box(ring, Vector3(q[0], 4.0, q[1]), Vector3(q[2], 9.0, q[3]))
 	crowd = Crowd.new()
 	add_child(crowd)
 	crowd.build(load("res://shaders/crowd.gdshader"), paint)
@@ -157,58 +147,6 @@ func _beams() -> void:
 	beams.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	beams.custom_aabb = AABB(Vector3(-12, 0, 0), Vector3(24, 8, 26))
 	add_child(beams)
-
-
-func _body(layer: int) -> StaticBody3D:
-	var b := StaticBody3D.new()
-	b.collision_layer = layer
-	b.collision_mask = 0
-	add_child(b)
-	return b
-
-
-func _box(to: StaticBody3D, at: Vector3, size: Vector3) -> CollisionShape3D:
-	var c := CollisionShape3D.new()
-	c.shape = BoxShape3D.new()
-	(c.shape as BoxShape3D).size = size
-	c.position = at
-	to.add_child(c)
-	return c
-
-
-# ---------------------------------------------------------------- what others ask of a place
-func field() -> Rect2:
-	return Rect2(FIELD.position + Vector2(AT.x, AT.z), FIELD.size)
-
-
-func holds(p: Vector3) -> bool:
-	var q := within(p)
-	return (AREA.grow(-0.4) if ringed else FIELD.grow(-0.6)).has_point(Vector2(q.x, q.z))
-
-
-func fit(p: Vector3) -> Vector3:
-	var a := AREA.grow(-0.4) if ringed else FIELD.grow(-0.6)
-	return Vector3(clampf(p.x, AT.x + a.position.x, AT.x + a.end.x), p.y, clampf(p.z, AT.z + a.position.y, AT.z + a.end.y))
-
-
-func solid() -> Array:
-	return [walls, props, rails]
-
-
-## The ring closes round the ground of the fight, for everybody in it, or opens.
-func close_ring(yes: bool) -> void:
-	if ringed == yes:
-		return
-	ringed = yes
-	ring.collision_layer = RAILS if yes else 0
-	ways()
-	for c: CollisionShape3D in ring.get_children():
-		way.shut(c, yes)
-	if not yes: # (what stands in it is shut still)
-		for b: StaticBody3D in solid():
-			for c: CollisionShape3D in b.get_children():
-				if not c.disabled:
-					way.shut(c, true)
 
 
 # ---------------------------------------------------------------- what moves

@@ -35,6 +35,7 @@ const FURY := ["ref_hack", "ref_rip", "ref_reap", "ref_hew"] # and while he rage
 const FURY_LUNGE := 5.2 # then ATTACK goes for the next one from this far
 const FURY_EXTRA := 1.3
 const NECK := 2.5 # metres: one on his knees this near loses his head to the next cut
+const BED := 2.3 # one who sleeps on his feet (cold_fight.gd)
 const PIN := 2.4 # and one on the ground gets the boot
 const WALL := 2.0 # metres of wall behind a reeling or kneeling one: he is driven up against it
 const RUN_UP := 4.6 # farther off than that but this near: he runs to them first

@@ -55,6 +55,8 @@ var crowd := 0 # how many there are at all
 var turns: Array = [] # those whose turn it is
 var since := 9.0 # seconds since the last of them struck out
 var room := 0.0 # seconds left of ROOM
+var in_dark := false # the lamps are out (cold_fight.gd): whoever is not in the picture is heard before every blow, and nobody strikes out of his turn
+var still := 0.0 # seconds in which nobody strikes at all
 var _wait := 0.0
 var _bite_wait := 0.0
 var _slip_wait := 0.0
@@ -119,7 +121,7 @@ func tick(delta: float) -> void:
 	if hero.dead() or hero.held_by != null or hero.reeling():
 		_wait = maxf(_wait, 0.45)
 		return
-	if _wait > 0.0 or turns.size() >= most + (1 if (rushing() or _beaten()) and crowd > most else 0):
+	if still > 0.0 or _wait > 0.0 or turns.size() >= most + (1 if (rushing() or _beaten()) and crowd > most else 0):
 		return
 	var best: Node3D = null
 	var least := 99.0

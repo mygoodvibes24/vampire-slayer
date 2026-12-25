@@ -30,6 +30,7 @@ const ALL := {
 		"height": 1.78,
 		"bulk": 1.1,
 		"idle": "ref_idle_man",
+		"stances": ["ref_asleep_man", "ref_rise_man"], # in their coffins, and out of them (cold_fight.gd)
 		"pics": "res://assets/vampire/man", # .jpg, _face.jpg and _wear.png
 		"middles": Vector4(0.0095, 0.026, 0.0060, 0.020), # how light coat, lining, waistcoat and hair are in it (make/vampire/paint.py)
 		"other": ["short", "MeshShort"], # the second mesh, and what one who wears it has in `wear`
@@ -56,6 +57,8 @@ const ALL := {
 		"bulk": 0.92,
 		"health": 26.0,
 		"idle": "ref_idle_woman",
+		"stances": ["ref_asleep_woman", "ref_rise_woman"],
+		"lids": [Vector4(0.289, 0.713, 0.447, 0.16), Vector2(0.108, 0.052)],
 		"pics": "res://assets/woman/woman",
 		"middles": Vector4(0.038, 0.026, 0.0030, 0.020),
 		"other": ["up", "MeshUp"],
@@ -196,6 +199,9 @@ static func vamp(who: String, wear: Dictionary) -> Array[ShaderMaterial]:
 		for k in [["tex", ".jpg"], ["face_tex", "_face.jpg"], ["wear", "_wear.png"]]:
 			m.set_shader_parameter(k[0], load(ALL[who].face if k[0] == "face_tex" and ALL[who].has("face") else ALL[who].pics + k[1]))
 		m.set_shader_parameter("middles", ALL[who].middles)
+		if ALL[who].has("lids"):
+			m.set_shader_parameter("lid_at", ALL[who].lids[0])
+			m.set_shader_parameter("lid_size", ALL[who].lids[1])
 		for k in ["coat", "lining", "vest", "hair", "skin"]:
 			if wear.has(k):
 				m.set_shader_parameter(k, (wear[k] as Color).srgb_to_linear())

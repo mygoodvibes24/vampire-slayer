@@ -75,6 +75,7 @@ var _lost := -1.0 # and since he did
 var _lonely := 0.0 # seconds that none of them has been in the picture
 var shades := preload("res://scripts/shades.gd").new() # the red shadows of his body in the rage
 var _menu: Control
+var _columns: Array = []
 var page: ControlsPage # what does what, from Pause
 var _heart := 0.0
 var _beats := 0
@@ -180,6 +181,7 @@ func _ready() -> void:
 	touch.skip_down.connect(opening.skip_down)
 	touch.skip_up.connect(opening.skip_up)
 	touch.use_down.connect(opening.use)
+	touch.use_down.connect(story.use)
 	Settings.changed.connect(_layout)
 	Input.joy_connection_changed.connect(func(_dev, there): if not there: hero.attack_clear()) # (nothing stays pressed)
 	get_viewport().size_changed.connect(_layout)
@@ -491,11 +493,11 @@ func _pause_menu() -> void:
 	var two := HBoxContainer.new()
 	two.add_theme_constant_override("separation", 34)
 	all.add_child(two)
-	var cols := [VBoxContainer.new(), VBoxContainer.new()]
+	var cols := [VBoxContainer.new(), VBoxContainer.new(), VBoxContainer.new()] # (the third in the second's place: the single fights)
 	for c: VBoxContainer in cols:
 		c.add_theme_constant_override("separation", 12)
 		two.add_child(c)
-	for k in [[0, "Go on", "", 0], [0, "Merrow Street, from the start", "street", 0], [0, "Controls", "controls", 0], [1, "From the lair", "lair", 0], [1, "The doorman", "street", 4], [1, "The club", "street", Story.CLUB], [1, "Fight one vampire", "fight", 0], [1, "Fight a group", "fight", 1], [1, "The woman in red", "fight", 0, "woman"], [1, "Two men, two women", "fight", 0, "mixed"], [1, "Practice dummies", "dummies", 0]]:
+	for k in [[0, "Go on", "", 0], [0, "Merrow Street, from the start", "street", 0], [0, "Controls", "controls", 0], [1, "From the lair", "lair", 0], [1, "The doorman", "street", 4], [1, "The club", "street", Story.CLUB], [1, "The cold room", "street", Story.COLD], [1, "Single fights", "more", 0], [2, "Fight one vampire", "fight", 0], [2, "Fight a group", "fight", 1], [2, "The woman in red", "fight", 0, "woman"], [2, "Two men, two women", "fight", 0, "mixed"], [2, "Practice dummies", "dummies", 0], [2, "Back", "less", 0]]:
 		var b := Button.new()
 		b.text = k[1]
 		b.custom_minimum_size = Vector2(410, 62)
@@ -506,15 +508,28 @@ func _pause_menu() -> void:
 				_menu.visible = false
 				page.open()
 				return
+			if k[2] in ["more", "less"]:
+				_single_fights(k[2] == "more")
+				if not Controls.by_touch():
+					_menu_button("Fight one vampire" if k[2] == "more" else "Single fights").grab_focus()
+				return
 			_pause()
 			if k[2] != "":
 				begin(k[2], k[3], k[4] if k.size() > 4 else "men"))
 		cols[k[0]].add_child(b)
+	_columns = cols
+	_single_fights(false)
 	_slider(cols[0], "Sound volume", 0.0, 1.0, Settings.sound_volume, func(v: float):
 		Settings.street_volume = v * 0.875
 		Settings.music_volume = v
 		Settings.set_option("sound_volume", v))
 	_slider(cols[0], "Look speed", 0.4, 2.2, Settings.look_speed, func(v: float): Settings.set_option("look_speed", v))
+
+
+## On the right the parts of the story, or the single fights.
+func _single_fights(yes: bool) -> void:
+	_columns[1].visible = not yes
+	_columns[2].visible = yes
 
 
 func dress(b: Button) -> void:
@@ -734,6 +749,7 @@ func _pause() -> void:
 	hero.attack_clear()
 	_locked = false
 	_menu.visible = on
+	_single_fights(false)
 	page.shut()
 	if on:
 		hud.move_child(_menu, -1)
@@ -920,7 +936,7 @@ func _process(delta: float) -> void:
 	Engine.time_scale = r.slow()
 	sound.muffle(smoothstep(0.1, 1.0, r.look))
 	var hunt := 0 if stage == "dummies" or hero.dead() or story.ended or story.cutting() else pack.hunting().size()
-	sound.beat = 0.0 if hunt == 0 or story.club.on() else 0.75 if hunt == 1 else 1.0
+	sound.beat = 0.0 if hunt == 0 or story.club.on() or story.cold.on() else 0.75 if hunt == 1 else 1.0
 	if r.on() and not hero.dead(): # his heart, and every fifth beat his breath
 		_heart -= delta
 		if _heart <= 0.0:
@@ -941,6 +957,8 @@ func _process(delta: float) -> void:
 		_look(turn * turn.length() * PAD_LOOK * delta)
 	if story.ended or story.cutting():
 		s = Vector2.ZERO
+	elif story.cold.led != null: # (he steps up to the switch by himself)
+		s = story.cold.led
 	hero.stick = s
 	hero.sprint = (Controls.runs() or touch.run_on) and s.length() > 0.1
 	hero.cam_yaw = cam.yaw
@@ -952,7 +970,7 @@ func _process(delta: float) -> void:
 	var now: Dictionary = hero.Swings.ALL[hero.swing] if hero.state == hero.SWING and hero.swing_r < 0.75 else {}
 	cam.round_to = 0.7 if r.breaking() else now.get("round", story.door.round_())
 	cam.dip_to = -0.30 if hero.dead() else now.get("dip", story.door.dip()) # (down to where he lies)
-	cam.back_to = maxf(story.door.back(), story.club.back())
+	cam.back_to = maxf(maxf(story.door.back(), story.club.back()), story.cold.back())
 	cam.fury = r.look
 	cam.update_view(delta)
 	shades.tick(delta, folk)

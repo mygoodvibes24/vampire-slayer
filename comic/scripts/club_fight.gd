@@ -1,4 +1,4 @@
-extends Node
+extends "res://scripts/chapter.gd"
 ## Inside The Lantern (docs/STORY.md): Dominic comes in through the hall, the curtain parts, he crosses the dance floor
 ## under everybody's eyes to the middle, where Vesper, who keeps the place, lifts a hand and the music stops (four words with
 ## her, the first time only), and there it breaks out. She watches from the stage; when the last of them is down she leaves by
@@ -8,15 +8,10 @@ extends Node
 ## `next`: what follows behind the staff door. Empty, it is the card.
 
 const Club = preload("res://scripts/club.gd")
-const Hud = preload("res://scripts/opening_hud.gd")
-const Pointer = preload("res://scripts/door_pointer.gd")
-
-signal entered # he is through the staff door
 
 enum { OFF, DARK, HALL, LOOK, CROSS, FIGHT, BREATH, WAY, DONE, SCENE }
 
 const NAMES := ["off", "dark", "hall", "look", "cross", "fight", "breath", "way", "done", "scene"]
-const BLACK := 0.4 # seconds
 const HER := Vector3(0, 1.2, 23.7) # Vesper's place on the stage
 const SHOTS := [2.5, 5.0, 7.0, 8.5, 10.0] # when each picture of the scene with her ends
 const HERS := ["A Lamplighter. On my floor.", "So are we."]
@@ -27,7 +22,6 @@ const THROUGH := 1.3 # and here he is through it
 const LOOKS := 1.6 # seconds one sees the whole room
 const ARRIVES := Vector3(0, 0, 4.4) # where he stands in that picture, and goes on from
 const NEAR := 0.8 # metres from the middle of the floor: now they have him
-const AGAIN := 9.0 # seconds, and he is told again where to go
 const FROM := Vector3(0, 0, 11.4) # where a fight on the floor begins, facing the stage
 const LEAVES := 1.5 # seconds at the most before she goes, whether he looks or not
 const WON := 1.4 # seconds after the last of them
@@ -45,20 +39,11 @@ const WAVES := [
 ]
 const BOOK := "Last names only. All crossed out."
 
-var main: Node
 var rooms: Club
-var part := OFF
 var wave := 0
 var tries := 0
 var falls := [0, 0] # how often he was struck down in each fight
 var _told_kick := false
-var next := Callable()
-var hud: Hud
-var pointer: Pointer
-var told := {} # what he was told, and how often (the checks read it)
-var _t := 0.0
-var _say_in := 0.0
-var _eye: Camera3D
 var _won := -1.0
 var _late: Array = [] # those still to come: [who, degrees, metres, seconds]
 var _more: Array = [] # and those who come when the others grow few
@@ -69,7 +54,6 @@ var _rested := false # he has the bandages
 var _box: Node3D
 var _curtain := 0.0
 var _staff := 0.0
-var _dark := -1 # pictures of the black, before the rooms are made
 var _seen := 0 # pictures of the room behind the black
 var _beat := 0 # of the crossing
 var her: Node3D # Vesper
@@ -77,34 +61,15 @@ var _line: Material # the ink round her, which is left out while they fight
 var _steps := -1 # how far she is on her way out
 var _leaving := -1.0 # seconds since she could go, -1: she stays
 var _in_sight := 0.0 # and since she is in the picture
-var _said := {}
-var _tunes := {} # the music: "wall" what comes through the curtain of it, "party" the same tune in the room, "fight"
-var _want := {"wall": 0.0, "party": 0.0, "fight": 0.0}
-var _loud := {"wall": 0.0, "party": 0.0, "fight": 0.0}
 
 
 func setup(m: Node) -> void:
+	super(m)
 	name = "ClubFight"
-	process_mode = Node.PROCESS_MODE_PAUSABLE
-	main = m
-	_eye = Camera3D.new()
-	_eye.near = 0.08
-	_eye.far = 200.0
-	add_child(_eye)
-	hud = Hud.new()
-	main.hud.add_child(hud)
-	main.hud.move_child(hud, main.touch.get_index()) # (under the thumb's buttons)
-	hud.visible = false
-	pointer = Pointer.new()
-	pointer.main = main
-	pointer.visible = false
-	main.hud.add_child(pointer)
+	# (the music: "wall" what comes through the curtain of it, "party" the same tune in the room)
+	tunes = {"wall": ["club_wall", -5.0], "party": ["club_party", -8.0], "fight": ["club_fight", -7.0]}
 	main.hero.struck.connect(func(_w, _a, _b, _c): _hit = true)
 	main.hero.shot.connect(func(_a, _b, w, _d, _e): _hit = _hit or w != null)
-
-
-func on() -> bool:
-	return part != OFF
 
 
 ## The rooms, when they are first needed; they stay.
@@ -207,17 +172,6 @@ func _inks() -> Array:
 	return l
 
 
-func _nobody() -> void:
-	for v in _all():
-		v.leave()
-	main.vampires = []
-	main.folk = []
-	main.hero.folk = []
-	main.pack.folk = []
-	main.pack.on = false
-	main.bars.folk = []
-
-
 func stop() -> void:
 	if part == OFF:
 		return
@@ -317,28 +271,14 @@ func _scene() -> void:
 	h.stroll = false
 	h.place(Club.out(FROM), 0.0)
 	h.anim.sheath.reset() # (whatever he has drawn on his way: he draws it now)
-	main._say("", 0.0)
-	main.toast.modulate.a = 0.0
-	for c in [main.hero_hud, main.gun_hud, main.bars]:
-		c.visible = false
-	hud.say("", 0.0)
-	hud.film = true
+	_film_on()
 	hud.bars = 1.0
 	_ring_off()
 	pointer.on = false
 	_curtain = 0.0
 	rooms.draw_curtain(0.0)
 	rooms.crowd.look_at_her(HER)
-	_eye.current = true
 	_shot()
-	main._layout()
-
-
-func _once(n: String) -> bool:
-	if _said.has(n):
-		return false
-	_said[n] = true
-	return true
 
 
 func _playing(delta: float) -> void:
@@ -377,12 +317,6 @@ func _playing(delta: float) -> void:
 		_wave(0, true)
 
 
-## How far her mouth is open, `long` seconds from `at` on.
-func _talks(at: float, long: float) -> float:
-	var t := _t - at
-	return 0.0 if t < 0.0 or t > long else maxf(sin(t * 17.0) * 0.6 + sin(t * 9.3 + 1.0) * 0.5, 0.0) * smoothstep(long, long - 0.2, t)
-
-
 ## From behind him up to the stage; her face; from the floor, all the heads; he, and the sword coming out; she lowers the hand.
 func _shot() -> void:
 	var i := 0
@@ -392,7 +326,7 @@ func _shot() -> void:
 	var s: Array = [
 		[Vector3(0.85, 1.30, 7.7), Vector3(0.85, 1.30, 8.1), Vector3(0.05, 2.15, 23.7), 25.0],
 		[Vector3(-0.30, 2.70, 22.05), Vector3(-0.27, 2.72, 22.20), Vector3(-0.06, 2.79, 23.7), 23.0],
-		[Vector3(0.95, 0.30, 10.0), Vector3(0.80, 0.30, 9.9), Vector3(2.5, 1.50, 14.4), 45.0],
+		[Vector3(1.35, 0.30, 10.0), Vector3(1.20, 0.30, 9.9), Vector3(2.5, 1.50, 14.4), 45.0],
 		[Vector3(-0.25, 0.95, 14.35), Vector3(-0.15, 0.98, 14.15), Vector3(0.52, 1.17, 11.4), 38.0],
 		[Vector3(-0.75, 1.75, 20.9), Vector3(-0.68, 1.78, 21.2), Vector3(0.0, 2.42, 23.7), 30.0]][i]
 	_eye.fov = s[3]
@@ -404,46 +338,18 @@ func _shot() -> void:
 # ---------------------------------------------------------------- the music
 func _tune() -> void:
 	_want = {"wall": 1.0, "party": 0.0, "fight": 0.0}
-	if not _tunes.is_empty() or DisplayServer.get_name() == "headless":
-		return
-	for n in _want:
-		var p := AudioStreamPlayer.new()
-		var s: AudioStreamOggVorbis = load("res://assets/audio/club_%s.ogg" % n)
-		s.loop = true
-		p.stream = s
-		p.bus = "Music"
-		p.volume_db = -60.0
-		add_child(p)
-		_tunes[n] = p
+	_load_tunes()
+
+
+## (one tune, inside and through the curtain)
+func _from(n: String) -> float:
+	return _tunes.wall.get_playback_position() if n == "party" and _tunes.wall.playing else 0.0
 
 
 func _strike_up() -> void:
 	_want = {"wall": 0.0, "party": 0.0, "fight": 1.0}
 	_loud.party = 0.0
 	_loud.wall = 0.0
-
-
-func _silence() -> void:
-	for n in _tunes:
-		_tunes[n].stop()
-	_want = {"wall": 0.0, "party": 0.0, "fight": 0.0}
-	_loud = {"wall": 0.0, "party": 0.0, "fight": 0.0}
-
-
-func _music(delta: float) -> void:
-	for n in _want:
-		_loud[n] = move_toward(_loud[n], _want[n], delta * (3.0 if n == "fight" and _want[n] >= 1.0 else 1.1))
-	if _tunes.is_empty() or not main.sound.on:
-		return
-	for n in _tunes:
-		var p: AudioStreamPlayer = _tunes[n]
-		if _loud[n] <= 0.0 and _want[n] <= 0.0:
-			if p.playing:
-				p.stop()
-			continue
-		if not p.playing:
-			p.play(_tunes.wall.get_playback_position() if n == "party" and _tunes.wall.playing else 0.0) # (one tune, inside and through the curtain)
-		p.volume_db = {"wall": -5.0, "party": -8.0, "fight": -7.0}[n] + linear_to_db(maxf(_loud[n], 0.001))
 
 
 ## Struck down: the wave he was in, on the floor.
@@ -455,19 +361,6 @@ func again() -> void:
 
 
 # ---------------------------------------------------------------- the way in
-func _tell(s: String, secs := 4.0) -> void:
-	_say_in = AGAIN
-	told[s] = told.get(s, 0) + 1
-	main._say(s, secs)
-
-
-## What he is to do now, over and over till he does it.
-func _errand(s: String, delta: float) -> void:
-	_say_in -= delta
-	if _say_in <= 0.0 and not main.hero.dead():
-		_tell(s)
-
-
 func _look_in() -> void:
 	part = LOOK
 	_t = 0.0
@@ -475,28 +368,15 @@ func _look_in() -> void:
 	rooms.draw_curtain(1.0)
 	main.hero.attack_clear()
 	main.hero.place(Club.out(ARRIVES), 0.0)
-	main._say("", 0.0)
-	main.toast.modulate.a = 0.0
-	for c in [main.hero_hud, main.gun_hud, main.bars]:
-		c.visible = false
-	hud.say("", 0.0) # (the guest book is behind him)
-	hud.film = true
+	_film_on() # (and what is said of the guest book is away: it lies behind him)
 	rooms.close_up = true
-	_eye.current = true
 	_eye.fov = 40.0
-	main._layout()
 
 
 func _end_look() -> void:
 	if rooms != null:
 		rooms.close_up = false
-	hud.film = false
-	hud.bars = 0.0
-	if _eye.current:
-		main.cam.current = true
-	for c in [main.hero_hud, main.gun_hud, main.bars]:
-		c.visible = true
-	main._layout()
+	_film_off()
 
 
 func _cross() -> void:
@@ -593,22 +473,6 @@ func _wave(n: int, placed := false) -> void:
 		_told_kick = falls[n] == 2
 
 
-## No button is pointed out any more.
-func _ring_off() -> void:
-	main.touch.show_me = ""
-
-
-func _folk(lot: Array) -> void:
-	main.vampires = lot
-	for o in [main, main.pack, main.hero, main.bars]:
-		o.folk = lot
-
-
-## The way the camera looks, turned `deg` to the left.
-func _way(deg: float) -> Vector3:
-	return (-main.cam.global_basis.z * Vector3(1, 0, 1)).normalized().rotated(Vector3.UP, deg_to_rad(deg))
-
-
 ## One of them is there, his face to him, and wakes in `soon` seconds.
 func _comes(n: String, f: Array, soon: float) -> void:
 	var v: Node3D = _who(n)
@@ -687,6 +551,14 @@ func _fighting(delta: float) -> void:
 			_breathe()
 		else:
 			_way_on()
+
+
+func dark() -> bool:
+	return part == DARK
+
+
+func low_lines() -> bool:
+	return part in [FIGHT, BREATH]
 
 
 ## The camera stands a little farther off while there are more of them.

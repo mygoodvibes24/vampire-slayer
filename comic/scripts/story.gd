@@ -8,6 +8,7 @@ extends Node
 const Street = preload("res://scripts/street.gd")
 const DoorFight = preload("res://scripts/door_fight.gd")
 const ClubFight = preload("res://scripts/club_fight.gd")
+const ColdFight = preload("res://scripts/cold_fight.gd")
 
 const START := Vector3(10.7, 0, -81.0)
 const START_YAW := -0.13
@@ -40,11 +41,13 @@ const LEARNT := {
 }
 const HINT := 4.0 # seconds one stands there
 const CLUB := 5 # = FIGHTS.size() + 1
+const COLD := 6
 const CARS := [7, 5] # how many drive (the second: Phone Mode)
 
 var main: Node
 var door: DoorFight # what happens at The Lantern's door once the street is his
 var club: ClubFight # and inside. `fight` counts on: the doorman's is FIGHTS.size(), the club's the one after (CLUB)
+var cold: ColdFight # and behind the staff door (COLD)
 var on := false
 var fight := 0
 var running := false # they are after him
@@ -93,6 +96,10 @@ func setup(m: Node) -> void:
 	add_child(club)
 	club.setup(main)
 	door.next = into_the_club
+	cold = ColdFight.new()
+	add_child(cold)
+	cold.setup(main)
+	club.next = into_the_cold
 	main.hero.hurt.connect(func(_d, _f, _h): _hurts += 1)
 	main.hero.dashed.connect(func(): known["dash"] = true)
 	main.hero.rage.broke.connect(func(): known["rage"] = true)
@@ -158,12 +165,13 @@ func begin(n := 0, here := false) -> void:
 	tries = 0
 	door.stop()
 	club.stop()
+	cold.stop()
 	if n == 0:
 		smiled = false
 		rested = false
 	_card.visible = false
 	if n >= CLUB:
-		into_the_club()
+		(into_the_cold if n >= COLD else into_the_club).call()
 		return
 	if n >= FIGHTS.size(): # (the doorman's)
 		running = false
@@ -185,6 +193,7 @@ func stop() -> void:
 	running = false
 	door.stop()
 	club.stop()
+	cold.stop()
 	main.touch.show_me = ""
 	_end_cut()
 	_card.visible = false
@@ -195,14 +204,35 @@ func stop() -> void:
 
 ## Through his doors (door_fight.gd `next`), or from Pause.
 func into_the_club() -> void:
-	fight = CLUB
+	_indoors(CLUB)
+	club.begin()
+
+
+## Through the staff door (club_fight.gd `next`), or from Pause.
+func into_the_cold() -> void:
+	_indoors(COLD)
+	cold.begin()
+
+
+func _indoors(n: int) -> void:
+	fight = n
 	tries = 0
 	running = false
 	rested = true
 	_box.visible = false
 	_end_cut()
 	door.stop()
-	club.begin()
+	club.stop()
+
+
+## Who leads it now, once the street is his: the doorman, the club, the cold room.
+func leads() -> Node:
+	return cold if fight >= COLD else club if fight >= CLUB else door
+
+
+func use() -> void:
+	if on and fight >= COLD:
+		cold.use()
 
 
 ## He is put before the fight he is at, whole, and they are at their places.
@@ -241,7 +271,7 @@ func again() -> void:
 	tries += 1
 	if fight >= FIGHTS.size():
 		_tell_again()
-		(club if fight >= CLUB else door).again()
+		leads().again()
 		return
 	_tell_again()
 	_place()
@@ -266,7 +296,7 @@ func tick(delta: float) -> void:
 			_again.grab_focus()
 		return
 	if fight >= FIGHTS.size():
-		(club if fight >= CLUB else door).tick(delta)
+		leads().tick(delta)
 		return
 	_first_aid(p, delta)
 	if _cut >= 0.0:
@@ -407,7 +437,7 @@ func _end_cut() -> void:
 
 
 func cutting() -> bool:
-	return _cut >= 0.0 or door.cutting() or club.cutting()
+	return _cut >= 0.0 or door.cutting() or club.cutting() or cold.cutting()
 
 
 ## Any button: he has seen enough of her.
@@ -416,18 +446,20 @@ func skip() -> void:
 		door.skip()
 	elif club.cutting():
 		club.skip()
+	elif cold.cutting():
+		cold.skip()
 	elif _cut > 0.3:
 		_cut = maxf(_cut, SMILE - 0.01)
 
 
 ## It is black for a moment: no buttons then.
 func dark() -> bool:
-	return club.part == club.DARK
+	return club.dark() or cold.dark()
 
 
 ## They fight before him, and big: what is said stands at the foot of the picture, between the thumbs.
 func low_lines() -> bool:
-	return door.part == door.FIGHT or club.part in [club.FIGHT, club.BREATH]
+	return door.part == door.FIGHT or club.low_lines() or cold.low_lines()
 
 
 ## A drawn panel's black frame with its white gutter.
@@ -539,7 +571,7 @@ func _make_card() -> void:
 func _end(where := WHERE) -> void:
 	ended = true
 	_where.text = where
-	_once_more.text = "The club again" if fight >= CLUB else "The doorman again"
+	_once_more.text = "The cold room again" if fight >= COLD else "The club again" if fight >= CLUB else "The doorman again"
 	_card_t = 0.0
 	_card.modulate.a = 0.0
 	_card.visible = true

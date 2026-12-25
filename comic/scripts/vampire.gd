@@ -128,6 +128,11 @@ var second := 0.0 # that, while it is still to come
 var angry := false # and she has
 var wary := 0.0 # how often she slips a blow, over the others (pack.gd)
 var _loose := false # on that leap nothing finds her
+var asleep := false # upright in a coffin: his eyes are shut, and he does not breathe (cold_fight.gd)
+var stirs := false # and is about to wake: too late to end him in it
+var _lids := 0.0
+var perch := 0.0 # metres he stands over the ground there
+var burns_there := false # struck dead in it he goes up where he stands
 var up := false # he is on a car, or on his way down from it
 ## A scene (cinema.gd) has him act: how far his mouth is open (below 0: his own business), what he looks at, a hand
 ## held somewhere {side, to (his own space), w, elbow}, how his eyes burn (0: those of a living person), and the
@@ -219,6 +224,10 @@ func setup(n: String, w: String, at: Vector3, yaw: float, variant: int, hp: floa
 	for p in PLAY:
 		if p.begins_with("ref_") and anim.clips.has(p):
 			_roots[p] = (anim.clips[p].a as Animation).get_meta("root")
+	for p in c.get("stances", []):
+		if p.begins_with("ref_rise"):
+			mine.append(p)
+			_ends[p] = anim.clips[p].len
 	for p in mine:
 		_roots[p] = (anim.clips[p].a as Animation).get_meta("root")
 	mind.setup(self)
@@ -348,6 +357,17 @@ func hurt(damage: float, heavy: bool, point: Vector3, along: Vector3, from: Vect
 	if not alive():
 		return
 	if _loose:
+		return
+	if asleep: # in his coffin: the sword ends him there and then; anything else only wakes him (cold_fight.gd)
+		since_hit = 0.0
+		health -= health if how == "blade" and not stirs else minf(damage, health - 1.0)
+		if hero != null:
+			hero.rage.spill(point, damage)
+		_wound(point, along if how != "shot" else Vector3.UP * 0.001)
+		if health <= 0.0:
+			burns_there = true
+			_shut(0.0)
+			_fall(along, (global_position - from) * Vector3(1, 0, 1), zone, how)
 		return
 	if twice > 0.0 and how == "kick": # (she is light, and lasts long: a boot tells more on her)
 		damage *= 1.8
@@ -671,6 +691,10 @@ func _fall(along: Vector3, away: Vector3, zone := "body", how := "blade") -> voi
 	var behind := absf(wrapf(to_him - model.rotation.y, -PI, PI)) > 2.0
 	if how == "held": # he burns where he is held
 		_was = _root(_clip_t())
+	elif burns_there: # and in his coffin where he stands: his eyes open, and that is all
+		_act("ref_rise_" + kin, DYING, model.rotation.y, 1.0)
+		_rate = 0.16
+		_burn_wait = 0.55
 	elif how == "head off":
 		_act("ref_die_headless", DYING, model.rotation.y, 1.0)
 		_burn_wait = 0.34
@@ -875,7 +899,7 @@ func _process(delta: float) -> void:
 			if not _walked:
 				_gait_speed = 0.0
 		WAKE:
-			if _t > 0.14 and hero != null:
+			if _t > (1.0 if _clip.begins_with("ref_rise") else 0.14) and hero != null: # (straight out of his box first)
 				_round_to(hero.global_position - global_position, 1.8 if tough else 3.6, delta)
 			_walk_clip()
 			if _clip_t() >= _to():
@@ -1031,10 +1055,22 @@ func _go(m: Vector3) -> void:
 		if n.length() > 0.01:
 			move_and_collide(hit.get_remainder().slide(n.normalized()) * Vector3(1, 0, 1))
 	if not up:
-		global_position.y = Street.ground_y(global_position.x, global_position.z)
+		global_position.y = Street.ground_y(global_position.x, global_position.z) + perch
 
 
 # ---------------------------------------------------------------- hunting
+## Out of his coffin: his head first, his eyes, then one long step.
+func rise() -> void:
+	asleep = false
+	stirs = false
+	told = Callable()
+	stance = ""
+	looks_to = null
+	mind.awake = true
+	mind.cool = 0.9
+	_act("ref_rise_" + kin, WAKE, model.rotation.y, 1.0)
+
+
 ## Something is there: the head round, and he is awake.
 func wake() -> void:
 	if state != STAND:
@@ -1321,6 +1357,11 @@ func _return() -> void:
 	pose_at = -1.0
 	apart = false
 	proud = false
+	asleep = false
+	stirs = false
+	burns_there = false
+	perch = 0.0
+	_shut(0.0)
 	_no_head()
 	_set_up(false)
 	_arc = 0.0
@@ -1336,6 +1377,15 @@ func _return() -> void:
 	state = RETURNING
 	_t = 0.0
 	_burn_from(1.15)
+
+
+## How far his eyes are shut.
+func _shut(k: float) -> void:
+	if k == _lids:
+		return
+	_lids = k
+	mat.set_shader_parameter("lids", k)
+	burn_mat.set_shader_parameter("lids", k)
 
 
 ## Straight back to his post, whole (a new game).

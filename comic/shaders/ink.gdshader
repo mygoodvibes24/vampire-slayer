@@ -13,6 +13,7 @@ uniform vec3 red : source_color = vec3(0.86, 0.07, 0.06);
 uniform vec3 blue : source_color = vec3(0.42, 0.60, 0.80);
 uniform float gain = 1.25;
 uniform float strokes = 62.0; // to a metre
+uniform float night = 0.0; // the lamps are out (cold.gd): black but for his edge
 global uniform float fury;
 varying vec3 wn;
 varying vec3 wp;
@@ -49,6 +50,8 @@ void fragment() {
 	float r1 = edge(0.66, may * min(smoothstep(0.05, 0.55, dot(n, normalize(red_dir))) * 1.25, 1.06));
 	float r2 = edge(0.69, may * min(smoothstep(0.05, 0.55, dot(n, normalize(blue_dir))) * 1.25, 1.06));
 	float ink = smoothstep(0.004, 0.05, dot(pic, vec3(0.33)));
+	c *= 1.0 - 0.985 * night;
+	ink = max(ink, night);
 	c = mix(c, red * (0.22 + 1.2 * sqrt(pic)), r1 * ink);
 	c = mix(c, mix(blue, red, fury) * (0.18 + 1.1 * sqrt(pic)), r2 * ink * 0.9);
 	ALBEDO = c;

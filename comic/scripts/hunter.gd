@@ -45,6 +45,7 @@ var _path := PackedVector3Array()
 var _path_t := 0.0
 var _speed := 0.0
 var _warn := -1.0
+var _heard := false # and has made himself heard for it
 var _was := Vector3.ZERO
 var _stuck := 0.0
 var _running := false
@@ -124,7 +125,7 @@ func daunted(d: float) -> void:
 ## A quick cut. After the second in a row he has had enough: he strikes back at once, whoever's turn it is.
 func cut_again() -> void:
 	cuts += 1
-	if cuts < 2 or v.hero.dead() or v.hero.held_by != null:
+	if cuts < 2 or pack.in_dark or v.hero.dead() or v.hero.held_by != null:
 		return
 	cuts = 0
 	fear = 0.0
@@ -145,6 +146,8 @@ func answer() -> void:
 	fear = 0.0
 	stun = 0.0
 	cool = 0.0
+	if pack.in_dark: # (he is out from under it, and that is all)
+		return
 	turn = 2.6
 	sly = true
 	_next = w.quick[0 if randf() < 0.5 else 1]
@@ -274,13 +277,14 @@ func _come_in(to: Vector3, d: float, delta: float) -> bool:
 			v.walk(to.normalized(), _speed, delta)
 			return true
 		return false
-	if _warn < 0.0: # one he cannot see lets himself be heard first
+	if _warn < 0.0 or (pack.in_dark and not _heard and not pack.seen(v)): # one he cannot see lets himself be heard first
 		_warn = 0.0
-		if not pack.seen(v):
-			_warn = 0.55
+		_heard = not pack.seen(v)
+		if _heard:
+			_warn = 0.70 if pack.in_dark else 0.55
 			pack.warned.emit(v)
 	_warn -= delta
-	if _warn > 0.0 or (not sly and (pack.since < 0.55 or pack.busy(v))): # (nor two at the same instant)
+	if _warn > 0.0 or pack.still > 0.0 or (not sly and (pack.since < 0.55 or pack.busy(v))): # (nor two at the same instant)
 		_speed = move_toward(_speed, 0.0, delta * 10.0)
 		v.walk(to.normalized(), _speed, delta)
 		return true

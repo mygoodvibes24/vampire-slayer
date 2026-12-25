@@ -17,6 +17,10 @@ uniform vec3 blue : source_color = vec3(0.42, 0.60, 0.80);
 uniform float gain = 1.25;
 uniform float strokes = 62.0;
 uniform float eyes = 1.0;
+uniform float lids = 0.0; // 1: his eyes are shut
+uniform vec4 lid_at = vec4(0.307, 0.691, 0.306, 0.10); // where they are on the picture of his face: x of each, y, how much their outer ends rise
+uniform vec2 lid_size = vec2(0.086, 0.046);
+uniform float night = 0.0; // the lamps are out (cold.gd): black but for his edge and his eyes
 uniform vec4 wound0 = vec4(0.0); // place in the world, w = how fresh
 uniform vec4 wound1 = vec4(0.0);
 uniform vec3 wound_dir0 = vec3(0.0);
@@ -73,6 +77,20 @@ void fragment() {
 	pic = mix(pic, mix(vec3(0.70, 0.71, 0.76) * clamp(sqrt(strands), 0.45, 1.25), vec3(0.72, 0.70, 0.72) * skin, step(0.5, is.a)), pale);
 	vec3 face = texture(face_tex, UV).rgb;
 	float burns = front * smoothstep(0.18, 0.40, face.r - max(face.g, face.b) * 1.1); // (only his eyes are so red)
+	if (lids > 0.0 && front > 0.5) {
+		float side = UV.x < 0.5 ? -1.0 : 1.0;
+		vec2 q = (UV - vec2(side < 0.0 ? lid_at.x : lid_at.y, lid_at.z)) / lid_size;
+		q.y += q.x * side * lid_at.w * lid_size.x / lid_size.y;
+		float open = 1.12 - q.x * q.x;
+		if (open > 0.0 && abs(q.y) < open) {
+			float low = mix(-open, 0.62 * open, lids); // the lid's own edge, with its lashes
+			vec3 lid = vec3(0.40, 0.39, 0.41) * mix(0.55, 1.05, smoothstep(-open, 0.5 * open, q.y));
+			float shut = max(step(q.y, low), step(0.98, lids));
+			face = mix(face, lid, shut);
+			face = mix(face, vec3(0.012), (1.0 - smoothstep(0.10, 0.16, abs(q.y - low))) * step(0.02, lids));
+			burns *= 1.0 - shut;
+		}
+	}
 	pic = mix(pic, face * mix(skin, vec3(1.0), burns), step(0.5, front));
 	float k = dot(n, normalize((INV_VIEW_MATRIX * vec4(key_dir, 0.0)).xyz)) - (1.0 - smoothstep(0.15, 0.6, mark.b)) * 0.45;
 	float lit = edge(0.12, k);
@@ -93,8 +111,9 @@ void fragment() {
 	float r1 = edge(0.66, may * min(smoothstep(0.05, 0.55, dot(n, normalize(red_dir))) * 1.25, 1.06));
 	float r2 = edge(0.69, may * min(smoothstep(0.05, 0.55, dot(n, normalize(blue_dir))) * 1.25, 1.06));
 	float ink = smoothstep(0.004, 0.05, dot(pic, vec3(0.33)));
-	c = mix(c, red * (0.22 + 1.2 * sqrt(pic)), r1 * ink);
-	c = mix(c, blue * (0.18 + 1.1 * sqrt(pic)), r2 * ink * 0.9);
+	c *= 1.0 - 0.985 * night;
+	c = mix(c, red * (0.22 + 1.2 * sqrt(pic)), r1 * max(ink, night));
+	c = mix(c, blue * (0.18 + 1.1 * sqrt(pic)), r2 * max(ink, night) * 0.9);
 	c = mix(c, face * 1.7 * eyes, burns);
 	cut(c, wound0, wound_dir0);
 	cut(c, wound1, wound_dir1);

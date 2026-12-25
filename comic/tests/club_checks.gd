@@ -53,6 +53,8 @@ func _run() -> void:
 	main._layout()
 	h = main.hero
 	c = main.story.club
+	ok(c.next.is_valid(), "behind the staff door it goes on")
+	c.next = Callable() # (here it ends with the card, but for _staff_door(); the way on is played in cold_checks.gd)
 	await _in_from_the_street()
 	await _hall()
 	await _curtain()
@@ -853,6 +855,11 @@ func _staff_door() -> void:
 	await step()
 	await step()
 	ok(got.size() == 1 and not main.story.ended, "whoever builds the kitchen puts it there instead of the card (`next`)")
+	c.next = main.story.into_the_cold
+	c._way_on()
+	c._through()
+	await step()
+	ok(main.story.fight == main.story.COLD and not c.on() and main.story.cold.on() and main.story.cold.hud.black == 1.0, "and there it is: black, and the kitchen after it")
 	c.next = Callable()
 
 
