@@ -23,6 +23,7 @@ var lift_open := 0.0
 var flash := 0.0 # the sparks of a blow
 var flash_at := Vector3.ZERO
 var eyes := Vector4.ZERO # hers in the dark, for the water
+var glare: MeshInstance3D # and in the picture
 var gate: MeshInstance3D
 var bolt: MeshInstance3D
 var leaves: Array[MeshInstance3D] = []
@@ -66,6 +67,15 @@ func build() -> void:
 		mi.material_override = mat
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	(all.find_child("Floor", true, false) as MeshInstance3D).material_override = ground
+	glare = MeshInstance3D.new()
+	glare.mesh = QuadMesh.new()
+	(glare.mesh as QuadMesh).size = Vector2(1.0, 0.5)
+	var g := ShaderMaterial.new()
+	g.shader = load("res://shaders/cellar_eyes.gdshader")
+	glare.material_override = g
+	glare.extra_cull_margin = 2.0
+	glare.visible = false
+	add_child(glare)
 	gate = all.find_child("Gate", true, false)
 	bolt = all.find_child("Bolt", true, false)
 	passage = all.find_child("Passage", true, false)
@@ -188,7 +198,7 @@ func _shade() -> void:
 
 ## Sparks fly at `p` (in the world): for a moment one sees by them.
 func sparks(p: Vector3) -> void:
-	flash = 1.0
+	flash = 0.55
 	flash_at = p
 
 
@@ -242,7 +252,7 @@ func _pillars(delta: float, hero: Node3D) -> void:
 
 func tick(delta: float, hero: Node3D) -> void:
 	_t += delta
-	flash = move_toward(flash, 0.0, delta * 4.5)
+	flash = move_toward(flash, 0.0, delta * 3.5)
 	for i in candles.size():
 		candles[i] = move_toward(candles[i], asked[i], delta * SPEEDS[0 if asked[i] > candles[i] else 1])
 		var q := _t * 9.0 + i * 1.7
@@ -255,6 +265,14 @@ func tick(delta: float, hero: Node3D) -> void:
 		for k in [["candles", _lit], ["cage", cage], ["pale", pale], ["swung", gate_open], ["flash", flash], ["flash_at", flash_at]]:
 			m.set_shader_parameter(k[0], k[1])
 	ground.set_shader_parameter("eyes", eyes)
+	var eye := get_viewport().get_camera_3d()
+	glare.visible = eyes.w > 0.02 and eye != null
+	if glare.visible: # (never narrower in the picture than a finger's nail)
+		var e := Vector3(eyes.x, eyes.y, eyes.z)
+		var far := eye.global_position.distance_to(e)
+		glare.global_position = e.move_toward(eye.global_position, 0.16)
+		glare.scale = Vector3.ONE * maxf(0.24, far * 0.072)
+		glare.material_override.set_shader_parameter("open", eyes.w)
 	ground.set_shader_parameter("steps_", _rings)
 	passage.visible = pale > 0.0 or gate_open > 0.0
 	stair.visible = passage.visible

@@ -8,8 +8,10 @@ const CLUB := "res://tests/club_bot.gd" # (it is one of these itself)
 var main: Node
 var _door: DoorBot
 const COLD := "res://tests/cold_bot.gd"
+const CELLAR := "res://tests/cellar_bot.gd"
 var _club = null
 var _cold = null
+var _cellar = null
 var lazy := false
 var rows: Array = ROWS
 var heals := false
@@ -36,6 +38,12 @@ func tick(delta: float) -> void:
 			h.call(k)
 	if h.dead() or lazy:
 		_stick(Vector2.ZERO)
+		return
+	if main.stage == "street" and main.story.fight >= main.story.CELLAR:
+		if _cellar == null:
+			_cellar = load(CELLAR).new(main)
+			_cellar.heals = heals
+		_cellar.play(delta)
 		return
 	if main.stage == "street" and main.story.fight >= main.story.COLD:
 		if _cold == null:

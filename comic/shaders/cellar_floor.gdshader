@@ -75,7 +75,7 @@ void fragment() {
 		o += vec3(0.16, 0.06, 0.055) * (1.0 - smoothstep(0.004, 0.010 + fwidth(wet), abs(wet - 0.055))) * step(0.5, big.g + 0.3 * hand.r) * edge(0.06, red + grey + white);
 	}
 	float s = sparks(p, vec3(0.0, 1.0, 0.0));
-	o += c * vec3(1.0, 0.72, 0.40) * (0.35 * edge(0.10, s) + 0.6 * edge(0.40, s)) * step(0.001, flash);
+	o += c * vec3(1.0, 0.34, 0.20) * (0.28 * edge(0.16, s) + 0.6 * edge(0.46, s)) * step(0.001, flash);
 	float dark = 0.0;
 	for (int i = 0; i < 5; i++) {
 		vec2 d = wp.xz - folk[i].xz;

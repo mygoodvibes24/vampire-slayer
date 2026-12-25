@@ -16,7 +16,7 @@ const Hunter = preload("res://scripts/hunter.gd")
 enum { OFF, DARK, LIFT, WALK, MEET, PLAYS, PUTS_OUT, HUNTS, NO_TIME, LAST, DONE }
 
 const NAMES := ["off", "dark", "lift", "walk", "meet", "plays", "puts out", "hunts", "no time", "last", "done"]
-const HAS := 280.0 # what she can take, all in all
+const HAS := 320.0 # what she can take, all in all
 const ENDS := {PLAYS: 0.65, HUNTS: 0.25} # of that is left when that part is over
 const OPENS_AT := 0.5 # seconds after the black the lift's gate folds up by itself
 const CATCH := [[0, 0.6], [1, 1.5], [2, 5.0], [3, 5.9]] # which candles catch when he is so far down (z)
@@ -36,11 +36,16 @@ const IN_SIGHT := 0.5 # as long at least have they been in the picture,
 const HEARD := 0.65 # or so long before it a hiss came from there
 const RUSH := 0.55 # seconds she needs to him, or, from farther off, at this many metres a second:
 const FASTEST := 11.5
+const NEAR_ENOUGH := 8.0 # metres: from no farther, if she can choose
 const ANSWER := 0.42 # seconds before she is there in which a blow must begin
+const COMES_LIT := 2.2 # how much more of her edge shows as she comes: a red streak
+const SOONER := 0.5 # and half of what she needs longer than RUSH, from far off, is his too
 const LOCKS := 0.24 # and from here on she no longer turns after him
 const COSTS := 14.0
 const EASIER := 0.8 # of what her blows cost, for whoever has fallen twice
 const OPEN := {"cut": 1.8, "gun": 1.2, "run": 0.8, "third": 1.3} # seconds she is open to him then
+const AT_ONCE := 0.21 # of all she can take, the most one opening in the dark gives: then she tears herself loose (so two good answers do it)
+const HARDENED := 0.8 # when she has no more time: what harms her while she strikes, against while she is open
 const CUT := 14.0 # what a blade does to one who runs into it
 const TIRES := 5 # so many rushes on end without an answer, and she comes out by herself
 const HERSELF := 6.0 # seconds
@@ -61,6 +66,7 @@ var fell := {} # how often in each part
 var seen_for := 0.0 # seconds her eyes have been in the picture this time
 var hissed := -1.0 # seconds since the hiss from there, -1: none
 var log := [] # of every rush: [how long the eyes were seen, how long before it the hiss, what came of it] (the checks read it)
+var came := [] # of every rush, as she set off: [how long her eyes were in the picture, how long before it the hiss] (the checks read it)
 var _w := 0.0 # seconds in it
 var _for := 0.0 # and how many it takes
 var _rim := 1.0 # how much of her edge shows
@@ -82,6 +88,7 @@ var _stepped := false
 var _box: Node3D
 var _rested := false
 var _low_told := ""
+var _health := HAS # hers, a moment ago
 var _tears := -1.0 # seconds till she tears herself loose
 var _flares := -1 # which candles burn up for her fall
 
@@ -94,7 +101,6 @@ func setup(m: Node) -> void:
 	h.began.connect(_begins)
 	h.struck.connect(_struck)
 	h.shot.connect(_shot)
-	h.hurt.connect(func(_d, f, _h): _sparks(h.global_position.lerp(f, 0.3) + Vector3.UP * 1.3))
 	h.footstep.connect(func(_l):
 		if on() and rooms != null:
 			rooms.ripple(h.global_position, 0.6))
@@ -142,6 +148,7 @@ func _open_up() -> void:
 	told.clear()
 	answers = {"cut": 0, "gun": 0, "run": 0}
 	log.clear()
+	came.clear()
 	had = HAS
 	rushes = 0
 	_said.clear()
@@ -303,7 +310,7 @@ func _goes(m: Vector3) -> void:
 
 func _had_enough() -> void:
 	if part == PLAYS and _herself <= 0.0:
-		her.spring_off()
+		_springs()
 		_slips_off()
 
 
@@ -428,6 +435,8 @@ func _hunts(delta: float) -> void:
 				_only_one()
 				_leaves()
 		return
+	if way in ["gone", "eyes", "rush", "past"]:
+		her.mind.slips = 1.0 # (who comes at him so does not step aside from a blow: pack.gd)
 	match way:
 		"gone":
 			if not _stepped and _w > _for * 0.45: # (a foot in the water, from where she is)
@@ -443,13 +452,18 @@ func _hunts(delta: float) -> void:
 			_faces_her(delta)
 			if her.state == her.STAND:
 				_there()
-			else: # (something else stopped her)
-				_thrown("cut", false)
+			else: # (something else stopped her: that is no answer of his)
+				her.slides = false
+				her.stance = ""
+				her.pose_at = -1.0
+				_leaves()
 		"past":
 			_rim = move_toward(_rim, 0.0, delta * 3.0)
 			if _w > 0.42 and her.state == her.STAND:
 				_vanishes()
 		"open":
+			if her.health <= her.holds_at + 0.01 and her.holds_at > _least() and _tears < 0.0:
+				_tears = 0.2
 			if _w > _for and her.state == her.STAND:
 				_leaves()
 		"leave":
@@ -460,6 +474,7 @@ func _hunts(delta: float) -> void:
 
 ## Out of the dark, for as long as it lasts: he rages, or he had no answer `TIRES` times.
 func _out_of_it() -> void:
+	her.holds_at = _least()
 	her.apart = false
 	her.slides = false
 	her.pose_at = -1.0
@@ -493,6 +508,7 @@ func _leaves() -> void:
 
 ## Nothing of her is to be seen any more: she may be anywhere.
 func _vanishes() -> void:
+	her.holds_at = _least()
 	_flares = -1
 	her.stance = ""
 	her.slides = false
@@ -524,6 +540,9 @@ func _somewhere() -> void:
 	var l := _free_places()
 	if l.size() > 1:
 		l.erase(_was_at)
+	var near := l.filter(func(i): return Cellar.out(Cellar.Plan.PLACES[i]).distance_to(main.hero.global_position) < NEAR_ENOUGH)
+	if not near.is_empty():
+		l = near
 	_at = l.pick_random() if not l.is_empty() else -1
 	if _at < 0:
 		return
@@ -596,7 +615,6 @@ func _in_picture() -> bool:
 
 func _eyes_open(delta: float) -> void:
 	var h: Node3D = main.hero
-	her._shut(1.0 - smoothstep(0.0, 0.14, _w))
 	var e := head()
 	rooms.eyes = Vector4(e.x, e.y, e.z, smoothstep(0.0, 0.14, _w))
 	main.cam.heed(her, true)
@@ -615,6 +633,8 @@ func _eyes_open(delta: float) -> void:
 		return
 	if _w < _for:
 		return
+	if seen_for < IN_SIGHT and _w < _for + 0.8: # (the picture is still coming round to her)
+		return
 	if seen_for < IN_SIGHT and hissed < HEARD: # (neither seen nor heard: not yet)
 		if hissed < 0.0:
 			_hisses()
@@ -625,6 +645,7 @@ func _eyes_open(delta: float) -> void:
 func _comes() -> void:
 	var h: Node3D = main.hero
 	_aim = h.global_position
+	came.append([seen_for, hissed])
 	var far := _far(_aim)
 	_swift = maxf(RUSH, far / FASTEST)
 	_met = false
@@ -660,8 +681,11 @@ func _rushes(delta: float) -> void:
 	if d.length() > 0.3:
 		_along = d.normalized()
 	her.model.rotation.y = lerp_angle(her.model.rotation.y, atan2(_along.x, _along.z), 1.0 - exp(-20.0 * delta))
+	var e := head()
+	rooms.eyes = Vector4(e.x, e.y, e.z, 1.0 - smoothstep(0.1, 0.3, _w)) # (nearer by she has her own)
+	her._shut(1.0 - smoothstep(0.1, 0.3, _w))
 	her.pose_at = clampf(_w / _swift, 0.0, 1.0) * 0.55
-	_rim = move_toward(_rim, 1.0, delta * 5.0)
+	_rim = move_toward(_rim, COMES_LIT, delta * 6.0)
 	var step := minf(maxf(d.length() - 0.85, 0.0) / left, FASTEST * 1.3) * delta
 	if step > 0.0:
 		_goes(_along * step)
@@ -700,7 +724,7 @@ func _there() -> void:
 func _begins(m: Dictionary) -> void:
 	if part != HUNTS or way != "rush" or m.has("dash") or m.has("fire") or _met:
 		return
-	if _swift - _w > ANSWER:
+	if _swift - _w > ANSWER + (_swift - RUSH) * SOONER:
 		return
 	_met = true
 	main.hero.target = her
@@ -733,13 +757,13 @@ func _torn(delta: float) -> void:
 		return
 	her.held = 0.0
 	if part == PLAYS:
-		her.spring_off()
+		_springs()
 		_slips_off()
 	elif part == HUNTS and _herself <= 0.0 and not main.hero.rage.on():
-		her.spring_off()
+		_springs()
 		_leaves()
 	elif part == NO_TIME or part == HUNTS:
-		her.spring_off()
+		_springs()
 		_does("come")
 
 
@@ -790,6 +814,7 @@ func _misses() -> void:
 
 
 func _stopped(what: String) -> void:
+	her.holds_at = maxf(_least(), her.health - HAS * AT_ONCE)
 	answers[what] += 1
 	missed = 0
 	log.append([seen_for, hissed, what])
@@ -822,6 +847,7 @@ func _begins_part(n: int, placed: bool) -> void:
 	_next = ""
 	_rim = 1.0
 	_flares = -1
+	rooms.eyes = Vector4.ZERO
 	var h: Node3D = main.hero
 	h.peace = false
 	led = null
@@ -833,6 +859,7 @@ func _begins_part(n: int, placed: bool) -> void:
 	main.pack.firm = 1.0
 	main.pack.mild = EASIER if falls >= 2 else 1.0
 	main.pack.in_dark = n == HUNTS
+	_box.visible = not _rested and n != HUNTS # (white in the dark, it would take the eye off hers)
 	if placed:
 		h.place(Cellar.out(FROM), 0.0)
 		h.bandages = h.BANDAGES
@@ -874,6 +901,7 @@ func _only_one(at_once := false) -> void:
 ## She has had enough of playing: a hand goes up, and group after group goes out.
 func _puts_out() -> void:
 	part = PUTS_OUT
+	_box.visible = false
 	_t = 0.0
 	had = HAS * ENDS[PLAYS]
 	her.apart = true
@@ -893,10 +921,10 @@ func _puts_out() -> void:
 func _going_out(_delta: float) -> void:
 	if her.state == her.STAND and _once_now("clear"):
 		if _far(main.hero.global_position) < 3.0:
-			her.spring_off()
+			_springs()
 	elif her.state == her.KNOCKED and _t > 0.3 and _once_now("clear"):
 		her.held = 0.0
-		her.spring_off()
+		_springs()
 	if her.state == her.STAND:
 		her.take_stance("ref_hush_vesper")
 		main.cam.heed(her, true)
@@ -1041,6 +1069,9 @@ func tick(delta: float) -> void:
 	main.pack.firm = 0.0 if h.rage.on() else 1.0
 	if part in [PLAYS, HUNTS, NO_TIME]:
 		_torn(delta)
+		if part == NO_TIME and way != "open" and her.health < _health:
+			her.health = maxf(lerpf(_health, her.health, HARDENED), her.holds_at)
+		_health = her.health
 		_cages(her)
 	match part:
 		DARK:
@@ -1063,9 +1094,9 @@ func tick(delta: float) -> void:
 		PUTS_OUT: _going_out(delta)
 		HUNTS:
 			_hunts(delta)
-			if part == HUNTS and her.health <= her.holds_at + 0.01 and not h.dead():
+			if part == HUNTS and her.health <= _least() + 0.01 and not h.dead():
 				if her.state != her.STAND and her.state != her.CLIMB:
-					her.spring_off()
+					_springs()
 				_no_more_time()
 		NO_TIME:
 			rooms.pale = move_toward(rooms.pale, 1.0, delta / 1.6)
@@ -1078,7 +1109,21 @@ func tick(delta: float) -> void:
 
 ## Nobody is ever inside a pillar or a wall, whatever threw her there.
 func _cages(v: Node3D) -> void:
-	var q := Cellar.within(v.global_position)
+	if v.state == v.CLIMB: # (in a leap: where it ends has been looked at)
+		return
+	var p := _clear_of_all(v.global_position)
+	if p != v.global_position:
+		v.global_position = p
+
+
+## One leap out of his reach, to where there is room for her.
+func _springs() -> void:
+	her.spring_off()
+	her._drawn[1] = _clear_of_all(her._drawn[1])
+
+
+func _clear_of_all(p: Vector3) -> Vector3:
+	var q := Cellar.within(p)
 	var was := q
 	q.x = clampf(q.x, -6.5, 6.5)
 	q.z = clampf(q.z, 0.4, 12.6)
@@ -1090,8 +1135,7 @@ func _cages(v: Node3D) -> void:
 				q.x = c.x + r * (signf(d.x) if d.x != 0.0 else 1.0)
 			else:
 				q.z = c.z + r * (signf(d.y) if d.y != 0.0 else 1.0)
-	if q != was:
-		v.global_position = Cellar.out(q)
+	return Cellar.out(q) if q != was else p
 
 
 ## Out of the lift and down the vault: a light far off, and one more after another as he goes by.

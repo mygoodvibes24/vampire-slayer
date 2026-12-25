@@ -68,6 +68,7 @@ func _run() -> void:
 	main._layout()
 	h = main.hero
 	c = main.story.cold
+	c.next = Callable() # (here it ends with the card; what follows: cellar_checks.gd)
 	main.pack.warned.connect(func(v): _heard[v] = _clock)
 	await _kitchen()
 	await _switch()

@@ -105,7 +105,7 @@ void fragment() {
 		line = max(line, max(rim.x, rim.y));
 	}
 	float s = sparks(p, n);
-	o += c * vec3(1.0, 0.72, 0.40) * (0.35 * edge(0.10, s) + 0.6 * edge(0.40, s)) * step(0.001, flash);
+	o += c * vec3(1.0, 0.34, 0.20) * (0.28 * edge(0.16, s) + 0.6 * edge(0.46, s)) * step(0.001, flash);
 	ALBEDO = mix(o, INK, own ? 0.0 : clamp(line, 0.0, 1.0));
 	}
 }

@@ -96,7 +96,7 @@ func _run() -> void:
 				await _wait(0.2)
 			"plays", "hunts", "time":
 				_there()
-				c.had = {"plays": 200.0, "hunts": 130.0, "time": 50.0}[k[0]]
+				c.had = c.HAS * {"plays": 1.0, "hunts": 0.65, "time": 0.25}[k[0]]
 				c._begins_part({"plays": c.PLAYS, "hunts": c.HUNTS, "time": c.NO_TIME}[k[0]], true)
 				await _wait(p[0])
 			"eyes":

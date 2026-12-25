@@ -24,7 +24,7 @@ The game: a Godot 4.3 project. The older game (`game/`, its `tools/`, checks and
 - `tests/checks.gd`: what must hold for Dominic. `tests/vamp_checks.gd`: for the vampires, with whole fights played. `tests/woman_checks.gd`: for the woman in red, her two deaths and the mixed group. `tests/street_checks.gd`: for the street, its story and cars, the camera, the hints, Pause, and that one button alone loses the last fight. `tests/controls_checks.gd`: for the buttons and the page that changes them. `tests/doorman_checks.gd`: for the doorman's body and his three moves; `tests/doorman_look.gd` takes his pictures. `tests/bot.gd` plays him there. `tests/look.gd`: pictures and films of any row of button presses
 
 Play it: `godot --path comic`. For the browser: `comic/tools/build_web.sh`, then serve `build/comic/`.
-Check it: `godot --headless --path comic --fixed-fps 60 -s res://tests/checks.gd`, and the same with `vamp_checks.gd`, `woman_checks.gd`, `street_checks.gd`, `controls_checks.gd`, `opening_checks.gd`, `doorman_checks.gd`, `doorfight_checks.gd`, `club_checks.gd` and `cold_checks.gd`
+Check it: `godot --headless --path comic --fixed-fps 60 -s res://tests/checks.gd`, and the same with `vamp_checks.gd`, `woman_checks.gd`, `street_checks.gd`, `controls_checks.gd`, `opening_checks.gd`, `doorman_checks.gd`, `doorfight_checks.gd`, `club_checks.gd`, `cold_checks.gd` and `cellar_checks.gd`
 
 ## The vampire in the long coat
 - 1.78 m, 13,500 triangles (11,300 with the short jacket). Four at once with Dominic and the street: at most about 55 draw calls and 165,000 triangles.
@@ -107,6 +107,17 @@ Check it: `godot --headless --path comic --fixed-fps 60 -s res://tests/checks.gd
 - **Its music** is `club_dread` and, for the fight, `cold_fight.ogg`: the club's fight as it sounds through a wall (`club_fight.ogg` through a low filter, one channel, 45 KB).
 - **The camera** may stand behind a wall: every face is seen from inside only. Whatever would still be drawn between it and him is cut away (`cold.gdshader`: `him`, `opened`).
 - `tests/cold_checks.gd` plays it all; `tests/cold_look.gd` takes pictures, and with `film=` and `--write-movie` a film with its sound. `tests/cold_runs.gd -- only=slow hand=2.6` is a very slow thumb.
+
+
+## Under The Lantern: Vesper
+- After picture 8. From Pause: "Vesper". `story.cold.next` leads here; what follows at the open gate is `story.vesper.next`, and without it the card "She's awake". (The meeting, the end and the music are still plain: they come with the finished chapter.)
+- `scripts/vesper_fight.gd` stages it (`enum`: dark, lift, walk, meet, plays, puts out, hunts, no time, last, done). `scripts/cellar.gd` builds the vault (`Cellar.AT`, 350 m east) and holds its lights: every group of candles by itself (`light(i, yes)`), the pale light behind the gate, the gate, the lift. `make/cellar/cellar.py` makes it and writes `scripts/cellar_plan.gd`.
+- **Every step of hers comes from this script** (`told`, vampire.gd), not from hunter.gd: `way` says what she is at. `holds_at` keeps her alive at the end of a part, `slides` lets the script move her while the clip `ref_rush_vesper` plays.
+- **She plays** (100 to 65 %): a blow, a moment, off between the pillars, back from there. Two quick cuts in a row and she slips away.
+- **She puts out the light** (65 to 25 %), the rush: gone (1.0-2.2 s), her eyes open at one of six places, she comes (`RUSH`, longer from far off), past him, gone. Cut or kick in the last `ANSWER` seconds: she lies in the light. A bullet once her eyes are open: she drops out of the dark. A dash: she stumbles by. One opening gives at most `AT_ONCE`, so two good answers are enough. Never without her eyes in the picture for `IN_SIGHT` or a hiss `HEARD` before. After `TIRES` rushes without an answer she comes out by herself.
+- **She has no more time** (25 to 0 %): the gate glows, no hiding, open after every third blow.
+- Struck down, he begins that part again with her as she was; then "Cut as she comes"; from the second fall on her eyes stay longer and her blows cost less.
+- `tests/cellar_checks.gd` plays it all (`-- only=_the_rush,_by_hand`), `tests/cellar_runs.gd` measures players (`-- only=slow,quick,attack,cut,gun,run,none,still runs=8`), `tests/cellar_look.gd` takes pictures.
 
 ## The download
 - `tools/build_web.sh` prints what a player fetches and fails above 54 MB, or 28 MB packed. The data goes as `game0.wasm`; if the host does not give it whole, the page fetches `game-data.json`, the same as text (`WEB_TEXT_COPY=0` leaves it out).
