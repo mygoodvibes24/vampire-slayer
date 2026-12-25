@@ -5,7 +5,8 @@ extends SceneTree
 ## long after it is thrown; `look:s` the picture from the threshold; `among:x,z,yaw`; `fight:s` begun again as after a fall; `wakes:s`
 ## s seconds after they begin to wake; `dark:s` s seconds after the lamps go; `way:` it is won; `ride:s` s seconds into the lift's scene; `stab:s`; `wait:s`: s seconds more;
 ## `eye:x,y,z,x,y,z,lens`: from there to there. `touch=1`: a phone.
-var o := {"out": "/tmp/cold", "size": "844x390", "do": "kitchen:1", "touch": "1", "seed": "5"}
+## `film=n`: n seconds of the bot from the black to the card at most; with --write-movie x.avi before the -- it comes with its sound.
+var o := {"film": "", "out": "/tmp/cold", "size": "844x390", "do": "kitchen:1", "touch": "1", "seed": "5"}
 var main: Node
 var c
 var n := 0
@@ -26,8 +27,9 @@ func _wait(s: float) -> void:
 func _run() -> void:
 	seed(int(o.seed))
 	var s: PackedStringArray = o.size.split("x")
-	root.size = Vector2i(int(s[0]), int(s[1]))
-	DisplayServer.window_set_size(root.size)
+	if o.film == "": # (a film has the size of its window: --resolution)
+		root.size = Vector2i(int(s[0]), int(s[1]))
+		DisplayServer.window_set_size(root.size)
 	main = load("res://scenes/street.tscn").instantiate()
 	root.add_child(main)
 	await process_frame
@@ -40,6 +42,21 @@ func _run() -> void:
 	for i in 20:
 		await process_frame
 	main.begin("street", main.story.COLD)
+	if o.film != "":
+		main.sound.on = true # (as after the first touch)
+		var bot = load("res://tests/cold_bot.gd").new(main)
+		bot.heals = true
+		bot.hand = 1.3
+		var fps := 1.0 / maxf(root.get_process_delta_time(), 0.001)
+		var after := 0.0
+		for i in int(float(o.film) * fps):
+			bot.play(1.0 / fps)
+			await process_frame
+			after += 1.0 / fps if main.story.ended else 0.0
+			if after > 3.0:
+				break
+		quit()
+		return
 	while c.part != c.KITCHEN:
 		await process_frame
 	var h: Node3D = main.hero
@@ -85,9 +102,20 @@ func _run() -> void:
 				c._let_go()
 				c.rooms.open_door(1.0)
 				c._go_among()
+				c._wakes = -1.0
 				h.place(c.Cold.out(Vector3(p[0], 0, p[1])), p[2])
 				main.cam.snap_behind(p[2])
 				await _wait(0.8)
+			"eyes": # `eyes:x,z,yaw`: from there he walks on, and her eyes have just opened
+				c._let_go()
+				c.rooms.open_door(1.0)
+				c._go_among()
+				h.place(c.Cold.out(Vector3(p[0], 0, p[1])), p[2])
+				main.cam.snap_behind(c.AWRY)
+				while c._open < 0.36 and c.part == c.AMONG:
+					Input.action_press("forward")
+					await process_frame
+				Input.action_release("forward")
 			"stab":
 				h.attack_down()
 				h.attack_up()

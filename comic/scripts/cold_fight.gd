@@ -50,7 +50,7 @@ const WORDS := [ # when, how long, what, hers
 	[7.2, 2.1, "Tess. Where are you?", false],
 	[9.8, 1.6, "Don't come down.", true],
 	[11.8, 1.9, "I mean it, Dom.", true],
-	[15.2, 2.0, "I'm already on my way.", false],
+	[15.1, 1.8, "I'm already on my way.", false],
 ]
 const SHOTS := [ # till when, from, to where, lens, how far it moves meanwhile
 	[3.0, Vector3(0.40, 1.74, 11.25), Vector3(1.42, 1.22, 8.9), 60.0, Vector3(0.05, 0, -0.05)],
@@ -75,6 +75,7 @@ var _rested := false
 var _won := -1.0
 var _wakes := -1.0 # seconds since he passed the middle
 var _open := -1.0 # and since her eyes opened
+var _burn := 0.0 # how much her eyes burn as they open
 var _in_sight := 0.0 # and they were in the picture
 var _went := Vector3.ZERO # the way he was going then: the picture turns, he does not
 var _pushed := Vector2.ZERO
@@ -288,6 +289,8 @@ func _step_up() -> void:
 func _pulling(delta: float) -> void:
 	var h: Node3D = main.hero
 	var to := Cold.out(AT_SWITCH)
+	if main.cam.since_look > main.cam.THUMB: # (from behind his left shoulder one sees his hand and the handle)
+		main.cam.yaw = lerp_angle(main.cam.yaw, -PI - 0.12, 1.0 - exp(-7.0 * delta))
 	if not h.posed.is_valid():
 		var d: Vector3 = (to - h.global_position) * Vector3(1, 0, 1)
 		if d.length() > 0.12 and _t < 0.0:
@@ -416,7 +419,11 @@ func _sleeps(v: Node3D, delta: float) -> void:
 	var to := _ahead(v)
 	if part == AMONG and h.global_position.distance_to(v.home) < 3.3:
 		to = h.global_position + Vector3.UP * 1.5
-	_gaze[v] = (_gaze[v] as Vector3).lerp(to, 1.0 - exp(-1.7 * delta))
+	var quick := 1.7
+	if v == her and _wakes >= 0.0: # (into the picture, as if she saw who is looking)
+		to = main.cam.global_position
+		quick = 9.0
+	_gaze[v] = (_gaze[v] as Vector3).lerp(to, 1.0 - exp(-quick * delta))
 	v.looks_to = _gaze[v]
 
 
@@ -463,6 +470,7 @@ func _among(delta: float, p: Vector3) -> void:
 		main.cam.heed(her, true)
 		if _open < 0.0 and (main.cam.shows(her) and absf(main.cam._yaw_v) < 1.2 or _wakes > WAKES - SEEN):
 			_open = 0.0
+			main._say("", 0.0)
 			main.sound.play("growl", her.global_position + Vector3.UP * 1.6, 0.0, 1.4)
 		her._shut(1.0 - smoothstep(0.0, 0.18, _open))
 	if _open >= 0.0:
@@ -527,6 +535,8 @@ func _fight(placed: bool) -> void:
 	_told_kick = falls == 2
 	var lot := _asleep()
 	_awake = lot.size()
+	if placed:
+		_open = -1.0
 	_all_out = 0.0
 	_turning = 0.0
 	_shown = null
@@ -763,6 +773,7 @@ func _go_down() -> void:
 	h.anim.ease_from_here(0.0)
 	rooms.open_gate(1.0)
 	rooms.power()
+	rooms.shaft.visible = true
 	_box.visible = false
 	_want = {"dread": 0.8, "fight": 0.0}
 	_ride_shot()
@@ -890,6 +901,10 @@ func tick(delta: float) -> void:
 	if part not in [DARK, OFF, LIFT]:
 		hud.black = move_toward(hud.black, 0.0, delta / 0.5)
 	_music(delta)
+	var burn := 1.0 if part == AMONG and _open >= 0.0 or part == FIGHT and _open >= 0.0 and _t < 0.7 else 0.0
+	if burn != _burn:
+		_burn = move_toward(_burn, burn, delta * 6.0)
+		her.mat.set_shader_parameter("woke", _burn)
 	match part:
 		DARK:
 			_peep()

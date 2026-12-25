@@ -374,7 +374,7 @@ wall(shaft, (sa, s1), (sa, s0), -.4, LIFT[4] + .4, SHAFT, (0.40, 0.42, 0.44))
 shaft.face([(sa, -.4, s0), (sb, -.4, s0), (sb, LIFT[4] + .4, s0), (sa, LIFT[4] + .4, s0)], SHAFT, (0.44, 0.46, 0.48))
 radio = Mesh()  # his radio, in the left hand's space: its foot in the palm, its front towards +z
 f = Frame((0, 0, 0), (1, 0, 0), (0, 0, 1))
-radio.box(f, -.029, .029, -.06, .085, -.016, .016, STEEL, (0.30, 0.33, 0.36), skip="")
+radio.box(f, -.029, .029, -.06, .085, -.016, .016, STEEL, (0.52, 0.55, 0.58), skip="")
 radio.box(f, -.022, .022, .015, .070, .018, .021, PLAIN, (0.03, 0.03, 0.035), skip="k")
 for v in (.028, .042, .056):
     radio.box(f, -.018, .018, v - .003, v + .003, .021, .023, PLAIN, (0.24, 0.26, 0.28), skip="k", lines=False)

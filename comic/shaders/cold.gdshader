@@ -49,7 +49,6 @@ void fragment() {
 	if (k == 56) { // the shaft runs up past him: raw wall, a beam at every four metres
 		float y = p.y - gone;
 		if (an.z > 0.6 && (y > -0.02 || y < 2.45 - deep)) { discard; } // (the cold room above, and the way out below)
-		if (gone <= 0.0) { discard; }
 		vec2 q = vec2(u.x, y);
 		hand = texture(paint, q * vec2(0.31, 0.12)).rgb;
 		c *= 0.55 + 0.55 * edge(0.50, hand.r) - 0.25 * edge(0.6, hand.g);

@@ -330,6 +330,7 @@ func dark_again() -> void:
 	bars = Vector3.ZERO
 	radio.visible = false
 	sink(0.0)
+	shaft.visible = false
 	open_door(0.0)
 	open_gate(0.0)
 	pull(0.0)

@@ -20,6 +20,7 @@ uniform float eyes = 1.0;
 uniform float lids = 0.0; // 1: his eyes are shut
 uniform vec4 lid_at = vec4(0.307, 0.691, 0.306, 0.10); // where they are on the picture of his face: x of each, y, how much their outer ends rise
 uniform vec2 lid_size = vec2(0.086, 0.046);
+uniform float woke = 0.0; // his eyes have just opened: they burn as in the dark, never smaller than a stroke of the pen
 uniform float night = 0.0; // the lamps are out (cold.gd): black but for his edge and his eyes
 uniform vec4 wound0 = vec4(0.0); // place in the world, w = how fresh
 uniform vec4 wound1 = vec4(0.0);
@@ -115,12 +116,12 @@ void fragment() {
 	c = mix(c, red * (0.22 + 1.2 * sqrt(pic)), r1 * max(ink, night));
 	c = mix(c, blue * (0.18 + 1.1 * sqrt(pic)), r2 * max(ink, night) * 0.9);
 	c = mix(c, face * 1.7 * eyes, burns);
-	if (night > 0.0 && front > 0.5) { // in the dark they are what one sees of him: never smaller than a stroke of the pen
+	if (night + woke > 0.0 && front > 0.5) { // in the dark they are what one sees of him: never smaller than a stroke of the pen
 		vec2 e = (UV - vec2(UV.x < 0.5 ? lid_at.x : lid_at.y, lid_at.z)) / lid_size;
 		vec2 one = vec2(length(vec2(dFdx(e.x), dFdy(e.x))), length(vec2(dFdx(e.y), dFdy(e.y)))); // a pixel of the picture
 		vec2 big = max(vec2(0.66, 0.60), 2.1 * VIEWPORT_SIZE.y / 390.0 * one); // (four pixels wide on a phone's picture, never less)
 		float d = length(e / big);
-		float on = (1.0 - lids) * night * eyes;
+		float on = (1.0 - lids) * max(night, woke) * eyes;
 		c = mix(c, vec3(0.95, 0.05, 0.02), (1.0 - smoothstep(0.85, 1.05, d)) * on);
 		c = mix(c, vec3(1.0, 0.62, 0.30), (1.0 - smoothstep(0.30, 0.50, d)) * on);
 	}
