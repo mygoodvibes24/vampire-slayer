@@ -335,6 +335,8 @@ func _kitchen() -> void:
 	ok(c.rooms.tubes == Vector3.ZERO and c.rooms.lit == Vector3.ZERO and c.rooms.cage == 0.0 and c.rooms.open == 0.0, "no lamp burns, and the way on is shut")
 	await till(func(): return words() != "", 4.0)
 	ok(words() == "The lift is gone. Find the power" and c.pointer.on, "\"%s\"" % words())
+	# (at first the arrow was to come within 22 s of the black. Since the red lamp on the box shows the switch by itself it comes only to
+	# who stands about for STANDS: so two things are asked, none at 2 s and one 20 s later)
 	await wait(2.0)
 	ok(c.hud.mark == null, "no arrow over the switch yet: its little red lamp shows it")
 	await wait(20.0)
@@ -565,6 +567,8 @@ func _they_wake() -> void:
 	h.safe_t = 99.0
 	await till(func(): return c.part == c.FIGHT, 2.0)
 	await wait(7.0)
+	# (before the coffins and not `way.solid()`: the path-finder keeps a body's width off every box, so it calls the floor half a metre
+	# in front of a coffin shut as well, and there one of them may well stand. What is asked: on the floor, out of the box, walking)
 	ok(c._rises.is_empty() and alive().all(func(v): return v.walks_into == 47 and v.global_position.y < 0.01 and c.Cold.within(v.global_position).x < 3.88), "and nobody stays in his box because he stands before it")
 
 
