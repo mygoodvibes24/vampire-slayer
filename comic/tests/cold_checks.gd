@@ -613,6 +613,7 @@ func _fight() -> void:
 	ok(c.low_lines() and main.touch.visible, "what is said stands at the foot of the picture")
 	var won := await till(func(): return c.part == c.WAY, 90.0, bot)
 	ok(won and c.had_dark, "won; the lamps went out once in it")
+	ok(main.touch.show_me == "", "no button is pointed out any more")
 	ok(not c.rooms.ringed and c.rooms.night < 1.0 and c.out < 0.0, "the ring is open, the lamps burn")
 	ok(alive().is_empty() and main._men[0].health_max >= 34.0, "nobody else comes")
 	await wait(4.0)

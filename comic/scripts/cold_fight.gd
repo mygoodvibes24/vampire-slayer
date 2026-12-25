@@ -717,6 +717,7 @@ func _shot() -> void:
 func _way_on() -> void:
 	part = WAY
 	_t = 0.0
+	_ring_off() # (the fight's last hint)
 	_say_in = 0.0
 	_want = {"dread": 0.7, "fight": 0.0}
 	main.pack.on = false
