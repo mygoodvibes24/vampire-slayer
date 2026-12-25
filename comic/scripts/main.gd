@@ -495,7 +495,7 @@ func _pause_menu() -> void:
 	for c: VBoxContainer in cols:
 		c.add_theme_constant_override("separation", 12)
 		two.add_child(c)
-	for k in [[0, "Go on", "", 0], [0, "Merrow Street, from the start", "street", 0], [0, "Controls", "controls", 0], [1, "From the lair", "lair", 0], [1, "The doorman", "street", 4], [1, "Fight one vampire", "fight", 0], [1, "Fight a group", "fight", 1], [1, "The woman in red", "fight", 0, "woman"], [1, "Two men, two women", "fight", 0, "mixed"], [1, "Practice dummies", "dummies", 0]]:
+	for k in [[0, "Go on", "", 0], [0, "Merrow Street, from the start", "street", 0], [0, "Controls", "controls", 0], [1, "From the lair", "lair", 0], [1, "The doorman", "street", 4], [1, "The club", "street", Story.CLUB], [1, "Fight one vampire", "fight", 0], [1, "Fight a group", "fight", 1], [1, "The woman in red", "fight", 0, "woman"], [1, "Two men, two women", "fight", 0, "mixed"], [1, "Practice dummies", "dummies", 0]]:
 		var b := Button.new()
 		b.text = k[1]
 		b.custom_minimum_size = Vector2(410, 62)
@@ -692,7 +692,7 @@ func _say(s: String, secs: float) -> void:
 ## Where the line stands: at the top, clear of what he has left; against the doorman (he is tall, his head is there)
 ## at the bottom, between the stick and the buttons, in two lines if it must.
 func _put_toast() -> void:
-	var low: bool = story != null and story.door.part == story.door.FIGHT
+	var low: bool = story != null and story.low_lines()
 	var font := toast.get_theme_font("font")
 	var room := (820.0 if Settings.phone_mode else 1000.0) if low else hud.get_viewport().get_visible_rect().size.x - 380.0
 	var big := 30

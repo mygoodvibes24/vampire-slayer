@@ -1,0 +1,178 @@
+extends "res://scripts/place.gd"
+## The Lantern, inside (make/club/club.py): the hall behind its doors, the curtain, and the room with the dance floor,
+## the bar, the balcony and the stage. It stands far from the street and is a place like it (place.gd); main.gd `go()`
+## leads here. What happens in it is club_fight.gd.
+## He walks in along +Z, his left is +X. Its own middle, `AT`, is under the curtain between hall and room.
+
+const Plan = preload("res://scripts/club_plan.gd")
+
+const AT := Vector3(450, 0, 0)
+const DOORS := Vector3(0, 0, -11.7) # (all of these from AT) where he stands when they have shut behind him, a camera's length from them
+const CURTAIN := Vector3(0, 0, -0.15)
+const MIDDLE := Vector3(0, 0, 14) # of the dance floor
+const AREA := Rect2(-8, 6, 16, 16) # x, z: the ground of the fight: the floor, and two metres of the aisle round it
+const HER := Vector3(0, 0.9, 25.7) # on the stage
+const RAILS := 32 # the layer of what only people mind: that nobody gets up on the bar, and the ring
+const FIELD := Rect2(-12, -14.3, 24, 42.3)
+
+var mat := ShaderMaterial.new()
+var hall: MeshInstance3D
+var room: MeshInstance3D
+var gates: Array[MeshInstance3D] = []
+var staff: MeshInstance3D
+var lamp: MeshInstance3D
+var ball: MeshInstance3D
+var tables: MultiMeshInstance3D
+var rails: StaticBody3D
+var ring: StaticBody3D
+var staff_shut: CollisionShape3D
+var open := 0.0 # the curtain, 0..1
+var staff_open := 0.0
+var ringed := false # nobody leaves the ground of the fight
+var _t := 0.0
+
+
+## `p` as it lies in here, in the world, and the other way round.
+static func out(p: Vector3) -> Vector3:
+	return AT + p
+
+
+static func within(p: Vector3) -> Vector3:
+	return p - AT
+
+
+func build() -> void:
+	name = "Club"
+	position = AT
+	mat.shader = load("res://shaders/club.gdshader")
+	ground = ShaderMaterial.new()
+	ground.shader = load("res://shaders/club_floor.gdshader")
+	ground.set_shader_parameter("at", AT)
+	var all: Node3D = load("res://assets/club/club.glb").instantiate()
+	add_child(all)
+	for mi: MeshInstance3D in all.find_children("*", "MeshInstance3D", true, false):
+		mi.material_override = mat
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	hall = all.find_child("Hall", true, false)
+	room = all.find_child("Room", true, false)
+	lamp = all.find_child("Lamp", true, false)
+	(all.find_child("Floor", true, false) as MeshInstance3D).material_override = ground
+	staff = all.find_child("Staff", true, false)
+	staff.position = Plan.STAFF + Vector3(0.55, 0, 0)
+	ball = all.find_child("Ball", true, false)
+	ball.position = Vector3(0, 5.5, 14)
+	var g: MeshInstance3D = all.find_child("Gate", true, false)
+	var other := g.duplicate() as MeshInstance3D
+	g.get_parent().add_child(other)
+	gates = [g, other]
+	g.position = CURTAIN - Vector3(Plan.GATE, 0, 0)
+	other.position = CURTAIN + Vector3(Plan.GATE, 0, 0)
+	other.rotation.y = PI
+	var t: MeshInstance3D = all.find_child("Table", true, false)
+	tables = MultiMeshInstance3D.new()
+	tables.multimesh = MultiMesh.new()
+	tables.multimesh.transform_format = MultiMesh.TRANSFORM_3D
+	tables.multimesh.mesh = t.mesh
+	tables.multimesh.instance_count = Plan.TABLES.size()
+	for i in Plan.TABLES.size():
+		tables.multimesh.set_instance_transform(i, Transform3D(Basis(), Vector3(Plan.TABLES[i][0], 0, Plan.TABLES[i][1])))
+	tables.material_override = mat
+	tables.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(tables)
+	t.free()
+	walls = _body(1)
+	props = _body(2)
+	rails = _body(RAILS)
+	ring = _body(0)
+	for s in Plan.SOLID:
+		_box({1: walls, 2: props, 32: rails}[s[0]], Vector3(s[1], s[2], s[3]), Vector3(s[4], s[5], s[6]))
+	for t_ in Plan.TABLES: # (a bullet finds them, too)
+		_box(props, Vector3(t_[0], 0.38, t_[1]), Vector3(0.62, 0.76, 0.62))
+	var a := AREA
+	var c := a.get_center()
+	for q in [[a.position.x - 0.5, c.y, 1.0, a.size.y + 2.0], [a.end.x + 0.5, c.y, 1.0, a.size.y + 2.0], [c.x, a.position.y - 0.5, a.size.x + 2.0, 1.0], [c.x, a.end.y + 0.5, a.size.x + 2.0, 1.0]]:
+		_box(ring, Vector3(q[0], 4.0, q[1]), Vector3(q[2], 9.0, q[3]))
+	draw_curtain(0.0)
+	open_staff(0.0)
+	visible = false
+
+
+func _body(layer: int) -> StaticBody3D:
+	var b := StaticBody3D.new()
+	b.collision_layer = layer
+	b.collision_mask = 0
+	add_child(b)
+	return b
+
+
+func _box(to: StaticBody3D, at: Vector3, size: Vector3) -> CollisionShape3D:
+	var c := CollisionShape3D.new()
+	c.shape = BoxShape3D.new()
+	(c.shape as BoxShape3D).size = size
+	c.position = at
+	to.add_child(c)
+	return c
+
+
+# ---------------------------------------------------------------- what others ask of a place
+func field() -> Rect2:
+	return Rect2(FIELD.position + Vector2(AT.x, AT.z), FIELD.size)
+
+
+func holds(p: Vector3) -> bool:
+	var q := within(p)
+	return (AREA.grow(-0.4) if ringed else FIELD.grow(-0.6)).has_point(Vector2(q.x, q.z))
+
+
+func fit(p: Vector3) -> Vector3:
+	var a := AREA.grow(-0.4) if ringed else FIELD.grow(-0.6)
+	return Vector3(clampf(p.x, AT.x + a.position.x, AT.x + a.end.x), p.y, clampf(p.z, AT.z + a.position.y, AT.z + a.end.y))
+
+
+func solid() -> Array:
+	return [walls, props, rails]
+
+
+## The ring closes round the ground of the fight, for everybody in it, or opens.
+func close_ring(yes: bool) -> void:
+	if ringed == yes:
+		return
+	ringed = yes
+	ring.collision_layer = RAILS if yes else 0
+	ways()
+	for c: CollisionShape3D in ring.get_children():
+		way.shut(c, yes)
+	if not yes: # (what stands in it is shut still)
+		for b: StaticBody3D in solid():
+			for c in b.get_children():
+				way.shut(c, true)
+
+
+# ---------------------------------------------------------------- what moves
+func draw_curtain(k: float) -> void:
+	open = k
+	for i in 2:
+		gates[i].scale = Vector3(lerpf(1.0, 0.16, smoothstep(0.0, 1.0, k)), 1, 1)
+
+
+func open_staff(k: float) -> void:
+	staff_open = k
+	staff.rotation.y = -1.5 * k
+
+
+## The hall is not drawn while he is in the room and does not look back at it.
+func show_hall(yes: bool) -> void:
+	hall.visible = yes
+
+
+func tick(delta: float, _hero: Node3D) -> void:
+	_t += delta
+	ball.rotation.y = _t * 0.25
+
+
+func leave() -> void:
+	super()
+	close_ring(false)
+	draw_curtain(0.0)
+	open_staff(0.0)
+	show_hall(true)

@@ -56,7 +56,7 @@ func _close(c: CollisionShape3D, yes := true) -> void:
 		return
 	if c.position.y + hi.y < STEP_OVER or c.position.y + lo.y > DUCK:
 		return
-	var x := c.transform
+	var x := c.global_transform if c.is_inside_tree() else c.transform
 	var inv := x.affine_inverse()
 	var reach := Vector2(maxf(absf(lo.x), absf(hi.x)), maxf(absf(lo.z), absf(hi.z))).length() + BODY
 	var a := cell(x.origin - Vector3(reach, 0, reach))

@@ -88,6 +88,7 @@ var swing := "" # the swing now playing
 var swing_t := 0.0 # seconds into its clip
 var swing_r := 0.0 # seconds since it began (swings.gd says which moment of the clip that is)
 var _lead := 0.0 # added to the wind-up while the sword is still coming off his back
+var peace := false # among people who do him nothing yet: he strikes and shoots nobody (club_fight.gd)
 var calm := 0.0 # seconds since the last of the fighting
 var target: Node3D
 var freeze := 0.0 # hit-stop: seconds both blade and wound stand still
@@ -199,6 +200,10 @@ func attack_down() -> void:
 		_pull = mini(_pull + 1, 2)
 		return
 	_lower() # (let go already: the sword it is)
+	if peace: # (nobody to strike here: he draws it, and that says enough)
+		anim.sheath.draw()
+		calm = 0.0
+		return
 	_press = 0.0
 
 
@@ -215,7 +220,7 @@ func rage_down() -> void:
 
 
 func kick_down() -> void:
-	if _tapped():
+	if _tapped() or peace:
 		return
 	_lower()
 	_ask("kick")
@@ -226,7 +231,7 @@ func gun_down() -> void:
 	if off_feet and state == HELD and pistol.rounds > 0: # (into the one who holds him up)
 		_held_shot = true
 		return
-	if _tapped():
+	if _tapped() or peace:
 		return
 	_gun = 0.0
 	_shot_since = false

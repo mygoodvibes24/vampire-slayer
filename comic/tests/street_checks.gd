@@ -37,6 +37,7 @@ func _run() -> void:
 	root.size = Vector2i(1560, 720) # (a phone's)
 	main = load("res://scenes/street.tscn").instantiate()
 	root.add_child(main)
+	main.story.door.next = Callable() # (this one ends at the doorman's door, with the card; how it goes on inside is club_checks.gd)
 	main.traffic.rng.seed = 21
 	for i in 20:
 		await process_frame

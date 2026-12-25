@@ -1,0 +1,415 @@
+extends SceneTree
+## What must hold inside The Lantern, played in the real scene:
+##   godot --headless --path comic --fixed-fps 60 -s res://tests/club_checks.gd
+const Bot = preload("res://tests/club_bot.gd")
+const StreetBot = preload("res://tests/bot.gd")
+const TICK := 1.0 / 60.0
+const DRAWS := 150
+const TRIANGLES := 250000
+var main: Node
+var h
+var c
+var good := 0
+var bad := 0
+# watched the whole time
+var out := 0 # pictures somebody was outside the rooms, or off the ground of the fight
+var out_at := ""
+var sunk := 0.0
+var behind := 0 # and the same elsewhere: the walls are seen from inside only, so it looks through them
+var in_wall := 0 # pictures the camera was in a wall while they fight
+var wall_at := ""
+var unseen := 0 # pictures something solid stood between the camera and his head, the wall it stands in left out
+var unseen_at := ""
+var pictures := 0
+var most := [0, 0, "", ""]
+var _ball := PhysicsShapeQueryParameters3D.new()
+
+
+func _initialize() -> void:
+	_run.call_deferred()
+
+
+func ok(yes: bool, what: String) -> void:
+	good += 1 if yes else 0
+	bad += 0 if yes else 1
+	print("  ok    " if yes else "  FAIL  ", what)
+
+
+func _run() -> void:
+	seed(7)
+	root.size = Vector2i(1560, 720)
+	var s := SphereShape3D.new()
+	s.radius = 0.09
+	_ball.shape = s
+	_ball.collision_mask = 1
+	main = load("res://scenes/street.tscn").instantiate()
+	root.add_child(main)
+	for i in 20:
+		await process_frame
+	main.opening.stop()
+	root.get_node("Settings").phone_mode = true
+	main._layout()
+	h = main.hero
+	c = main.story.club
+	await _in_from_the_street()
+	await _hall()
+	await _curtain()
+	await _across()
+	await _all_over_it()
+	await _fight()
+	await _struck_down()
+	await _staff_door()
+	await _to_and_fro()
+	ok(out == 0, "nobody was ever outside it, nor off the ground of a fight (%d pictures%s)" % [out, out_at])
+	ok(sunk < 0.02, "nobody sank into the floor (%.3f m)" % sunk)
+	ok(in_wall == 0, "in the fight the camera was never in a wall (%d%s)" % [in_wall, wall_at])
+	ok(unseen == 0, "and nowhere stood a wall between it and him (%d of %d pictures%s)" % [unseen, pictures, unseen_at])
+	ok(most[0] <= DRAWS, "at the most %d draw calls (%s; at most %d)" % [most[0], most[2], DRAWS])
+	ok(most[1] <= TRIANGLES, "and %d triangles (%s; at most %d)" % [most[1], most[3], TRIANGLES])
+	print("  (outside the fights it stood in a wall, and looked through it, in %d of %d pictures)" % [behind, pictures])
+	print("\n%d ok, %d failed" % [good, bad])
+	quit(1 if bad > 0 else 0)
+
+
+func step(bot = null) -> void:
+	if bot != null:
+		bot.play(TICK)
+	await process_frame
+	watch()
+
+
+func watch() -> void:
+	if not c.on() or c.part == c.DONE:
+		return
+	pictures += 1
+	for v in [h] + main.vampires.filter(func(q): return q.alive() and q.model.visible):
+		var p: Vector3 = c.Club.within(v.global_position)
+		sunk = maxf(sunk, -p.y)
+		var a: Rect2 = c.Club.AREA.grow(0.02) if c.rooms.ringed else Rect2(-11.9, -14.2, 23.8, 42.1)
+		var q := Vector2(p.x, p.z)
+		if not a.has_point(q) or p.z < -0.3 and absf(p.x) > 1.9 or p.z > -0.3 and p.z < 0.0 and absf(p.x) > 1.15:
+			out += 1
+			out_at = "; last %s at %s in %s" % [v.name, p, c.NAMES[c.part]]
+	if pictures % 20 == 0:
+		_cost()
+	if not main.cam.current:
+		return
+	var eye: Vector3 = main.cam.global_position
+	_ball.transform = Transform3D(Basis(), eye)
+	var space: PhysicsDirectSpaceState3D = main.get_world_3d().direct_space_state
+	var inside: bool = space.intersect_shape(_ball, 1).size() > 0
+	behind += 1 if inside and c.part != c.FIGHT else 0
+	if inside and c.part == c.FIGHT:
+		in_wall += 1
+		wall_at = "; last at %s, he at %s" % [c.Club.within(eye), c.Club.within(h.global_position)]
+	# (a wall is seen from inside only: what the ray enters by its face is before him, what it comes out of is not drawn)
+	var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(eye, h.global_position + Vector3.UP * 1.6, 1))
+	if not hit.is_empty() and not inside:
+		unseen += 1
+		unseen_at = "; last at %s, he at %s" % [c.Club.within(eye), c.Club.within(h.global_position)]
+
+
+func till(what: Callable, most_: float, bot = null) -> bool:
+	var t := 0.0
+	while t < most_:
+		if what.call():
+			return true
+		await step(bot)
+		t += TICK
+	return what.call()
+
+
+func wait(secs: float, bot = null) -> void:
+	await till(func(): return false, secs, bot)
+
+
+func at(x: float, z: float) -> Vector3:
+	return c.Club.out(Vector3(x, 0, z))
+
+
+func here() -> Vector3:
+	return c.Club.within(h.global_position)
+
+
+## The stick, toward `way` in the world.
+func go(way: Vector3) -> void:
+	var s := Vector2.ZERO
+	if way.length() > 0.01:
+		var yaw := wrapf(atan2(way.x, way.z) - main.cam.yaw - PI, -PI, PI)
+		s = Vector2(-sin(yaw), cos(yaw))
+	for a in [["right", s.x], ["left", -s.x], ["forward", s.y], ["back", -s.y]]:
+		if a[1] > 0.05:
+			Input.action_press(a[0], a[1])
+		else:
+			Input.action_release(a[0])
+
+
+func key() -> void:
+	for down in [true, false]:
+		var e := InputEventKey.new()
+		e.keycode = KEY_K
+		e.physical_keycode = KEY_K
+		e.pressed = down
+		Input.parse_input_event(e)
+		Input.flush_buffered_events()
+		await step()
+
+
+# ---------------------------------------------------------------- the checks
+func _in_from_the_street() -> void:
+	print("IN FROM THE STREET")
+	ok(c.rooms == null, "till somebody goes in it is not even made")
+	var d = main.story.door
+	main.begin("street", main.story.FIGHTS.size())
+	await step()
+	main.story.skip()
+	await wait(0.6)
+	main.story.skip()
+	await step()
+	d._way_in()
+	h.place(Vector3(15.2, 0, 32.0), PI * 0.5)
+	await step()
+	ok(c.part == c.DARK and main.story.fight == main.story.CLUB and not main.story.ended, "through the burst doors, and no card: it goes dark")
+	ok(d.part == d.OFF and d.him == null, "the doorman and his music are gone")
+	ok(main.place == c.rooms and c.rooms.visible and not main.street.visible and not main.bike.visible and main.traffic.out().is_empty() and main.sound._in, "the rooms are there; the street, its cars, its rain are not")
+	ok(main.street.air.background_mode == Environment.BG_COLOR, "nor the sky")
+	ok(h.leap.place == c.rooms and main.pack.place == c.rooms and main.pack.way == c.rooms.way, "he and the pack know the new place")
+	var yes := await till(func(): return c.part == c.HALL and c.hud.black <= 0.0, 2.0)
+	ok(yes and here().distance_to(c.Club.DOORS) < 0.2, "then he stands in the hall")
+
+
+func _hall() -> void:
+	print("THE HALL")
+	var z := here().z
+	h.attack_down()
+	await wait(0.05)
+	h.attack_up()
+	h.kick_down()
+	h.gun_down()
+	h.gun_up()
+	await wait(0.8)
+	ok(h.state == h.MOVE and h.anim.sheath.mode == h.Sheath.HAND and absf(here().z - z) < 0.05 and h.pistol.rounds == h.pistol.ROUNDS, "attack draws his sword, and strikes nobody")
+	var said := 0
+	var was := false
+	for i in 60 * 20:
+		var now: bool = main.toast_busy() and "curtain" in main.toast.text
+		said += 1 if now and not was else 0
+		was = now
+		await step()
+	ok(said >= 2, "standing there he is told again and again where to go (%d times in 20 s)" % said)
+	h.place(at(-0.9, -4.5), 0.0)
+	await wait(0.3)
+	ok(c.hud.told == c.BOOK, "at the guest book: \"%s\"" % c.hud.told)
+	# he runs against everything in it
+	for q in [[1, 0, -12.0], [1, 0, -8.6], [-1, 0, -8.0], [-1, 0, -4.4], [0, -1, -10.0]]:
+		h.place(at(0, q[2]), 0.0)
+		go(Vector3(q[0], 0, q[1]))
+		await wait(1.6)
+	go(Vector3.ZERO)
+	ok(c.part == c.HALL and c.rooms.open < 0.05, "the curtain hangs shut meanwhile")
+
+
+func _curtain() -> void:
+	print("THE CURTAIN")
+	h.place(at(0, -6), 0.0)
+	main.cam.snap_behind(0.0)
+	var bot = Bot.new(main)
+	var yes := await till(func(): return c.part == c.LOOK, 8.0, bot)
+	ok(not main.touch.visible, "no buttons over that picture")
+	ok(yes and c.rooms.open > 0.6 and c.cutting() and c._eye.current, "it parts for him, and one sees the whole room")
+	var t := 0.0
+	while c.part == c.LOOK and t < 4.0:
+		await step()
+		t += TICK
+	ok(main.touch.visible and main.hero_hud.visible and not c.hud.film, "with his buttons back under the thumbs")
+	ok(absf(t - c.LOOKS) < 0.15 and c.part == c.CROSS and main.cam.current, "for %.1f s; then he has the reins again" % t)
+	go(Vector3.ZERO)
+
+
+func _across() -> void:
+	print("ACROSS THE FLOOR")
+	await wait(1.0)
+	ok(main.toast_busy() and "floor" in main.toast.text, "\"%s\"" % main.toast.text)
+	h.place(at(0, 2.6), PI)
+	main.cam.snap_behind(PI)
+	await wait(0.6)
+	ok(c.pointer.visible, "and the way is pointed out when he looks elsewhere")
+	h.place(at(0, 2.6), 0.0)
+	main.cam.snap_behind(0.0)
+	var t := 0.0
+	var bot = Bot.new(main)
+	while c.part == c.CROSS and t < 20.0:
+		await step(bot)
+		t += TICK
+	ok(c.part == c.FIGHT and t > 3.0, "to its middle, %.1f s, and there it breaks out" % t)
+	go(Vector3.ZERO)
+
+
+## He runs and jumps against whatever stands round the room, and must stay in it and get away again.
+func _all_over_it() -> void:
+	print("ALL OVER IT")
+	c.part = c.WAY
+	c._nobody()
+	c.rooms.close_ring(false)
+	h.state = h.MOVE
+	h.peace = true
+	var way = main.pack.way
+	var stuck := 0
+	var reached := 0
+	var places := 0
+	for x in range(-11, 12, 2):
+		for z in range(1, 28, 3):
+			var p: Vector3 = at(x, z)
+			if way.solid(p):
+				continue
+			places += 1
+			var path: PackedVector3Array = way.path(at(0, 1.0), p)
+			reached += 1 if not path.is_empty() and path[-1].distance_to(p) < 0.6 else 0
+	ok(places > 60 and reached == places, "from the curtain one can walk to all of it (%d of %d places)" % [reached, places])
+	for a in 24:
+		var d := Vector3(sin(a * TAU / 24.0), 0, cos(a * TAU / 24.0))
+		h.place(way.room_near(at(d.x * 7.5, 14.0 + d.z * 9.0)), atan2(d.x, d.z))
+		main.cam.snap_behind(h.heading)
+		go(d)
+		await wait(1.2)
+		h.jump_down()
+		await wait(1.0)
+		var was: Vector3 = h.global_position
+		go(at(0, 14) - h.global_position)
+		await wait(0.9)
+		stuck += 1 if h.global_position.distance_to(was) < 0.7 else 0
+	go(Vector3.ZERO)
+	ok(stuck == 0, "running and jumping at all that stands round the room he never sticks (%d of 24)" % stuck)
+	ok(here().y < 0.05, "and nobody gets up on bar, stage or table")
+
+
+func _fight() -> void:
+	print("THE FIRST OF THEM")
+	c._wave(0)
+	ok(c.rooms.ringed and main.vampires.size() == 3 and h.collision_mask & 32 != 0, "three, and the ring is shut")
+	var from: Array = main.vampires.map(func(v): return v.global_position.distance_to(at(0, 14)))
+	ok(from.all(func(d): return d >= 5.0 and d <= 7.0), "from 5 to 7 m away (%s)" % str(from.map(func(d): return snappedf(d, 0.1))))
+	await wait(0.3)
+	ok(main.toast.global_position.y > main.toast.get_viewport_rect().size.y * 0.6, "what is said in a fight stands at the foot of the picture")
+	var bot = Bot.new(main)
+	bot.heals = true
+	h.safe_t = 1e9 # (this one is to be won: whether he can lose is asked elsewhere)
+	var t := 0.0
+	while c.part == c.FIGHT and t < 120.0:
+		await step(bot)
+		t += TICK
+	h.safe_t = 0.0
+	go(Vector3.ZERO)
+	ok(c.part == c.WAY and not c.rooms.ringed, "won in %.0f s; the ring is open" % t)
+	# at the ring's edge, both ways
+	c._wave(0)
+	for v in main.vampires:
+		v.mind.awake = false
+	main.pack.on = false
+	for q in [Vector3(1, 0, 0), Vector3(-1, 0, 0), Vector3(0, 0, 1), Vector3(0, 0, -1), Vector3(1, 0, 1), Vector3(-1, 0, -1)]:
+		h.place(at(q.x * 5.0, 14.0 + q.z * 5.0), atan2(q.x, q.z))
+		main.cam.snap_behind(h.heading)
+		go(q)
+		h.jump_down()
+		await wait(1.6)
+		h.run_down()
+		h.run_up()
+		main.cam.look(Vector2(PI, 0)) # (and with the camera out there, looking in)
+		await wait(0.6)
+	go(Vector3.ZERO)
+
+
+func _struck_down() -> void:
+	print("STRUCK DOWN")
+	c._wave(0)
+	await step()
+	h.health = 1.0
+	h.safe_t = 0.0
+	h.struck_by(50.0, main.vampires[0].global_position, "claw")
+	await till(func(): return main._lost > main.DEAD_FOR + 0.1, 6.0)
+	await key()
+	ok(not h.dead() and h.health == h.HEALTH and c.part == c.FIGHT and c.wave == 0 and c.tries == 1, "any button, and that fight begins again")
+	ok(main.vampires.all(func(v): return v.alive() and v.health == v.health_max) and here().distance_to(c.FROM) < 1.0, "on the floor, all of them whole, no scene before it")
+
+
+func _staff_door() -> void:
+	print("THE STAFF DOOR")
+	c.told.clear()
+	c._way_on()
+	c._nobody()
+	var bot = Bot.new(main)
+	await wait(0.3)
+	ok("staff door" in main.toast.text and c.told.get("After her. The staff door", 0) == 1, "\"%s\"" % main.toast.text)
+	var heard := []
+	var hear := func(): heard.append(1)
+	c.entered.connect(hear)
+	var yes := await till(func(): return main.story.ended, 25.0, bot)
+	go(Vector3.ZERO)
+	ok(yes and heard.size() == 1, "he goes to it, it opens, and he is through")
+	var words: Array = main.story._card.find_children("*", "Label", true, false).map(func(l): return l.text)
+	ok("BEHIND THE STAFF DOOR" in words, "\"%s\"" % " ".join(words.filter(func(w): return w != "")))
+	await wait(1.4)
+	var again: Button = main.story._card.find_children("*", "Button", true, false).filter(func(b): return b.text == "The club again")[0]
+	again.pressed.emit()
+	await step()
+	ok(c.part == c.DARK and not main.story.ended, "or the club once more")
+	var got := []
+	c.next = func(): got.append(1)
+	c._way_on()
+	c._staff = 1.0
+	c.rooms.open_staff(1.0)
+	h.place(at(c.Club.Plan.STAFF.x, 27.5), 0.0)
+	await step()
+	await step()
+	ok(got.size() == 1 and not main.story.ended, "whoever builds the kitchen puts it there instead of the card (`next`)")
+	c.next = Callable()
+
+
+## From Pause to the street, the doorman and the club, in every order, three times.
+func _to_and_fro() -> void:
+	print("TO AND FRO")
+	var words: Array = main._menu.find_children("*", "Button", true, false).map(func(b): return b.text)
+	ok("The club" in words, "Pause leads to the club")
+	var wrong := []
+	for i in 3:
+		for to in ["The club", "Merrow Street, from the start", "The club", "The doorman", "Merrow Street, from the start", "The doorman", "The club", "Practice dummies", "The club", "Fight a group"]:
+			main._pause()
+			main._menu_button(to).pressed.emit()
+			await step()
+			await step()
+			var inside: bool = to == "The club"
+			if paused or c.on() != inside or main.street.visible == inside or main.bike.visible == inside or (c.rooms.visible) != inside or main.place != (c.rooms if inside else main.street) or main.pack.way != main.place.way or (main.street.air.background_mode == Environment.BG_SKY) == inside or main.sound._in != inside or h.peace != inside or (h.collision_mask & 32 != 0) != (inside or main.story.door.part == main.story.door.FIGHT) or main._men[0].walks_into != (47 if inside else 15) or (h.global_position.x > 200.0) != inside or not main.cam.current and not main.story.cutting():
+				wrong.append(to)
+			await wait(0.4)
+	ok(wrong.is_empty(), "to the street, the doorman, the single fights and back, three rounds: every time all of it is right %s" % [wrong])
+	main.begin("street")
+	await step()
+	ok(main.traffic.many > 0 and main.vampires.size() == 1 and not c.hud.visible and not c.pointer.visible, "and on the street its cars drive again")
+
+
+func _cost() -> void:
+	var draws := 0
+	var tris := 0
+	for mi: Node in main.find_children("*", "GeometryInstance3D", true, false):
+		if not mi.is_visible_in_tree():
+			continue
+		var mesh: Mesh = mi.mesh if mi is MeshInstance3D else (mi.multimesh.mesh if mi is MultiMeshInstance3D and mi.multimesh != null else null)
+		if mesh == null:
+			continue
+		var n: int = 1 if mi is MeshInstance3D else (maxi(mi.multimesh.visible_instance_count, 0) if mi.multimesh.visible_instance_count >= 0 else mi.multimesh.instance_count)
+		if n == 0:
+			continue
+		var twice: int = 2 if mi.material_override != null and mi.material_override.next_pass != null else 1 # (the ink line)
+		for s in mesh.get_surface_count():
+			draws += twice
+			if mesh is ArrayMesh:
+				var k: int = mesh.surface_get_array_index_len(s)
+				tris += (k if k > 0 else mesh.surface_get_array_len(s)) / 3 * n * twice
+			else:
+				tris += 2 * n * twice
+	if draws > most[0]:
+		most[0] = draws
+		most[2] = c.NAMES[c.part]
+	if tris > most[1]:
+		most[1] = tris
+		most[3] = c.NAMES[c.part]

@@ -4,8 +4,10 @@ extends RefCounted
 ## street: to the bandages, to the next ones, to the door.
 const ROWS := ["attack attack kick gun", "attack kick gun", "kick attack attack", "gun attack kick", "attack attack attack", "heavy kick gun"]
 const DoorBot = preload("res://tests/door_bot.gd")
+const CLUB := "res://tests/club_bot.gd" # (it is one of these itself)
 var main: Node
 var _door: DoorBot
+var _club = null
 var lazy := false
 var rows: Array = ROWS
 var heals := false
@@ -33,6 +35,12 @@ func tick(delta: float) -> void:
 	if h.dead() or lazy:
 		_stick(Vector2.ZERO)
 		return
+	if main.stage == "street" and main.story.fight >= main.story.CLUB:
+		if _club == null:
+			_club = load(CLUB).new(main)
+			_club.heals = heals
+		_club.play(delta)
+		return
 	if main.stage == "street" and main.story.fight >= main.story.FIGHTS.size(): # (the doorman wants another way with him)
 		if _door == null:
 			_door = DoorBot.new(main)
@@ -49,6 +57,11 @@ func tick(delta: float) -> void:
 	if main.stage == "street" and not main.story.running:
 		_walk(h)
 		return
+	_fight(h, delta)
+
+
+## The nearest of them, and a row of buttons.
+func _fight(h, delta: float) -> void:
 	var best: Node3D = null
 	var least := 99.0
 	for v in main.folk:

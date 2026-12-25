@@ -69,6 +69,7 @@ func _run() -> void:
 	_ball.collision_mask = 1
 	main = load("res://scenes/street.tscn").instantiate()
 	root.add_child(main)
+	main.story.door.next = Callable() # (this one ends at the doorman's door, with the card; how it goes on inside is club_checks.gd)
 	for i in 20:
 		await process_frame
 	h = main.hero

@@ -57,6 +57,7 @@ const CLAW := 0.27 # metres from the middle of him to a hand whose claws are in 
 const TRUNK := [["Spine02", 0.35], ["Spine01", 0.35], ["Spine", 0.4], ["neck", 0.35], ["Head", 0.3]]
 
 var kind := ""
+var walks_into := 15 # what stops him: walls, props, people (and in the club its ring, club.gd RAILS)
 var who := "" # his entry in characters.gd
 var kin := "" # whose moves and ways he has: his own, or those of the body he is like
 var height := 1.8
@@ -171,7 +172,7 @@ func setup(n: String, w: String, at: Vector3, yaw: float, variant: int, hp: floa
 	health = hp
 	health_max = hp
 	collision_layer = 8
-	collision_mask = 15
+	collision_mask = walks_into
 	motion_mode = CharacterBody3D.MOTION_MODE_FLOATING
 	process_mode = Node.PROCESS_MODE_PAUSABLE
 	home = Vector3(at.x, Street.ground_y(at.x, at.z), at.z)
@@ -378,7 +379,7 @@ func hurt(damage: float, heavy: bool, point: Vector3, along: Vector3, from: Vect
 		beaten.emit.call_deferred(self)
 	if state == CLIMB: # half way up: he drops
 		_set_up(true)
-		collision_mask = 15
+		collision_mask = walks_into
 	if state == BITE and hero != null and hero.held_by == self:
 		hero.let_off()
 	if pack != null and pack.on:
@@ -620,7 +621,7 @@ func _room(d: Vector3, most: float) -> float:
 	for h in [0.35, 1.0]:
 		for s in [-1.0, 0.0, 1.0]:
 			var from: Vector3 = global_position + Vector3.UP * h + side * s
-			var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(from, from + d * most, 3))
+			var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(from, from + d * most, 3 | (walks_into & 32)))
 			if not hit.is_empty():
 				least = minf(least, from.distance_to(hit.position))
 	return least
@@ -1224,7 +1225,7 @@ func _climbs(delta: float) -> void:
 		high = smoothstep(0.22, 0.66, t)
 	global_position = Vector3(lerpf(a.x, b.x, along), lerpf(a.y, b.y, high) + (sin(PI * along) * 0.4 if _clip == "ref_spring" else 0.0), lerpf(a.z, b.z, along))
 	if t >= _to():
-		collision_mask = 15
+		collision_mask = walks_into
 		_set_up(true)
 		state = STAND
 		_t = 0.0
@@ -1310,7 +1311,7 @@ func _return() -> void:
 	proud = false
 	_no_head()
 	_set_up(false)
-	collision_mask = 15
+	collision_mask = walks_into
 	_gait_speed = 0.0
 	_gait = ""
 	_squeeze = 0.0

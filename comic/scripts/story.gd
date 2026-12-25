@@ -7,6 +7,7 @@ extends Node
 
 const Street = preload("res://scripts/street.gd")
 const DoorFight = preload("res://scripts/door_fight.gd")
+const ClubFight = preload("res://scripts/club_fight.gd")
 
 const START := Vector3(10.7, 0, -81.0)
 const START_YAW := -0.13
@@ -38,10 +39,12 @@ const LEARNT := {
 	"gun": ["They see the shots coming. Go in with the sword", "They see the shots coming. Go in with the sword"],
 }
 const HINT := 4.0 # seconds one stands there
+const CLUB := 5 # = FIGHTS.size() + 1
 const CARS := [7, 5] # how many drive (the second: Phone Mode)
 
 var main: Node
 var door: DoorFight # what happens at The Lantern's door once the street is his
+var club: ClubFight # and inside. `fight` counts on: the doorman's is FIGHTS.size(), the club's the one after (CLUB)
 var on := false
 var fight := 0
 var running := false # they are after him
@@ -64,6 +67,9 @@ var _card: Control
 var _card_t := 0.0
 var _box: Node3D
 var _again: Button
+var _once_more: Button
+var _where: Label
+const WHERE := "THE LANTERN"
 
 
 func setup(m: Node) -> void:
@@ -83,6 +89,10 @@ func setup(m: Node) -> void:
 	door = DoorFight.new()
 	add_child(door)
 	door.setup(main)
+	club = ClubFight.new()
+	add_child(club)
+	club.setup(main)
+	door.next = into_the_club
 	main.hero.hurt.connect(func(_d, _f, _h): _hurts += 1)
 	main.hero.dashed.connect(func(): known["dash"] = true)
 	main.hero.rage.broke.connect(func(): known["rage"] = true)
@@ -138,10 +148,14 @@ func begin(n := 0, here := false) -> void:
 	fight = n
 	tries = 0
 	door.stop()
+	club.stop()
 	if n == 0:
 		smiled = false
 		rested = false
 	_card.visible = false
+	if n >= CLUB:
+		into_the_club()
+		return
 	if n >= FIGHTS.size(): # (the doorman's)
 		running = false
 		rested = true
@@ -161,12 +175,25 @@ func stop() -> void:
 	on = false
 	running = false
 	door.stop()
+	club.stop()
 	main.touch.show_me = ""
 	_end_cut()
 	_card.visible = false
 	_box.visible = false
 	main.traffic.fight = null
 	main.traffic.clear()
+
+
+## Through his doors (door_fight.gd `next`), or from Pause.
+func into_the_club() -> void:
+	fight = CLUB
+	tries = 0
+	running = false
+	rested = true
+	_box.visible = false
+	_end_cut()
+	door.stop()
+	club.begin()
 
 
 ## He is put before the fight he is at, whole, and they are at their places.
@@ -204,7 +231,7 @@ func _stand_ready() -> void:
 func again() -> void:
 	tries += 1
 	if fight >= FIGHTS.size():
-		door.again()
+		(club if fight >= CLUB else door).again()
 		return
 	for k in LEARNT: # (told again if it was that)
 		known.erase("not " + k)
@@ -225,7 +252,7 @@ func tick(delta: float) -> void:
 			_again.grab_focus()
 		return
 	if fight >= FIGHTS.size():
-		door.tick(delta)
+		(club if fight >= CLUB else door).tick(delta)
 		return
 	_first_aid(p, delta)
 	if _cut >= 0.0:
@@ -366,15 +393,22 @@ func _end_cut() -> void:
 
 
 func cutting() -> bool:
-	return _cut >= 0.0 or door.cutting()
+	return _cut >= 0.0 or door.cutting() or club.cutting()
 
 
 ## Any button: he has seen enough of her.
 func skip() -> void:
 	if door.cutting():
 		door.skip()
+	elif club.cutting():
+		club.skip()
 	elif _cut > 0.3:
 		_cut = maxf(_cut, SMILE - 0.01)
+
+
+## They fight before him, and big: what is said stands at the foot of the picture, between the thumbs.
+func low_lines() -> bool:
+	return door.part == door.FIGHT or club.part in [club.FIGHT, club.BREATH]
 
 
 ## A drawn panel's black frame with its white gutter.
@@ -454,15 +488,18 @@ func _make_card() -> void:
 	box.grow_vertical = Control.GROW_DIRECTION_BOTH
 	box.add_theme_constant_override("separation", 18)
 	_card.add_child(box)
-	for l in [["TO BE CONTINUED:", 40, Color(0.93, 0.91, 0.86)], ["THE LANTERN", 68, Color(0.86, 0.14, 0.11)], ["", 10, Color.WHITE]]:
+	for l in [["TO BE CONTINUED:", 40, Color(0.93, 0.91, 0.86)], [WHERE, 68, Color(0.86, 0.14, 0.11)], ["", 10, Color.WHITE]]:
 		var t := Label.new()
 		t.text = l[0]
 		t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		t.add_theme_font_size_override("font_size", l[1])
 		t.add_theme_color_override("font_color", l[2])
 		box.add_child(t)
+		if l[0] == WHERE:
+			_where = t
 	_again = Button.new()
-	for b in [[_again, "Play it again", func(): main.begin("street")], [Button.new(), "The doorman again", func(): main.begin("street", FIGHTS.size())]]:
+	_once_more = Button.new()
+	for b in [[_again, "Play it again", func(): main.begin("street")], [_once_more, "The doorman again", func(): main.begin("street", fight)]]:
 		b[0].text = b[1]
 		b[0].custom_minimum_size = Vector2(380, 70)
 		b[0].add_theme_font_size_override("font_size", 28)
@@ -473,8 +510,11 @@ func _make_card() -> void:
 		box.add_child(b[0])
 
 
-func _end() -> void:
+## `where`: what stands on the card, and what one may play once more is what one has just played.
+func _end(where := WHERE) -> void:
 	ended = true
+	_where.text = where
+	_once_more.text = "The club again" if fight >= CLUB else "The doorman again"
 	_card_t = 0.0
 	_card.modulate.a = 0.0
 	_card.visible = true
