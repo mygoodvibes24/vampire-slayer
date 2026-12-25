@@ -314,7 +314,7 @@ func _wave(n: int, placed := false) -> void:
 	rooms.show_hall(false)
 	rooms.close_ring(true)
 	rooms.crowd.draw_back(placed)
-	rooms.dim_to = 0.35
+	rooms.dim_to = 0.5
 	for v in main.vampires:
 		v.leave()
 	_folk([])

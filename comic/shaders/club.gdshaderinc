@@ -11,8 +11,8 @@ float h2(vec2 q) { vec3 a = fract(vec3(q.xyx) * 0.1031); a += dot(a, a.yzx + 33.
 // what hangs in the air between one and `p`: nothing near, and thickest over the floor, red toward the stage
 vec3 haze(vec3 c, vec3 p, float far) {
 	if (p.z < -0.4) { return c; }
-	float much = smoothstep(7.0, 27.0, far) * mix(0.70, 0.30, smoothstep(1.0, 6.5, p.y)) * (0.45 + 0.55 * dim);
-	vec3 of = mix(vec3(0.150, 0.045, 0.125), vec3(0.38, 0.035, 0.070), smoothstep(12.0, 24.0, p.z) * smoothstep(9.0, 2.0, abs(p.x)) * hot);
+	float much = smoothstep(5.0, 24.0, far) * mix(0.70, 0.30, smoothstep(1.0, 6.5, p.y)) * (0.75 + 0.25 * dim);
+	vec3 of = mix(vec3(0.190, 0.048, 0.150), vec3(0.38, 0.035, 0.070), smoothstep(12.0, 24.0, p.z) * smoothstep(9.0, 2.0, abs(p.x)) * hot);
 	return mix(c, of, much);
 }
 // the spots of the mirror ball: a grid on the sphere of ways out of it, one spot in most cells, turning
