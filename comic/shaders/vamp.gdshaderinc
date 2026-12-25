@@ -107,9 +107,9 @@ void fragment() {
 	// (a narrow edge, never a patch: only this near the outline, which a broad side half turned away is not; nor where a
 	// limb lies close by. How near: what is left of the turn to the outline, by how fast it turns here)
 	float off = 0.5 * (1.0 - rim) / max(fwidth(rim), 1e-5) * -VERTEX.z * 2.0 / (PROJECTION_MATRIX[1][1] * VIEWPORT_SIZE.y);
-	float may = rim * mark.r * smoothstep(0.42, 0.62, mark.b) * smoothstep(0.034, 0.024, off);
-	float r1 = edge(0.66, may * min(smoothstep(0.05, 0.55, dot(n, normalize(red_dir))) * 1.25, 1.06));
-	float r2 = edge(0.69, may * min(smoothstep(0.05, 0.55, dot(n, normalize(blue_dir))) * 1.25, 1.06));
+	float may = rim * mark.r * smoothstep(0.42, 0.62, mark.b) * smoothstep(0.034 + 0.040 * night, 0.024 + 0.030 * night, off);
+	float r1 = edge(0.66 - 0.20 * night, may * min(smoothstep(0.05, 0.55, dot(n, normalize(red_dir))) * 1.25, 1.06));
+	float r2 = edge(0.69 - 0.20 * night, may * min(smoothstep(0.05, 0.55, dot(n, normalize(blue_dir))) * 1.25, 1.06));
 	float ink = smoothstep(0.004, 0.05, dot(pic, vec3(0.33)));
 	c *= 1.0 - 0.985 * night;
 	c = mix(c, red * (0.22 + 1.2 * sqrt(pic)), r1 * max(ink, night));
@@ -118,7 +118,7 @@ void fragment() {
 	if (night > 0.0 && front > 0.5) { // in the dark they are what one sees of him: never smaller than a stroke of the pen
 		vec2 e = (UV - vec2(UV.x < 0.5 ? lid_at.x : lid_at.y, lid_at.z)) / lid_size;
 		vec2 one = vec2(length(vec2(dFdx(e.x), dFdy(e.x))), length(vec2(dFdx(e.y), dFdy(e.y)))); // a pixel of the picture
-		vec2 big = max(vec2(0.62, 0.55), 1.5 * one);
+		vec2 big = max(vec2(0.66, 0.60), 2.1 * VIEWPORT_SIZE.y / 390.0 * one); // (four pixels wide on a phone's picture, never less)
 		float d = length(e / big);
 		float on = (1.0 - lids) * night * eyes;
 		c = mix(c, vec3(0.95, 0.05, 0.02), (1.0 - smoothstep(0.85, 1.05, d)) * on);

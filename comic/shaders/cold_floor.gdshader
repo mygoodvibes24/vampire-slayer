@@ -10,7 +10,7 @@ void vertex() { wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; }
 void fragment() {
 	vec3 p = wp - at;
 	bool cold = p.z > -0.15;
-	vec2 b = p.xz / (cold ? 0.60 : 0.40), f = fract(b), w = fwidth(b), id = floor(b);
+	vec2 b = p.xz / (cold ? 0.90 : 0.50), f = fract(b), w = fwidth(b), id = floor(b);
 	vec3 hand = texture(paint, p.xz * 0.23).rgb, big = texture(paint, p.xz * 0.061 + 0.3).rgb;
 	float seen = 1.0 - smoothstep(0.15, 0.5, max(w.x, w.y));
 	vec3 c = (cold ? vec3(0.50, 0.56, 0.61) : vec3(0.36, 0.38, 0.40)) * (1.0 - 0.14 * h2(id) * seen);
@@ -32,7 +32,7 @@ void fragment() {
 	o += c * vec3(0.10, 1.0, 0.42) * (0.20 * edge(0.10, l.y) + 0.35 * edge(0.30, l.y));
 	o += c * vec3(0.25, 0.62, 1.0) * (0.25 * edge(0.10, l.z) + 0.60 * edge(0.34, l.z) + 0.8 * edge(0.9, l.z));
 	vec2 j = 1.0 - smoothstep(vec2(0.012), vec2(0.012) + 1.4 * w, min(f, 1.0 - f));
-	o = mix(o, INK, max(j.x, j.y) * seen * step(0.38, hand.g * 0.5 + big.b * 0.5 + 0.1) * 0.75);
+	o = mix(o, INK, max(j.x, j.y) * seen * step(cold ? 0.56 : 0.48, hand.g * 0.5 + big.b * 0.5 + 0.1) * 0.70);
 	o = mix(o, vec3(0.012, 0.016, 0.024), night);
 	float s = sparks(p, vec3(0.0, 1.0, 0.0));
 	o += c * vec3(1.0, 0.72, 0.40) * (0.35 * edge(0.10, s) + 0.6 * edge(0.40, s)) * step(0.001, flash);

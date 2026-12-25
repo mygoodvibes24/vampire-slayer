@@ -46,13 +46,15 @@ void fragment() {
 	// (a narrow edge, never a patch: only this near the outline, which a broad side half turned away is not; nor where a
 	// limb lies close by. How near: what is left of the turn to the outline, by how fast it turns here)
 	float off = 0.5 * (1.0 - rim) / max(fwidth(rim), 1e-5) * -VERTEX.z * 2.0 / (PROJECTION_MATRIX[1][1] * VIEWPORT_SIZE.y);
-	float may = rim * mark.r * smoothstep(0.42, 0.62, mark.b) * smoothstep(0.034, 0.024, off);
-	float r1 = edge(0.66, may * min(smoothstep(0.05, 0.55, dot(n, normalize(red_dir))) * 1.25, 1.06));
-	float r2 = edge(0.69, may * min(smoothstep(0.05, 0.55, dot(n, normalize(blue_dir))) * 1.25, 1.06));
+	float may = rim * mark.r * smoothstep(0.42, 0.62, mark.b) * smoothstep(0.034 + 0.016 * night, 0.024 + 0.012 * night, off);
+	float r1 = edge(0.66 - 0.10 * night, may * min(smoothstep(0.05, 0.55, dot(n, normalize(red_dir))) * 1.25, 1.06));
+	float r2 = edge(0.69 - 0.10 * night, may * min(smoothstep(0.05, 0.55, dot(n, normalize(blue_dir))) * 1.25, 1.06));
 	float ink = smoothstep(0.004, 0.05, dot(pic, vec3(0.33)));
 	c *= 1.0 - 0.985 * night;
 	ink = max(ink, night);
 	c = mix(c, red * (0.22 + 1.2 * sqrt(pic)), r1 * ink);
 	c = mix(c, mix(blue, red, fury) * (0.18 + 1.1 * sqrt(pic)), r2 * ink * 0.9);
+	// (and his blade: what is bright steel in the picture catches what light there is)
+	c += vec3(0.42, 0.55, 0.66) * night * (1.0 - body) * smoothstep(0.28, 0.55, dot(pic, vec3(0.33)));
 	ALBEDO = c;
 }

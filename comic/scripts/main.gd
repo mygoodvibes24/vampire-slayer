@@ -60,6 +60,7 @@ var place: Place # where he is now: the street, or the rooms of the club (place.
 var dummies: Array = []
 var cam: FollowCamera
 var touch: TouchControls
+var thumb := Vector2.ZERO # what the stick says, whoever leads him
 var gun_hud: GunHud
 var hud: CanvasLayer
 var effects: Effects
@@ -955,6 +956,7 @@ func _process(delta: float) -> void:
 	var turn: Vector2 = Controls.look()
 	if turn != Vector2.ZERO:
 		_look(turn * turn.length() * PAD_LOOK * delta)
+	thumb = s
 	if story.ended or story.cutting():
 		s = Vector2.ZERO
 	elif story.cold.led != null: # (he steps up to the switch by himself)

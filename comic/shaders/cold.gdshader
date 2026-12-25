@@ -44,15 +44,18 @@ void fragment() {
 		if (min(f.x - w.x * 0.6, f.y - w.y * 0.6) > 0.07) { discard; }
 	}
 	if (k == 40) { // tile: thin joints, here and there none; a dirty one, a cracked one
-		vec2 b = u / vec2(0.30, 0.30);
+		bool cold = p.z > -0.15;
+		vec2 b = u / (cold ? 0.50 : 0.40);
 		vec2 f = fract(b), w = fwidth(b);
 		vec2 id = floor(b);
 		float seen = 1.0 - smoothstep(0.12, 0.45, max(w.x, w.y));
 		c *= 1.0 - (0.10 * h2(id) + 0.22 * step(0.94, h2(id + 5.0))) * seen;
 		vec2 j = 1.0 - smoothstep(vec2(0.022), vec2(0.022) + 1.4 * w, min(f, 1.0 - f));
-		line = max(j.x, j.y) * seen * step(0.40, big.r + 0.25 * hand.g) * 0.72;
-		c *= 1.0 - 0.45 * edge(0.60, big.b * 0.5 + 0.5 * hand.r - 0.12 * p.y); // (wet and worn lower down)
-	} else if (k == 41) { // steel: brushed, with a long gleam
+		line = max(j.x, j.y) * seen * step(cold ? 0.62 : 0.55, big.r + 0.25 * hand.g) * 0.66; // (here and there a stretch of it, no net)
+		float worn = edge(0.60, big.b * 0.5 + 0.5 * hand.r - 0.12 * p.y);
+		if (cold) { c = mix(c, vec3(0.80, 0.90, 0.97), 0.62 * edge(0.60, big.b * 0.45 + 0.35 * hand.r + 0.05 * p.y)); } // frost
+		else { c *= 1.0 - 0.40 * worn; } // (wet and worn lower down)
+	} else if (k == 41 || k == 55) { // steel: brushed, with a long gleam
 		float g = texture(paint, an.y > 0.6 ? u * vec2(0.12, 1.7) : u * vec2(1.7, 0.12)).g;
 		c *= 0.82 + 0.30 * edge(0.52, g);
 	} else if (k == 44) {
@@ -61,6 +64,7 @@ void fragment() {
 	vec3 l = lit_at(p, n);
 	float wash = (hand.r - 0.5) * 0.10 + (big.r - 0.5) * 0.12;
 	float lit = l.x * (1.0 + 0.0 * wash) + wash * step(0.03, l.x);
+	if (k == 40 && p.z < -0.15) { lit = lit * 0.66 - 0.30 * smoothstep(1.7, 2.35, p.y + 0.35 * (hand.r - 0.5)); } // (the upper part of the kitchen's walls lies in shadow)
 	float s1 = edge(0.14, lit), s2 = edge(0.34, lit), s3 = edge(0.66, lit);
 	float strokes = hatch((u.x * 0.8 + u.y) * 11.0 + hand.g * 0.35, smoothstep(0.08, 0.34, lit));
 	vec3 o = c * (vec3(0.060, 0.072, 0.105) + vec3(0.20, 0.235, 0.29) * s1 * max(strokes, s2) + vec3(0.27, 0.31, 0.35) * s2 + vec3(0.36, 0.38, 0.38) * s3);
@@ -68,6 +72,8 @@ void fragment() {
 		vec3 r = reflect(v, n);
 		o += vec3(0.30, 0.36, 0.42) * edge(0.72, r.y + 0.10 * (hand.g - 0.5)) * s1 * 0.8;
 	}
+	if (k == 40 && p.z < -0.15) { o *= 0.68; }
+	if (k == 55) { o = o * 0.80 + c * 0.05; } // the lining of a coffin: grey steel, that a dark coat stands out from it
 	if (k == 42) { o = tone * (0.10 + 0.55 * s2 + 0.30 * s3); } // the inside of a coffin, a pot: black, that a face stands out
 	o += c * vec3(0.10, 1.0, 0.42) * (0.22 * edge(0.12, l.y) + 0.35 * edge(0.38, l.y));
 	o += c * vec3(0.25, 0.62, 1.0) * (0.20 * edge(0.10, l.z) + 0.55 * edge(0.34, l.z) + 0.6 * edge(0.8, l.z));
@@ -79,9 +85,17 @@ void fragment() {
 		vec2 q = UV / max(UV2, vec2(0.001));
 		o = vec3(0.16, 0.95, 0.45) * (n.z > 0.6 ? 1.0 : 0.5);
 		own = true;
+	} else if (k == 54) {
+		o = mix(vec3(1.0, 0.13, 0.07), vec3(1.0, 0.55, 0.42), smoothstep(0.55, 0.95, dot(n, -v)));
+		own = true;
 	} else if (k == 46) {
 		o = mix(vec3(0.02), vec3(0.55, 0.84, 1.0), line_on);
 		own = true;
+	}
+	if (!own) {
+		float r = red_lamp(p, n) * (1.0 + 0.55 * (hand.g - 0.5) + 0.35 * (hand.r - 0.5));
+		o += c * (vec3(0.26, 0.022, 0.016) * edge(0.13, r) + vec3(0.42, 0.05, 0.03) * edge(0.27, r) + vec3(0.40, 0.10, 0.05) * edge(0.50, r));
+		if (tone.r > tone.b * 2.0) { o += c * vec3(1.5, 1.15, 0.55) * edge(0.08, r) * (1.0 - tubes.z); } // (its box stays yellow)
 	}
 	vec2 px = fwidth(UV);
 	float p1 = max(px.x, px.y);

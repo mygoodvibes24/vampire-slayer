@@ -354,7 +354,8 @@ func _draw() -> void:
 			continue
 		var on: bool = n in _held.values() or (n == "run" and run_on)
 		_disc(b[0], b[1], Color(0.45, 0.04, 0.04, 0.75) if on else (Color(0.16, 0.02, 0.02, 0.45) if n == "attack" else Color(0.30, 0.20, 0.06, 0.62) if n == "use" else Color(0, 0, 0, 0.36)))
-		_ring(b[0], b[1], Color(white, 0.75 if on else 0.45))
+		_ring(b[0], b[1] + 3.0, Color(0, 0, 0, 0.55)) # (a dark edge: a bright wall may stand behind it)
+		_ring(b[0], b[1], Color(white, 0.75 if on else 0.55))
 	if show_me != "":
 		var beat := 0.5 + 0.5 * sin(Time.get_ticks_msec() * 0.007)
 		var glow := Color(1.0, 0.80, 0.50, 0.35 + 0.55 * beat)
@@ -382,4 +383,5 @@ func _draw() -> void:
 		else:
 			var fs := 23 if n in ["cam", "skip"] else 26
 			var w := _font.get_string_size(b[2], HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+			draw_string_outline(_font, b[0] + Vector2(-w * 0.5, fs * 0.36), b[2], HORIZONTAL_ALIGNMENT_LEFT, -1, fs, 5, Color(0, 0, 0, 0.6 if n != "rage" or rage >= 1.0 or raging else 0.3))
 			draw_string(_font, b[0] + Vector2(-w * 0.5, fs * 0.36), b[2], HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(white, 0.95 if n != "rage" or rage >= 1.0 or raging else 0.42))

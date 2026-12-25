@@ -8,7 +8,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."
 from kit import *
 
 OUT, PLAN = sys.argv[1], sys.argv[2]
-TILE, STEEL, HOLLOW, TUBE, ICE, EXIT, GAP, CAGE, SHADE, BULB, CHINA, PLASTER, RUBBER, NOTE = range(40, 54)
+TILE, STEEL, HOLLOW, TUBE, ICE, EXIT, GAP, CAGE, SHADE, BULB, CHINA, PLASTER, RUBBER, NOTE, REDLAMP, LINER = range(40, 56)
 STEEL_, DULL, PALE, DARK, INK = (0.36, 0.40, 0.45), (0.22, 0.25, 0.29), (0.60, 0.65, 0.68), (0.13, 0.15, 0.18), (0.03, 0.035, 0.045)
 WHITE, SNOW, COPPER = (0.74, 0.76, 0.76), (0.86, 0.92, 0.96), (0.42, 0.26, 0.18)
 rng = np.random.default_rng(7)
@@ -205,6 +205,7 @@ for k in range(6):
 # the switch: its box, and a sign over it
 kit.box(g, -SWITCH[0] - .16, -SWITCH[0] + .16, SWITCH[1] - .24, SWITCH[1] + .24, 0, .10, STEEL, (0.42, 0.34, 0.14), skip="k")
 kit.box(g, -SWITCH[0] - .11, -SWITCH[0] + .11, SWITCH[1] - .19, SWITCH[1] + .19, .10, .115, PLAIN, INK, skip="k")
+kit.lathe((SWITCH[0] + .12, SWITCH[1] + .24, Z1 - .06), [[.045, 0], [.045, .03], [.034, .06], [0, .075]], 10, REDLAMP, (1, .1, .06), smooth=True)  # the little lamp that burns when all others are out
 kit.bar((SWITCH[0], SWITCH[1] + .24, Z1 - .05), (SWITCH[0], H, Z1 - .05), .05, STEEL, DULL)
 
 block(1, X, X + 1, 0, H, Z0 - 1, Z1)
@@ -266,7 +267,7 @@ for i, (z, tall) in enumerate(COFFINS):
         p, q, r, t = out[k], out[(k + 1) % n], inn[k], inn[(k + 1) % n]
         if k:
             room.face([P(p, DEEP), P(p, 0), P(q, 0), P(q, DEEP)], STEEL, DULL)  # outside
-        room.face([P(r, .06), P(r, DEEP), P(t, DEEP), P(t, .06)], HOLLOW, INK if k else DULL)  # inside
+        room.face([P(r, .06), P(r, DEEP), P(t, DEEP), P(t, .06)], LINER, STEEL_)  # inside
         room.face([P(p, DEEP), P(q, DEEP), P(t, DEEP), P(r, DEEP)], STEEL, PALE)  # its rim
         for h in (.25, .75):  # rivets
             m_ = np.array(p) * (1 - h) + np.array(q) * h
@@ -274,7 +275,7 @@ for i, (z, tall) in enumerate(COFFINS):
             a_ = .011
             room.face([P(m_ + (-a_, -a_), DEEP + .004), P(m_ + (a_, -a_), DEEP + .004), P(m_ + (a_, a_), DEEP + .004), P(m_ + (-a_, a_), DEEP + .004)], PLAIN, INK, lines=False)
     for a_, b_, c_, d_ in ((0, 1, 2, 5), (5, 2, 3, 4)):
-        room.face([P(inn[a_], .06), P(inn[b_], .06), P(inn[c_], .06), P(inn[d_], .06)], HOLLOW, INK, lines=False)
+        room.face([P(inn[a_], .06), P(inn[b_], .06), P(inn[c_], .06), P(inn[d_], .06)], LINER, STEEL_, lines=False)
     for s in (-1, 1):  # a handle on each side, half way up and lower
         for v in (.62, 1.30):
             u = s * (.33 + (.23 * v / (.70 * tall)) + .035)
@@ -284,10 +285,10 @@ for i, (z, tall) in enumerate(COFFINS):
     front = foot - .10
     box(room, front, X - .02, 0, FOOT, z - .48 * big, z + .48 * big, STEEL, DULL, skip="b", top=STEEL)
     e = foot + LEAN * tall
-    icicles(room, (foot - .0 + LEAN * tall, FOOT + tall, z - .33 * big), (foot + LEAN * tall, FOOT + tall, z + .33 * big), (-1, 0, 0), 6, .20)
+    icicles(room, (foot - .0 + LEAN * tall, FOOT + tall, z - .33 * big), (foot + LEAN * tall, FOOT + tall, z + .33 * big), (-1, 0, 0), 11, .34)
     for s in (-1, 1):  # and down its shoulders
         a_, b_ = P((s * .33 * big, tall), DEEP), P((s * .46 * big, tall * .87), DEEP)
-        icicles(room, *((a_, b_) if s > 0 else (b_, a_)), (-1, 0, 0), 2, .10)
+        icicles(room, *((a_, b_) if s > 0 else (b_, a_)), (-1, 0, 0), 4, .20)
     for k in range(3):  # what fell from it
         u, d_ = rng.uniform(-.5, .5), rng.uniform(.03, .16)
         r = rng.uniform(.05, .13)

@@ -36,8 +36,10 @@ vec3 lit_at(vec3 p, vec3 n) {
 		float cone = smoothstep(0.20, 0.42, -d.y / far); // (what the shade lets out)
 		o.x += lamps[i] * cone * clamp(dot(n, -d / far) * 0.8 + 0.2, 0.0, 1.0) * 2.1 / (1.0 + far * far * 0.13);
 	}
-	o.x += cage * from(vec3(1.2, 2.3, 10.4), p, n, 0.45) * (p.z > 9.15 ? 1.7 : 1.1 * step(abs(p.x - 1.2), 1.6 + (9.0 - p.z) * 0.6));
+	o.x += cage * from(vec3(1.2, 2.3, 10.4), p, n, 0.45) * (p.z > 9.15 ? 1.7 : 1.1 * step(abs(p.x - 1.2), 2.25 + (9.0 - p.z) * 0.6));
 	return o;
 }
+// the little red lamp on the switch's box in the kitchen: half a metre of it
+float red_lamp(vec3 p, vec3 n) { return p.z < -0.15 ? from(vec3(-0.23, 1.68, -0.62), p, n, 7.0) * (1.0 - 0.75 * tubes.z) : 0.0; }
 // and by the sparks of a blow
 float sparks(vec3 p, vec3 n) { return flash * from(flash_at - at, p, n, 0.35) * 2.2; }

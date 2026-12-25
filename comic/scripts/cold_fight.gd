@@ -13,7 +13,7 @@ enum { OFF, DARK, KITCHEN, PULL, OPENS, LOOK, AMONG, FIGHT, WAY, LIFT, DONE }
 
 const NAMES := ["off", "dark", "kitchen", "pull", "opens", "look", "among", "fight", "way", "lift", "done"]
 const SLEEPERS := {"w1": 1, "m0": 2, "w5": 3} # who, and in which coffin (cold_plan.gd COFFINS)
-const LASTS := 4.0 # times as much as others can they take: they have slept long
+const LASTS := 1.5 # times as much as others can they take: they have slept long
 const SHE := "w5" # the one in red: her eyes open first
 const AT_SWITCH := Vector3(0.02, 0, -0.98) # where he stands to throw it, his face to the wall
 const NEAR := 1.25 # metres from there
@@ -21,16 +21,19 @@ const PULLS := [0.38, 0.62, 1.15] # seconds: his hand is on it, it is down, he h
 const LIGHTS := [0.75, 1.05, 1.35, 2.0, 2.25, 2.5, 2.9] # when each lamp comes on: three in the kitchen, three in the cold room, the lift's
 const OPENS_AT := 1.75 # and the door
 const LOOKS := 1.5 # seconds one sees them all
-const ARRIVES := Vector3(0.35, 0, 1.55) # where he stands in that picture, and goes on from
-const MIDDLE := 4.45 # so far down the room her eyes open
+const ARRIVES := Vector3(2.10, 0, 1.45) # where he stands in that picture, and goes on from
+const MIDDLE := 3.6 # so far down the room her eyes open: she is still ahead of him
 const LONGEST := 15.0 # seconds among them before they do so by themselves
-const WAKES := 0.7 # from there to the first of them
+const SEEN := 0.5 # seconds they have been in the picture, open, before the first of them stirs
+const WAKES := 1.5 # or so long after he passed there, whatever the picture shows
+const AWRY := 0.30 # radians to the left the picture is turned as he sets out among them: all of the row, and the lift beside it
 const APART := 1.2 # seconds between two, the nearest last
 const FROM := Vector3(-0.7, 0, 4.2) # where the fight begins again, his face to the coffins
 const PRESS := [2, 0.65, 1.06] # main.gd PRESS
-const OUT_AT := 15.0 # seconds into it the lamps go, or
-const OUT_LEFT := 2 # when so many are left, but never before
-const OUT_FIRST := 6.0
+const OUT_AT := 10.0 # seconds after the last has stepped out the lamps go, or when the first of them dies,
+const OUT_FIRST := 3.0 # but so long after the last has stepped out they still burn
+const OUT_TURN := 1.6 # seconds the picture has to turn to one of them first
+const STANDS := 6.0 # seconds he stands about in the dark kitchen till an arrow shows the switch
 const OUT_FOR := 4.0
 const STILL := 1.0 # seconds of it in which nobody strikes
 const WON := 1.4
@@ -48,7 +51,15 @@ var _seen := 0
 var _box: Node3D
 var _rested := false
 var _won := -1.0
-var _wakes := -1.0 # seconds since her eyes opened
+var _wakes := -1.0 # seconds since he passed the middle
+var _open := -1.0 # and since her eyes opened
+var _in_sight := 0.0 # and they were in the picture
+var _went := Vector3.ZERO # the way he was going then: the picture turns, he does not
+var _pushed := Vector2.ZERO
+var _awake := 0 # how many there were
+var _all_out := 0.0 # seconds since the last of them stepped out
+var _turning := 0.0
+var _stood := 0.0
 var _rises: Array = [] # [who, when]
 var _took := {} # what each can take elsewhere
 var _gaze := {} # where each head is turned
@@ -119,12 +130,15 @@ func _open_up() -> void:
 	_t = 0.0
 	_seen = 0
 	_wakes = -1.0
+	_open = -1.0
+	_in_sight = 0.0
 	_rises = []
 	_hums = 0
 	out = -1.0
 	_rested = false
 	_box.visible = false
 	led = null
+	_stood = 0.0
 	rooms.close_ring(false)
 	rooms.dark_again()
 	_load_tunes()
@@ -152,9 +166,20 @@ func _enter() -> void:
 	main.hero.collision_mask |= Cold.RAILS
 	rooms.his = main.hero.mats.size() + 1
 	rooms.light(_inks())
+	rooms.breath_from = _mouth
 	for v in _all():
 		v.walks_into = 15 | Cold.RAILS
 		v.collision_mask = v.walks_into
+
+
+## Where he breathes: in the cold only, faster when he fights.
+func _mouth() -> Array:
+	var h: Node3D = main.hero
+	if h.dead() or part == KITCHEN or part == DARK or part == PULL or Cold.within(h.global_position).z < -0.8:
+		return []
+	var head: Transform3D = h.model.global_transform * h.anim.bone_at("Head")
+	var ahead: Vector3 = h.model.global_basis.z.normalized()
+	return [head.origin + ahead * 0.17 + Vector3.UP * 0.02, ahead, 1.5 if part == FIGHT else 2.5]
 
 
 func _inks() -> Array:
@@ -372,7 +397,8 @@ func _asleep() -> Array:
 ## A stab, a shot, a boot: now they wake at once.
 func _disturbed() -> void:
 	if part == AMONG and _wakes < 0.0:
-		_wakes = maxf(WAKES - 0.45, 0.0)
+		_wakes = WAKES - 0.45
+		_open = 0.0
 		main.sound.play("crowd", Cold.out(Vector3(4.0, 1.6, 4.3)), -2.0)
 
 
@@ -396,19 +422,43 @@ func _among(delta: float, p: Vector3) -> void:
 			_t = minf(_t, LONGEST - 4.0)
 		if inside and (p.z > MIDDLE or _t > LONGEST or main.vampires.any(func(v): return v.health < v.health_max and v.alive())):
 			_wakes = 0.0
-			main.sound.play("growl", Cold.out(Cold.Plan.COFFINS[SLEEPERS[SHE]] + Vector3.UP * 1.6), 0.0, 1.4)
+			_open = -1.0
+			_in_sight = 0.0
+			_pushed = main.hero.stick
+			_went = Vector3(_pushed.x, 0, -_pushed.y).rotated(Vector3.UP, main.cam.yaw)
 		return
 	_wakes += delta
-	if her.asleep and her.alive(): # her eyes, before anything else of her
-		her._shut(1.0 - smoothstep(0.0, 0.18, _wakes))
-	if _wakes > WAKES and inside and not main.hero.dead():
+	var here: bool = her.asleep and her.alive()
+	if here: # the picture comes round to her; then her eyes, before anything else of her
+		main.cam.heed(her, true)
+		if _open < 0.0 and (main.cam.shows(her) and absf(main.cam._yaw_v) < 1.2 or _wakes > WAKES - SEEN):
+			_open = 0.0
+			main.sound.play("growl", her.global_position + Vector3.UP * 1.6, 0.0, 1.4)
+		her._shut(1.0 - smoothstep(0.0, 0.18, _open))
+	if _open >= 0.0:
+		_open += delta
+		_in_sight += delta if here and main.cam.shows(her) else 0.0
+	_keeps_going()
+	if (_wakes > WAKES or _in_sight > SEEN) and inside and not main.hero.dead():
 		_fight(false)
+
+
+## While the picture turns by itself he goes on the way he went, till the thumb wants something else.
+func _keeps_going() -> void:
+	var s: Vector2 = main.thumb
+	if _pushed.length() < 0.1 or s.length() < 0.1 or absf(s.angle_to(_pushed)) > 0.45 or main.cam.since_look < main.cam.THUMB:
+		_pushed = Vector2.ZERO
+		led = null
+		return
+	var w := _went.rotated(Vector3.UP, -main.cam.yaw)
+	led = Vector2(w.x, -w.z)
 
 
 # ---------------------------------------------------------------- the fight
 ## Those who are left wake, and he must stay. `placed`: he was struck down, and stands where it begins again.
 func _fight(placed: bool) -> void:
 	part = FIGHT
+	led = null
 	_film_off()
 	_t = 0.0
 	_won = -1.0
@@ -446,13 +496,16 @@ func _fight(placed: bool) -> void:
 	main.pack.on = true
 	_told_kick = falls == 2
 	var lot := _asleep()
+	_awake = lot.size()
+	_all_out = 0.0
+	_turning = 0.0
 	lot.sort_custom(func(a, b): return a.home.distance_to(h.global_position) > b.home.distance_to(h.global_position))
 	_rises = []
 	for i in lot.size():
 		lot[i].stirs = true
 		_rises.append([lot[i], (0.35 + 0.55 * i) if placed else (0.05 + APART * i)])
 	main.hero_hud.reset()
-	main._say(["", "She wakes", "Both of them wake", "They wake"][mini(lot.size(), 3)] if lot.size() != 1 or lot[0].kin == "woman" else "He wakes", 2.4)
+	main._say("", 0.0) # (the growl and the picture say it)
 
 
 ## Out of their boxes, each in his turn. Who is struck in his sleep now does not wait for it.
@@ -491,7 +544,8 @@ func _fighting(delta: float) -> void:
 		_told_kick = false
 		main.story.again_cut()
 	var live: Array = main.vampires.filter(func(v): return v.alive())
-	main.story._hints(live, delta)
+	if out < 0.0: # (nothing is taught in the dark)
+		main.story._hints(live, delta)
 	_lamps(live, delta)
 	if h.dead():
 		return
@@ -514,15 +568,24 @@ func _lamps(live: Array, delta: float) -> void:
 			_lamps_on()
 		return
 	rooms.night = move_toward(rooms.night, 0.0, delta / 0.25)
-	if had_dark or h.dead() or live.is_empty() or not _rises.is_empty() or _t < OUT_FIRST:
+	if had_dark or h.dead() or live.is_empty() or not _rises.is_empty():
 		return
-	if live.size() > OUT_LEFT and _t < OUT_AT:
+	_all_out += delta
+	if _all_out < OUT_FIRST or live.size() == _awake and _all_out < OUT_AT:
 		return
 	main.pack.still = 0.1 # (whoever is at it finishes; nobody begins)
 	if h.held_by != null or live.any(func(v): return v.state in [v.ATTACK, v.BITE]):
 		return
+	# (the last thing one sees is one of them, his face to him)
+	if _turning < OUT_TURN and not live.any(_faces_him):
+		_turning += delta
+		live.sort_custom(func(a, b): return a.global_position.distance_to(h.global_position) < b.global_position.distance_to(h.global_position))
+		main.cam.heed(live[0], true)
+		return
 	had_dark = true
 	out = 0.0
+	_ring_off()
+	main._say("", 0.0)
 	rooms.night = 1.0
 	main.sound.play("lamp", Cold.out(Vector3(1.9, 2.7, 4.3)), 8.0)
 	main.pack.in_dark = true
@@ -533,6 +596,11 @@ func _lamps(live: Array, delta: float) -> void:
 		v.mind.turn = 0.0
 	main.pack.turns.clear()
 	_want.fight = 0.45
+
+
+func _faces_him(v: Node3D) -> bool:
+	var to: Vector3 = main.hero.global_position - v.global_position
+	return v.state == v.STAND and main.cam.shows(v) and absf(wrapf(atan2(to.x, to.z) - v.model.rotation.y, -PI, PI)) < 0.9
 
 
 func _lamps_on() -> void:
@@ -584,16 +652,16 @@ func _look() -> void:
 	_t = 0.0
 	main.hero.attack_clear()
 	rooms.power()
-	main.hero.place(Cold.out(ARRIVES), 0.75)
+	main.hero.place(Cold.out(ARRIVES), 1.15)
 	_film_on()
-	_eye.fov = 47.0
+	_eye.fov = 40.0
 	_shot()
 
 
 func _shot() -> void:
 	var k := smoothstep(0.0, 1.0, _t / LOOKS)
-	_eye.global_position = Cold.out(Vector3(-2.25, 1.50, 2.60).lerp(Vector3(-2.05, 1.50, 2.66), k))
-	_eye.look_at(Cold.out(Vector3(4.4, 1.32, 3.25)))
+	_eye.global_position = Cold.out(Vector3(-0.42, 1.20, 1.60).lerp(Vector3(-0.30, 1.20, 1.63), k))
+	_eye.look_at(Cold.out(Vector3(4.2, 1.27, 3.36)))
 
 
 # ---------------------------------------------------------------- the lift
@@ -706,7 +774,8 @@ func tick(delta: float) -> void:
 			main.touch.use = "switch" if near else ""
 			main.touch.show_me = "use" if near and Controls.by_touch() else ""
 			var at := Cold.out(Cold.Plan.SWITCH + Vector3(0, 0.35, 0))
-			hud.mark = main.cam.unproject_position(at) if not main.cam.is_position_behind(at) and pointer.side == 0.0 else null # (else the arrow at the edge shows the way)
+			_stood = _stood + delta if h.ground_speed < 0.3 else 0.0
+			hud.mark = main.cam.unproject_position(at) if _stood > STANDS and not main.cam.is_position_behind(at) and pointer.side == 0.0 else null # (else the arrow at the edge shows the way)
 		PULL:
 			_pulling(delta)
 		OPENS:
@@ -739,7 +808,7 @@ func _go_among() -> void:
 	main.hero.peace = false
 	main.hero.hands = Callable()
 	_say_in = 0.2
-	main.cam.snap_behind(0.0)
+	main.cam.snap_behind(AWRY)
 
 
 ## Every picture of the rooms once behind the black, before anybody sees it: nothing has to be made ready later.

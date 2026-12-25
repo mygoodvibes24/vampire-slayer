@@ -22,6 +22,14 @@ var lever: MeshInstance3D
 var gates: Array[MeshInstance3D] = []
 var lamps: MultiMeshInstance3D
 var cones: MultiMeshInstance3D
+var air_mat := ShaderMaterial.new()
+var air: MultiMeshInstance3D # the first two along the floor, the rest his breath
+const PUFFS := 6
+const AIR_FOR := 7.0 # seconds the cold runs out through the door
+var breath_from := Callable() # where his mouth is and which way it blows: [Vector3, Vector3], or [] (cold_fight.gd)
+var _puffs: Array = []
+var _blow := 1.0
+var _runs := 0.0
 var tubes := Vector3.ZERO # how far each is lit, 0..1: the kitchen's, from the staff door on
 var lit := Vector3.ZERO # and the cold room's lamps
 var cage := 0.0 # and the lift's
@@ -59,6 +67,7 @@ func build() -> void:
 	ground.shader = load("res://shaders/cold_floor.gdshader")
 	lamp_mat.shader = load("res://shaders/cold_lamp.gdshader")
 	cone_mat.shader = load("res://shaders/cold_cone.gdshader")
+	air_mat.shader = load("res://shaders/cold_air.gdshader")
 	for m in _mats():
 		m.set_shader_parameter("at", AT)
 		m.set_shader_parameter("paint", paint)
@@ -85,6 +94,7 @@ func build() -> void:
 	lamps = _three(l.mesh, lamp_mat)
 	l.free()
 	cones = _three(_cone(), cone_mat)
+	_cold_air()
 	_solids(Plan.SOLID)
 	_shut_door = _box(walls, Plan.DOOR + Vector3(0, Plan.DOOR_HIGH * 0.5, 0.15), Vector3(Plan.DOOR_WIDE, Plan.DOOR_HIGH, 0.3))
 	_shut_gate = _box(rails, Plan.GATE + Vector3(0, 2.0, 0), Vector3(Plan.GATE_WIDE, 4.0, 0.16))
@@ -95,7 +105,7 @@ func build() -> void:
 
 
 func _mats() -> Array:
-	return [mat, ground, lamp_mat, cone_mat]
+	return [mat, ground, lamp_mat, cone_mat, air_mat]
 
 
 func _three(mesh: Mesh, m: ShaderMaterial) -> MultiMeshInstance3D:
@@ -126,9 +136,54 @@ func _cone() -> Mesh:
 	return st.commit()
 
 
+func _cold_air() -> void:
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.use_custom_data = true
+	mm.mesh = PlaneMesh.new() # (2 by 2)
+	(mm.mesh as PlaneMesh).size = Vector2(2, 2)
+	mm.instance_count = 2 + PUFFS
+	for i in mm.instance_count:
+		mm.set_instance_transform(i, Transform3D(Basis().scaled(Vector3.ZERO), Vector3.ZERO))
+	mm.set_instance_transform(0, Transform3D(Basis.from_scale(Vector3(5.0, 1, 6.5)), Vector3(0, 0.09, 2.5)))
+	mm.set_instance_transform(1, Transform3D(Basis.from_scale(Vector3(3.6, 1, 4.2)), Vector3(0.6, 0.20, -0.5)))
+	for i in 2:
+		mm.set_instance_custom_data(i, Color(0, 0, i, 0))
+	air = MultiMeshInstance3D.new()
+	air.multimesh = mm
+	air.material_override = air_mat
+	air.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	air.custom_aabb = AABB(Vector3(-6, 0, -8), Vector3(12, 3, 20))
+	add_child(air)
+
+
+## His breath, white before his mouth in the cold room; nobody else has any.
+func _breathe(delta: float) -> void:
+	_runs = maxf(_runs - delta, 0.0)
+	air_mat.set_shader_parameter("much", smoothstep(0.0, 2.5, _runs))
+	_blow -= delta
+	if _blow <= 0.0 and breath_from.is_valid() and night < 0.5:
+		var b: Array = breath_from.call()
+		_blow = 0.06
+		if not b.is_empty() and _puffs.size() < PUFFS:
+			_puffs.append([within(b[0]), b[1], 0.0, randf()])
+			_blow = b[2] if _puffs.size() % 3 == 0 else 0.13
+	for q in _puffs:
+		q[2] += delta / 1.15
+		q[0] += (q[1] * 0.42 * (1.0 - q[2]) + Vector3.UP * 0.10) * delta
+	_puffs = _puffs.filter(func(q): return q[2] < 1.0)
+	for i in PUFFS:
+		var on := i < _puffs.size()
+		air.multimesh.set_instance_transform(2 + i, Transform3D(Basis.from_scale(Vector3.ONE * (lerpf(0.05, 0.20, sqrt(_puffs[i][2])) if on else 0.0)), _puffs[i][0] if on else Vector3.ZERO))
+		if on:
+			air.multimesh.set_instance_custom_data(2 + i, Color(1, _puffs[i][2], _puffs[i][3], 0))
+
+
 # ---------------------------------------------------------------- what moves
 ## The cold room's door slides aside, to his left.
 func open_door(k: float) -> void:
+	if k > 0.0 and open == 0.0:
+		_runs = AIR_FOR
 	open = k
 	door.position = Plan.DOOR + Vector3(smoothstep(0.0, 1.0, k) * (Plan.DOOR_WIDE + 0.02), 0, 0)
 	_block(_shut_door, k < 0.7)
@@ -180,6 +235,7 @@ func opened() -> float:
 ## (in the dark a thin red edge shows them; he keeps his own)
 func tick(delta: float, _hero: Node3D) -> void:
 	flash = move_toward(flash, 0.0, delta * 4.5)
+	_breathe(delta)
 	kitchen.visible = open > 0.0 or not ringed and _hero.global_position.z < AT.z + 0.1
 	cones.visible = night < 1.0 and lit != Vector3.ZERO
 	for m in _mats():
@@ -221,6 +277,8 @@ func dark_again() -> void:
 	cage = 0.0
 	night = 0.0
 	flash = 0.0
+	_runs = 0.0
+	_puffs.clear()
 	open_door(0.0)
 	open_gate(0.0)
 	pull(0.0)

@@ -97,6 +97,7 @@ func _line() -> void:
 	var wide := 230.0
 	var a := _seen
 	draw_rect(Rect2(at - Vector2(3, 3), Vector2(wide + 6, 14)), Color(0, 0, 0, 0.45 * a))
+	draw_rect(Rect2(at - Vector2(4, 4), Vector2(wide + 8, 16)), Color(0, 0, 0, 0.75), false, 2.0)
 	draw_rect(Rect2(at, Vector2(wide * _shown / hero.HEALTH, 8)), Color(BLOOD.lightened(0.35), 0.55 * a))
 	var col: Color = BONE if hero.health > LOW else BLOOD.lightened(0.12)
 	draw_rect(Rect2(at, Vector2(wide * hero.health / hero.HEALTH, 8)), Color(col, 0.92 * a))
