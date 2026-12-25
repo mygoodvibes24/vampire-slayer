@@ -95,6 +95,7 @@ func _run() -> void:
 			continue
 		c.hud.black = 0.0
 		c.part = c.get({"hall": "HALL", "cross": "CROSS", "floor": "BREATH", "way": "WAY"}[k[0]])
+		main._layout()
 		if k[0] != "hall":
 			c._curtain = 1.0
 			c.rooms.draw_curtain(1.0)

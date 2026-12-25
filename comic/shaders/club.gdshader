@@ -35,7 +35,7 @@ void fragment() {
 	vec3 hand = texture(paint, u * 0.31 + n.xz * 0.37).rgb;
 	vec3 big = texture(paint, u * 0.071 + n.zx * 0.21).rgb;
 	vec3 c = tone;
-	float line = 0.0, self = 0.0;
+	float line = 0.0, self = 0.0, behind = 0.0;
 	bool hall = p.z < -0.28;
 	vec3 o = vec3(0.0);
 	// ---- what it is
@@ -125,8 +125,7 @@ void fragment() {
 			float spot = 1.12 - length((p.xy - vec2(0.0, 2.6)) * vec2(0.25, 0.30));
 			float lit = spot + 0.55 * (shade - 0.5) + (hand.g - 0.5) * 0.20 - 0.22 * smoothstep(3.4, 4.2, side) - 0.12 * swag;
 			o = vec3(0.115, 0.010, 0.020) + vec3(0.25, 0.012, 0.028) * edge(0.10, lit) + vec3(0.36, 0.030, 0.050) * edge(0.46, lit) * hot + vec3(0.24, 0.105, 0.095) * edge(0.98, lit) * hot;
-			float by = 1.0 - length((p.xy - vec2(0.0, 2.55)) * vec2(0.62, 0.50)) + (shade - 0.5) * 0.22 + (hand.g - 0.5) * 0.10;
-			o = mix(o, vec3(0.80, 0.24, 0.25), (0.45 * edge(0.12, by) + 0.40 * edge(0.42, by)) * glow * smoothstep(6.0, 12.0, far));
+			behind = 1.0 - length((p.xy - vec2(0.0, 2.55)) * vec2(0.62, 0.50)) + (shade - 0.5) * 0.22 + (hand.g - 0.5) * 0.10;
 			line = max(line, (1.0 - smoothstep(0.03, 0.05 + fwidth(w), min(in_, 1.0 - in_))) * (1.0 - swag) * 0.75);
 			line = max(line, 1.0 - smoothstep(0.02, 0.035 + fwidth(p.y), abs(p.y - arc)));
 		} else {
@@ -184,5 +183,8 @@ void fragment() {
 		line = max(line, max(rim.x, rim.y));
 	}
 	o = mix(o, INK, clamp(line, 0.0, 1.0) * (1.0 - self));
-	ALBEDO = k == 31 ? o : haze(o, p, far);
+	o = k == 31 ? o : haze(o, p, far);
+	// the light behind Vesper lies in the haze, not under it: dark she stands before it
+	float bright = (0.30 * edge(0.05, behind) + 0.30 * edge(0.36, behind) + 0.25 * edge(0.62, behind)) * glow * smoothstep(6.0, 12.0, far) * (1.0 - 0.6 * line);
+	ALBEDO = mix(o, vec3(0.98, 0.36, 0.36), bright);
 }
