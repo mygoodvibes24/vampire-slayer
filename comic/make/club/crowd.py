@@ -236,7 +236,7 @@ REST = [(Y, .33)]
 all_ = {}
 for name, glb, mesh, wear, dress, pose in (
     ("ManA", *MAN[:1], "MeshShort", MAN[1], False, {"Left": ([(X, -.22)], [(Y, .30)]), "Right": ([(X, -.30)], [(Y, .32)]), "legs": .05}),
-    ("ManB", *MAN[:1], "MeshShort", MAN[1], False, {"Left": ([(X, -.25)], [(Y, .28)]), "Right": ([(X, -2.05), (Z_, -.95)], [(Y, .26), (X, .16)]), "legs": .08}),  # a hand at his lapel
+    ("ManB", *MAN[:1], "MeshShort", MAN[1], False, {"Left": ([(X, -.25)], [(Y, .28)]), "Right": ([(X, -1.133), (Z_, .318), (Y, -2.734)], [(Y, .144)]), "legs": .08}),  # a hand at his lapel
     ("WomanA", *WOMAN[:1], "Mesh", WOMAN[1], (.56, .0), {"Left": ([(X, -.26), (Y, .12)], REST), "Right": ([(X, -.42), (Y, .12)], REST), "legs": .02}),
     ("WomanB", *WOMAN[:1], "MeshUp", WOMAN[1], (.50, .030), {"Left": ([(X, -.45), (Y, .12)], REST), "Right": ([(X, -.22), (Y, .12)], REST), "legs": .04}),
 ):

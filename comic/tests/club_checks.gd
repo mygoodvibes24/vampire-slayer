@@ -58,6 +58,7 @@ func _run() -> void:
 	await _curtain()
 	await _across()
 	await _all_over_it()
+	await _from_the_first_second()
 	await _fight()
 	await _struck_down()
 	await _staff_door()
@@ -339,6 +340,34 @@ func _all_over_it() -> void:
 	ok(here().y < 0.05, "and nobody gets up on bar, stage or table")
 
 
+## What is there when it breaks out, and he does nothing.
+func _from_the_first_second() -> void:
+	print("FROM THE FIRST SECOND")
+	for n in 2:
+		h.peace = false
+		h.state = h.MOVE
+		h.anim.sheath.reset()
+		h.calm = 99.0 # (he has not fought for long: he would put it away)
+		main.touch.show_me = "attack"
+		c._wave(n, true)
+		ok(main.touch.show_me == "", "no button is pointed out from before it")
+		await wait(0.4)
+		var eye: Vector3 = c.Club.within(main.cam.global_position)
+		var foes: Array = main.vampires.map(func(v): return c.Club.within(v.global_position))
+		var between := 0
+		for g in c.rooms.crowd.guests:
+			for f in foes:
+				var on := Geometry2D.get_closest_point_to_segment(Vector2(g.at.x, g.at.z), Vector2(eye.x, eye.z), Vector2(f.x, f.z))
+				between += 1 if g.at.y < 1.0 and on.distance_to(Vector2(g.at.x, g.at.z)) < 0.5 and on.distance_to(Vector2(f.x, f.z)) > 0.8 and Vector2(g.at.x - eye.x, g.at.z - eye.z).length() > 2.5 else 0
+		ok(between == 0, "no guest between the eye and them (%d)" % between)
+		var gone: Vector2 = c.rooms.crowd._mats[0].get_shader_parameter("gone")
+		ok(gone.x >= 2.5, "and whoever is within %.1f m of the eye is not drawn" % gone.x)
+		h.safe_t = 9.0
+		await wait(1.6)
+		ok(h.anim.sheath.mode == h.Sheath.HAND, "2 s into the %s fight, no button pressed, the sword is in his hand" % ["first", "second"][n])
+		h.safe_t = 0.0
+
+
 func _fight() -> void:
 	print("THE FIRST OF THEM")
 	main.pack.wise = 0.0
@@ -382,6 +411,7 @@ func _fight() -> void:
 	ok(c.rooms.open == 0.0 and c.rooms.crowd.visible, "the curtain has fallen shut behind him")
 	ok(least >= 1.95, "and stay there (%.2f)" % least)
 	go(Vector3.ZERO)
+	ok(main.touch.show_me == "", "no button lit any more")
 	ok(c.part == c.BREATH and not c.rooms.ringed, "won in %.0f s; the ring is open" % t)
 	print("THE BREATHER")
 	await wait(0.3)
@@ -400,6 +430,7 @@ func _fight() -> void:
 	c.wave = 0
 	c._breathe()
 	h.place(at(0, 12), 0.0)
+	go(Vector3.ZERO)
 	on = await till(func(): return c.part == c.FIGHT, 20.0)
 	ok(on and c.wave == 1 and c._rested == false, "and they come, too, if he leaves the box where it is")
 	print("THE SECOND")
@@ -457,6 +488,7 @@ func _fight() -> void:
 
 func _struck_down() -> void:
 	print("STRUCK DOWN")
+	c.falls = [0, 0]
 	for n in 2:
 		c._wave(n, true)
 		var tried: int = c.tries
@@ -467,7 +499,27 @@ func _struck_down() -> void:
 		await till(func(): return main._lost > main.DEAD_FOR + 0.1, 6.0)
 		await key()
 		ok(not h.dead() and h.health == h.HEALTH and c.part == c.FIGHT and c.wave == n and c.tries == tried + 1, "any button, and the %s fight begins again" % ["first", "second"][n])
-		ok(main.vampires.size() == 2 and main.vampires.all(func(v): return v.alive() and v.health == v.health_max) and main.pack.wise == 1.0 and h.bandages == h.BANDAGES and here().distance_to(c.FROM) < 1.0, "on the floor, from its beginning, nothing before it")
+		ok(main.vampires.size() == 2 and main.vampires.all(func(v): return v.alive() and v.health == v.health_max) and main.pack.wise == 1.0 and main.pack.mild == 1.0 and h.bandages == h.BANDAGES and here().distance_to(c.FROM) < 1.0, "on the floor, from its beginning, nothing before it")
+		# and again, and a third time
+		for more in 2:
+			await wait(0.3)
+			main.touch.show_me = ""
+			h.safe_t = 0.0
+			h.health = 1.0
+			h.struck_by(50.0, main.vampires[0].global_position, "claw")
+			await till(func(): return main._lost > main.DEAD_FOR + 0.1, 6.0)
+			await key()
+			h.safe_t = 9.0
+			root.get_node("Controls").last = "touch"
+			var words := ""
+			var lit := false
+			for i in 150:
+				await step()
+				words = main.toast.text if "They know that cut" in main.toast.text and main.toast_busy() else words
+				lit = lit or main.touch.show_me == "kick"
+			ok(c.falls[n] == 2 + more and main.pack.wise == 0.0 and main.pack.mild == 0.8, "fallen %s times in it: they see through nothing any more, and strike less" % ["two", "three"][more])
+			ok((words != "") == (more == 0) and lit == (more == 0), "and what to do is said once: \"%s\"" % words)
+			h.safe_t = 0.0
 	# Pause in it, and on
 	var was: float = c._t
 	main._pause()
