@@ -69,9 +69,11 @@ func _bot(main: Node, who: String, n: int):
 			b.blur = 0.12
 			b.sleeps = 0.2
 			b.learns = 1
+			b.dashes = 0.5
 		"attack":
 			b.rows = ["attack attack attack"]
 			b.answer = "tap"
+			b.dashes = 0.0
 		"cut", "gun", "run": b.answer = who
 		"none": b.answer = ""
 		"still": b.lazy = true

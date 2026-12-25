@@ -74,6 +74,7 @@ void fragment() {
 		o = mix(o, INK, (1.0 - smoothstep(0.012, 0.030 + fwidth(wet), abs(wet))) * 0.95); // its edge, in ink
 		o += vec3(0.16, 0.06, 0.055) * (1.0 - smoothstep(0.004, 0.010 + fwidth(wet), abs(wet - 0.055))) * step(0.5, big.g + 0.3 * hand.r) * edge(0.06, red + grey + white);
 	}
+	o = mix(o, c * vec3(2.35, 1.95, 1.72) * (0.82 + 0.30 * edge(0.5, hand.r)), by_win(p, vec3(0.0, 1.0, 0.0)));
 	float s = sparks(p, vec3(0.0, 1.0, 0.0));
 	o += c * vec3(1.0, 0.34, 0.20) * (0.28 * edge(0.16, s) + 0.6 * edge(0.46, s)) * step(0.001, flash);
 	float dark = 0.0;

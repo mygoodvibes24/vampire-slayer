@@ -29,6 +29,11 @@ float hatch(float along, float t) {
 }
 void fragment() {
 	int k = int(kind + 0.5);
+	if (k == 45 || k == 46) { // the candles do not stand huge before the lens
+		ivec2 q = ivec2(FRAGCOORD.xy) & ivec2(3);
+		float grid = (float((q.x * 5 + q.y * 9 + (q.x ^ q.y) * 3) & 15) + 0.5) / 16.0;
+		if (grid > smoothstep(0.95, 1.30, distance(CAMERA_POSITION_WORLD, p + at))) { discard; }
+	}
 	vec3 n = normalize(wn);
 	float burns = candles[int(which + 0.5)];
 	if (k == 46) {
@@ -104,6 +109,7 @@ void fragment() {
 		vec2 rim = (1.0 - smoothstep(vec2(wide), vec2(wide + 1.1 * p1), m)) * is;
 		line = max(line, max(rim.x, rim.y));
 	}
+	o = mix(o, c * vec3(2.35, 1.95, 1.72) * (0.82 + 0.30 * edge(0.5, hand.r)), by_win(p, n));
 	float s = sparks(p, n);
 	o += c * vec3(1.0, 0.34, 0.20) * (0.28 * edge(0.16, s) + 0.6 * edge(0.46, s)) * step(0.001, flash);
 	ALBEDO = mix(o, INK, own ? 0.0 : clamp(line, 0.0, 1.0));

@@ -11,6 +11,7 @@ const PAPER := Color(0.93, 0.94, 0.97)
 const RED := Color(0.86, 0.07, 0.05)
 
 var hero: Node3D
+var dim := 1.0 # how bright the crescent behind the blade is: less in the dark
 var _streak := MeshInstance3D.new()
 var _im := ImmediateMesh.new()
 var _stars: Array = [] # [node, seconds left, seconds in all, size]
@@ -289,8 +290,9 @@ func _process(d: float) -> void:
 			var tip: Vector3 = e[1]
 			var w := sin(PI * clampf(pow((t - TRAIL_TIME * f - at.x) / maxf(at.y - at.x, 0.001), 1.6), 0.0, 1.0)) # (nothing at either end)
 			var out := tip + (tip - g).normalized() * float(l[0]) * w
-			_im.surface_set_color(l[2])
+			var ink := Color(l[2].r * dim, l[2].g * dim, l[2].b * dim)
+			_im.surface_set_color(ink)
 			_im.surface_add_vertex(tip.lerp(g, float(l[1]) * w))
-			_im.surface_set_color(l[2])
+			_im.surface_set_color(ink)
 			_im.surface_add_vertex(out)
 		_im.surface_end()

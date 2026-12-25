@@ -58,7 +58,7 @@ func _run() -> void:
 	var only := ""
 	for a in OS.get_cmdline_user_args():
 		only = a.trim_prefix("only=") if a.begins_with("only=") else only
-	for part in [_way_down, _she_plays, _the_rush, _no_answer, _rages, _no_more_time, _struck_down, _nothing_hangs, _by_hand, _to_and_fro, _players, _in_one_breath]:
+	for part in [_way_down, _she_plays, _the_rush, _too_soon, _the_pool, _no_answer, _rages, _no_more_time, _the_whirl, _struck_down, _nothing_hangs, _by_hand, _to_and_fro, _players, _in_one_breath]:
 		if only == "" or part.get_method() in only.split(","):
 			await part.call()
 	print("ALL THE TIME")
@@ -405,6 +405,144 @@ func _the_rush() -> void:
 	ok(c.way == "past", "a blow while only her eyes are there comes too soon")
 
 
+## A blow into the air, and what he is told.
+func _too_soon() -> void:
+	print("TOO SOON")
+	for what in ["cut", "kick"]:
+		await part_(c.HUNTS)
+		var places := []
+		var back := []
+		for i in 2:
+			await till(func():
+				if c.way == "eyes" and not c._at in places.slice(-1):
+					places.append(c._at)
+				return c.way == "eyes" and c._w > 0.45, 8.0)
+			var hp: float = h.health
+			var p: Vector3 = h.global_position
+			if what == "cut":
+				h.attack_down()
+				h.attack_up()
+			else:
+				h.kick_down()
+			await till(func(): return c.way != "eyes", 0.3)
+			var shut: bool = c.way == "gone" and c.her.apart and c.rooms.eyes.w == 0.0 and h.health == hp
+			var t := 0.0
+			while c.way == "gone" and t < 3.0:
+				await step()
+				t += TICK
+			back.append([shut, snappedf(t, 0.01)])
+		places.append(c._at)
+		ok(back.all(func(b): return b[0] and b[1] > 0.5 and b[1] < 0.75), "a %s at nothing but her eyes: they shut at once, and it costs him nothing; they are back after 0.6 s %s" % [what, back])
+		ok(places.size() >= 3 and range(1, places.size()).all(func(i): return places[i] != places[i - 1]), "each time in another place %s" % [places])
+		await till(func(): return c.way == "eyes" and c._w > 0.45, 4.0)
+		h.attack_down()
+		h.attack_up()
+		var comes := await till(func(): return c.way == "rush", 2.0)
+		ok(comes and c.rushes == 1, "the third time she comes all the same, and it is still one rush")
+	await part_(c.HUNTS)
+	await till(func(): return c.way == "eyes" and c._w > 0.5, 8.0)
+	h.gun_down()
+	await step()
+	h.gun_up()
+	await till(func(): return c.way == "open", 1.5)
+	ok(c.answers.gun == 1, "the gun is right at open eyes")
+	for who in ["stands there", "walks at her eyes"]:
+		await part_(c.HUNTS)
+		var said_at := -1
+		var told := await till(func():
+			h.health = 100.0
+			go((c.her.global_position - h.global_position) * Vector3(1, 0, 1) if who != "stands there" and c.way in ["eyes", "rush"] else Vector3.ZERO)
+			if words() == c.AFTER_FALL:
+				said_at = c.missed
+			return words() == c.AFTER_FALL, 20.0)
+		go(Vector3.ZERO)
+		ok(told and c.missed == 2, "whoever %s is told after the second hit on end: \"%s\"" % [who, words()])
+	var secs := []
+	for i in 6:
+		await part_(c.HUNTS, [0.0, 1.5, -2.0, 0.0, 4.6, -1.0][i], [6.4, 3.0, 7.0, 9.5, 2.0, 5.0][i])
+		h.attack_down()
+		var t := 0.0
+		while c.part == c.HUNTS and t < 90.0:
+			h.health = maxf(h.health, 50.0)
+			if int(t * 60.0) % 18 == 0:
+				h.attack_up()
+				h.attack_down()
+			await step()
+			t += TICK
+		h.attack_up()
+		secs.append(snappedf(t, 0.1))
+	var mean: float = secs.reduce(func(a, b): return a + b, 0.0) / secs.size()
+	ok(mean > 20.0, "whoever hammers ATTACK needs %.0f s for it %s (it was 16)" % [mean, secs])
+	var none := []
+	var A: Rect2 = c.Cellar.Plan.AREA
+	await part_(c.HUNTS)
+	for i in 30:
+		for k in 25:
+			var p := Vector3(lerpf(A.position.x, A.end.x, i / 29.0), 0, lerpf(A.position.y, A.end.y, k / 24.0))
+			if c.Cellar.Plan.PILLARS.any(func(q): return absf(p.x - q.x) < 0.87 and absf(p.z - q.z) < 0.87):
+				continue
+			h.global_position = c.Cellar.out(p)
+			if c._free_places().is_empty():
+				none.append(p)
+	h.place(at(0.0, 3.2), 0.0)
+	ok(none.is_empty(), "wherever he stands there is a place from which she can come at him %s" % [none])
+
+
+## What he sees when he wins, and as she comes.
+func _the_pool() -> void:
+	print("THE LIGHT OF A WIN, AND HER COAT")
+	for what in ["cut", "gun", "run"]:
+		await part_(c.HUNTS, 0.0, 6.0)
+		await rush({"cut": 0.30, "gun": 0.42, "run": 0.24}[what])
+		await _answer(what)
+		await till(func(): return c.way == "open", 1.2)
+		await wait(0.25)
+		var her_: Vector3 = c.her.global_position
+		var lit := [c.rooms.win, c.rooms.win_at.distance_to(her_), c.rooms.night_of(1), [at(0.0, 3.5), at(4.4, 6.5), at(-4.4, 6.5)].map(func(p): return c.rooms.light_at(p)).min()]
+		ok(lit[0] > 0.95 and lit[1] < 0.12 and lit[2] < 0.1 and lit[3] < 0.35, "%s, in the middle of the room: a pool of light under her, she in full colour, the rest black %s" % [what, lit])
+		var with_him := await till(func(): return h.global_position.distance_to(c.her.global_position) > 1.7 or c.rooms.night_of(0) < 0.15, 0.6)
+		ok(with_him, "%s: and he, near her" % what)
+		await till(func(): return c.way != "open" or c._w > c._for - 0.04, 4.0)
+		ok(c.rooms.win < 0.2, "%s: it goes out as her time runs out (%.2f)" % [what, c.rooms.win])
+	await part_(c.HUNTS, 0.0, 6.0)
+	await till(func(): return c.way == "rush" and c._w > c._swift * 0.42, 8.0)
+	var half: float = c._cloak
+	await rush(0.04)
+	ok(half < 0.1 and c._cloak > 0.9 and c.her.tails.fly > 0.9, "her coat fills with colour on the second half of her way, and flies (%.2f, %.2f)" % [half, c._cloak])
+	await till(func(): return c.way == "gone", 3.0)
+	ok(c._cloak == 0.0, "and is black again when she is gone")
+	var dark := [0, 0]
+	for i in 12:
+		await part_(c.HUNTS, [0.0, 1.8, -1.8, 0.0, 5.2, -5.2][i % 6], [6.0, 3.0, 9.6, 9.6, 6.3, 2.0][i % 6], i * 1.1)
+		await till(func(): return c.way == "eyes", 8.0)
+		while c.way in ["eyes", "rush"]:
+			if c.way == "rush" or c._w > 0.6:
+				dark[0] += 1
+				dark[1] += 1 if c._behind_him(main.cam.global_position, c.head()) else 0
+			h.health = 100.0
+			await step()
+	ok(dark[1] < dark[0] * 0.08, "he does not stand before her eyes, nor before her as she comes (%.0f of 100 pictures)" % (100.0 * dark[1] / dark[0]))
+
+
+func _answer(what: String) -> void:
+	match what:
+		"cut":
+			h.attack_down()
+			h.attack_up()
+		"gun":
+			h.gun_down()
+			await step()
+			h.gun_up()
+		"run":
+			Input.action_press("right")
+			await step()
+			h.run_down()
+			await step()
+			h.run_up()
+			Input.action_release("right")
+		"jump": h.jump_down()
+
+
 func _no_answer() -> void:
 	print("WITHOUT AN ANSWER")
 	await part_(c.HUNTS)
@@ -459,12 +597,73 @@ func _no_more_time() -> void:
 		was = c.way
 	var s := " ".join(row)
 	ok("open strike strike strike open" in s and not c.her.apart, "three blows without a pause, and then she is open: %s" % s)
-	c._health = 1.0 # (and not half of it only: HARDENED)
 	c.her.health = 1.0
 	await step()
 	ok(c.part == c.LAST and not main.story.ended, "she can no more, and it is not a kill")
 	ok(await till(func(): return main.story.ended, 8.0) and c.her.state == c.her.STAND and c.her.health > 0.0 and c.rooms.gate_open > 0.9, "the gate opens, and the card comes (%.1f, she %d with %.0f)" % [c.rooms.gate_open, c.her.state, c.her.health])
 	ok("Vesper again" in main.story._once_more.text, "it offers \"%s\"" % main.story._once_more.text)
+
+
+## Her third blow when she has no more time.
+func _the_whirl() -> void:
+	print("THE THIRD BLOW")
+	for what in ["nothing", "cut", "run", "jump"]:
+		await part_(c.NO_TIME, 0.0, 6.4)
+		c._blows = 2
+		c._next = ""
+		h.health = 100.0
+		var heard := _clock
+		await till(func(): return c.her.unbroken, 9.0)
+		heard = _heard
+		await till(func(): return c.way == "strike" and c._w > (0.40 if what == "jump" else 0.25), 3.0)
+		var gap := _clock - heard
+		if what == "cut": # (so that it lands before hers does)
+			main.hero.target = c.her
+			c.her.hurt(14.0, false, c.her.global_position + Vector3.UP * 1.2, Vector3.RIGHT, h.global_position)
+			await step()
+			ok(c.her.state == c.her.ATTACK and c.her.health == c.HAS * 0.25 - 14.0 * c.HARDENED, "no cut stops it, and it does her half the harm (%.0f)" % c.her.health)
+		elif what != "nothing":
+			await _answer(what)
+		await till(func(): return c.way == "open", 3.0)
+		var missed_: bool = what in ["run", "jump"]
+		ok(gap > 0.5 and c._for == (1.3 if missed_ else 0.7) and h.health == (100.0 if missed_ else 84.0), "%s: she hisses %.1f s before; he loses %.0f, and she is open for %.1f s" % [what, gap, 100.0 - h.health, c._for])
+	await part_(c.NO_TIME, 0.0, 6.4)
+	c._blows = 2
+	c._next = ""
+	h.health = 50.0
+	await till(func(): return c.way == "open", 9.0)
+	ok(h.health == 50.0 - c.WHIRL, "whoever is not well loses %.0f by it" % (50.0 - h.health))
+	var gone := []
+	for i in 2:
+		await till(func():
+			h.health = 100.0
+			return c.way == "open", 20.0)
+		var had: float = c.her.health
+		for k in 12:
+			if c.way == "open" and c.her.health > 0.0:
+				c.her.hurt(30.0, false, c.her.global_position + Vector3.UP * 1.2, Vector3.RIGHT, h.global_position)
+		gone.append(roundi(had - c.her.health))
+		if i == 0:
+			ok(c.part == c.NO_TIME and gone[0] <= 40, "one opening costs her %d, and does not end it" % gone[0])
+			var loose := await till(func(): return c.way == "come", 1.0)
+			ok(loose, "then she tears herself loose")
+	await step()
+	await step()
+	ok(c.part == c.LAST, "the second can (%s)" % [gone])
+	await part_(c.NO_TIME, 0.0, 6.4)
+	h.rage.anger = 1.0
+	h.rage.let_out()
+	await till(func(): return h.rage.on(), 3.0)
+	await wait(0.1)
+	await till(func(): return c.way == "come" and c.her.state == c.her.STAND, 5.0)
+	c._blows = 2
+	c._next = ""
+	await till(func(): return c.way == "strike", 9.0)
+	main.hero.target = c.her
+	c.her.hurt(5.0, false, c.her.global_position + Vector3.UP * 1.2, Vector3.RIGHT, h.global_position)
+	await step()
+	ok(c.her.state != c.her.ATTACK, "his rage stops it")
+	await till(func(): return not h.rage.on(), 20.0)
 
 
 func _struck_down() -> void:
@@ -473,7 +672,6 @@ func _struck_down() -> void:
 		await part_(n)
 		await wait(1.0)
 		c.her.health = c._least() + 17.0
-		c._health = c.her.health
 		for k in 2:
 			h.health = 1.0
 			var down := await till(func(): return h.dead(), 25.0)
@@ -642,9 +840,11 @@ func _bot(who: String, n: int):
 			b.blur = 0.12
 			b.sleeps = 0.2
 			b.learns = 1
+			b.dashes = 0.5
 		"attack":
 			b.rows = ["attack attack attack"]
 			b.answer = "tap"
+			b.dashes = 0.0
 		"cut", "gun", "run": b.answer = who
 		"none": b.answer = ""
 		"still": b.lazy = true

@@ -22,6 +22,8 @@ var gate_open := 0.0
 var lift_open := 0.0
 var flash := 0.0 # the sparks of a blow
 var flash_at := Vector3.ZERO
+var win := 0.0 # the pool of light where she lies open to him
+var win_at := Vector3.ZERO
 var eyes := Vector4.ZERO # hers in the dark, for the water
 var glare: MeshInstance3D # and in the picture
 var gate: MeshInstance3D
@@ -148,7 +150,13 @@ func light_at(p: Vector3) -> float:
 		o += cage * 0.9 * (1.0 - smoothstep(0.0, 3.0, q.z))
 	var g := Vector2(q.x - Plan.GATE.x, q.z - Plan.GATE.z)
 	o += pale * (1.0 if q.z > 13.0 else 1.1 / (1.0 + g.length_squared() * 0.035) * smoothstep(4.0, 1.2, absf(g.x) + g.y * 0.35))
-	return o
+	var w := Vector2(p.x - win_at.x, p.z - win_at.z).length()
+	return o + win * 1.2 * (1.0 - smoothstep(1.7, 2.3, w))
+
+
+## How dark it is round the `i`th of those who wear ink: 0 lit, 1 black.
+func night_of(i: int) -> float:
+	return clampf(who[i].night, 0.0, 1.0) if i < who.size() else 0.0
 
 
 ## Who wears ink in here: `mats` his materials, `is_` where he stands, `own` how much of his edge shows (Callable, 0..1), and the
@@ -262,7 +270,7 @@ func tick(delta: float, hero: Node3D) -> void:
 	if not visible:
 		return
 	for m: ShaderMaterial in [mat, ground]:
-		for k in [["candles", _lit], ["cage", cage], ["pale", pale], ["swung", gate_open], ["flash", flash], ["flash_at", flash_at]]:
+		for k in [["candles", _lit], ["cage", cage], ["pale", pale], ["swung", gate_open], ["flash", flash], ["flash_at", flash_at], ["win", Vector4(win_at.x - AT.x, 0.0, win_at.z - AT.z, win)]]:
 			m.set_shader_parameter(k[0], k[1])
 	ground.set_shader_parameter("eyes", eyes)
 	var eye := get_viewport().get_camera_3d()
@@ -293,6 +301,7 @@ func dark_again() -> void:
 	flare = 0.0
 	pale = 0.0
 	flash = 0.0
+	win = 0.0
 	eyes = Vector4.ZERO
 	cage = 0.8
 	away = Vector4.ZERO

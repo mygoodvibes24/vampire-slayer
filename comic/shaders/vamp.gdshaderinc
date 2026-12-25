@@ -22,6 +22,8 @@ uniform vec4 lid_at = vec4(0.307, 0.691, 0.306, 0.10); // where they are on the 
 uniform vec2 lid_size = vec2(0.086, 0.046);
 uniform float woke = 0.0; // his eyes have just opened: they burn as in the dark, never smaller than a stroke of the pen
 uniform float night = 0.0; // the lamps are out (cold.gd): black but for his edge and his eyes
+uniform float cloak = 0.0; // in the dark, but her coat shows, flat and dark, and her face (vesper_fight.gd)
+uniform float sear = 0.0; // the silver burns her: warm light round the last cut
 uniform vec4 wound0 = vec4(0.0); // place in the world, w = how fresh
 uniform vec4 wound1 = vec4(0.0);
 uniform vec3 wound_dir0 = vec3(0.0);
@@ -43,6 +45,7 @@ void vertex() {
 float edge(float at, float x) { float w = clamp(fwidth(x), 0.004, 0.25); return smoothstep(at - w, at + w, x); }
 // (the cloth's own drawing stays: how light it is against the middle of its kind)
 // (from a softer copy of the picture: what is near black there would be a rash of specks in a light colour)
+float pale_not(float b) { return edge(0.5, b); }
 vec3 dyed(vec3 pic, float soft, vec4 to, float middle, float much) {
 	return mix(pic, to.rgb * min(sqrt((soft + 0.35 * middle) / (1.35 * middle)), 1.5), to.a * much);
 }
@@ -108,11 +111,18 @@ void fragment() {
 	// (a narrow edge, never a patch: only this near the outline, which a broad side half turned away is not; nor where a
 	// limb lies close by. How near: what is left of the turn to the outline, by how fast it turns here)
 	float off = 0.5 * (1.0 - rim) / max(fwidth(rim), 1e-5) * -VERTEX.z * 2.0 / (PROJECTION_MATRIX[1][1] * VIEWPORT_SIZE.y);
-	float may = rim * mark.r * smoothstep(0.42, 0.62, mark.b) * smoothstep(0.034 + 0.040 * night, 0.024 + 0.030 * night, off);
+	float thick = night * (1.0 - 0.95 * cloak);
+	float may = rim * mark.r * smoothstep(0.42, 0.62, mark.b) * smoothstep(0.034 + 0.040 * thick, 0.024 + 0.030 * thick, off);
 	float r1 = edge(0.66 - 0.20 * night, may * min(smoothstep(0.05, 0.55, dot(n, normalize(red_dir))) * 1.25, 1.06));
 	float r2 = edge(0.69 - 0.20 * night, may * min(smoothstep(0.05, 0.55, dot(n, normalize(blue_dir))) * 1.25, 1.06));
 	float ink = smoothstep(0.004, 0.05, dot(pic, vec3(0.33)));
+	vec3 whole = c;
 	c *= 1.0 - 0.985 * night;
+	if (cloak > 0.0) { // her coat in one dark red with black folds, her skin pale
+		float cloth_ = clamp(is.r + is.g, 0.0, 1.0) * pale_not(bare);
+		vec3 flat_ = mix(pic * gain * vec3(0.44, 0.36, 0.36) * mix(0.16, 1.0, edge(0.17, light)), pic * gain * mix(0.62, 1.0, edge(0.3, light)), max(step(0.5, front), 1.0 - pale_not(bare)));
+		c = mix(c, flat_, cloak * night * max(cloth_, max(step(0.5, front), 1.0 - pale_not(bare))));
+	}
 	c = mix(c, red * (0.22 + 1.2 * sqrt(pic)), r1 * max(ink, night));
 	c = mix(c, blue * (0.18 + 1.1 * sqrt(pic)), r2 * max(ink, night) * 0.9);
 	c = mix(c, face * 1.7 * eyes, burns);
@@ -125,6 +135,7 @@ void fragment() {
 		c = mix(c, vec3(0.95, 0.05, 0.02), (1.0 - smoothstep(0.85, 1.05, d)) * on);
 		c = mix(c, vec3(1.0, 0.62, 0.30), (1.0 - smoothstep(0.30, 0.50, d)) * on);
 	}
+	if (sear > 0.0) { c += vec3(0.80, 0.26, 0.05) * sear * step(0.001, wound0.w) * (0.55 * (1.0 - edge(0.26, distance(wp, wound0.xyz))) + 0.6 * (1.0 - edge(0.13, distance(wp, wound0.xyz)))); }
 	cut(c, wound0, wound_dir0);
 	cut(c, wound1, wound_dir1);
 #ifdef BURNING

@@ -7,6 +7,7 @@ uniform float pale = 0.0; // behind the gate
 uniform float swung = 0.0; // how far the gate stands open
 uniform float flash = 0.0; // the sparks of a blow
 uniform vec3 flash_at = vec3(0.0);
+uniform vec4 win = vec4(0.0); // she is open to him: a round pool of light on the ground there (in here), w: how much
 const vec3 CANDLE[5] = { vec3(6.35, 1.50, 3.0), vec3(-6.35, 1.50, 3.0), vec3(6.35, 1.50, 9.0), vec3(-6.35, 1.50, 9.0), vec3(0.62, 1.12, 11.42) };
 const vec3 INK = vec3(0.010, 0.006, 0.008);
 float edge(float a, float x) { float w = clamp(fwidth(x), 0.003, 0.3); return smoothstep(a - w, a + w, x); }
@@ -42,4 +43,6 @@ float by_gate(vec3 p, vec3 n) {
 }
 // what is left where nothing burns: grey on black, less of it the fewer candles there are
 float murk() { return 0.22 + 0.78 * min((candles[0] + candles[1] + candles[2] + candles[3]) * 0.25 + pale * 0.8 + cage * 0.15, 1.0); }
+// it falls from straight above, 2.2 m wide, with a hard edge; what stands in it is lit to the hip and higher
+float by_win(vec3 p, vec3 n) { return win.w > 0.0 ? win.w * (1.0 - edge(1.1, length(p.xz - win.xz))) * (0.45 + 0.55 * abs(n.y)) * (1.0 - smoothstep(0.6, 2.4, p.y)) : 0.0; }
 float sparks(vec3 p, vec3 n) { return flash * from(flash_at - at, p, n, 0.35) * 2.2; }

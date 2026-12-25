@@ -11,6 +11,9 @@ var sleeps := 0.0
 var learns := 0
 var every := 1.3 # "tap": seconds between two
 var bites := true # it tears itself loose
+var dashes := 0.9 # how often it gets out of the way of the blow nothing stops
+var _asleep := false
+var _aside := 0.0
 var _due := -1.0
 var _what := ""
 var _of := -1 # the rush it has made up its mind about
@@ -23,7 +26,10 @@ func play(delta: float) -> void:
 		c.LIFT, c.WALK:
 			_lets_go(delta)
 			_to(c.Cellar.out(Vector3(c.Cellar.Plan.BOX.x, 0, 1.4)) if not c._rested and heals else c.Cellar.out(Vector3(0, 0, 8.0)), delta)
-		c.PLAYS, c.NO_TIME: _fights(delta)
+		c.PLAYS: _fights(delta)
+		c.NO_TIME:
+			if not _gets_out_of_it(delta):
+				_fights(delta)
 		c.HUNTS:
 			if h.held_by != null or c.way in ["open", "come", "strike", "linger"]:
 				_due = -1.0
@@ -34,6 +40,24 @@ func play(delta: float) -> void:
 		_:
 			_lets_go(delta)
 			_stick(Vector2.ZERO)
+
+
+## Her third blow, which nothing stops: she hisses and gathers for it, and he lets be and dashes aside, if he is one to.
+func _gets_out_of_it(delta: float) -> bool:
+	var c = main.story.vesper
+	var h = main.hero
+	if not c.her.unbroken:
+		_asleep = randf() >= dashes
+		_aside = wits + randfn(0.0, blur)
+		return false
+	_aside -= delta
+	if _asleep or h.dead() or h.held_by != null or _aside > 0.0:
+		return false
+	_lets_go(delta)
+	if c.way == "strike" and c._w > 0.15 and h.state == h.MOVE and _aside > -8.0:
+		_aside = -9.0
+		_sideways()
+	return true
 
 
 func _lets_go(delta: float) -> void:
@@ -74,8 +98,11 @@ func _dark(delta: float) -> void:
 	match _what:
 		"cut": _press("attack")
 		"gun": _press("gun")
-		"run":
-			_stick(Vector2(1.0 if randf() < 0.5 else -1.0, 0))
-			h.stick = Vector2(1, 0)
-			h.run_down()
-			_up["run_up"] = 0.06
+		"run": _sideways()
+
+
+func _sideways() -> void:
+	_stick(Vector2(1.0 if randf() < 0.5 else -1.0, 0))
+	main.hero.stick = Vector2(1, 0)
+	main.hero.run_down()
+	_up["run_up"] = 0.06

@@ -72,6 +72,8 @@ var model: Node3D
 var mat: ShaderMaterial
 var burn_mat: ShaderMaterial
 var jaw := -1
+var hardened := 1.0 # of what a blow does to anybody else, so much it does to her (vesper_fight.gd)
+var unbroken := false # nothing done to her stops the blow she is at, or gathers for (vesper_fight.gd)
 var tails := Tails.new() # his coat, her hair
 var _hands: Array[Hands] = []
 var _claws := 0.0 # his fingers: 0 hanging easy .. 1 bent to strike
@@ -388,6 +390,7 @@ func hurt(damage: float, heavy: bool, point: Vector3, along: Vector3, from: Vect
 	if caught:
 		damage *= pack.CAUGHT[pack.habit] * (pack.BLIND if hero.rage.on() and how == "blade" else 1.0)
 		guarded.emit(self, point)
+	damage *= hardened
 	if holds_at > 0.0:
 		damage = minf(damage, maxf(health - holds_at, 0.0))
 	if hero != null:
@@ -415,7 +418,7 @@ func hurt(damage: float, heavy: bool, point: Vector3, along: Vector3, from: Vect
 		# a quick cut comes too late once his arm is on its way (kick, heavy, bullet or dash, then), and who is only
 		# cut and cut again strikes back
 		var light := how == "blade" and not heavy and shove <= 0.0 and health > 0.0 and not tough
-		var late: bool = light and state == ATTACK and _blow.how != "bite" and (mind.sly or _clip_t() > _blow.hit[0] - COMMITTED * pack.firm)
+		var late: bool = unbroken and state in [STAND, ATTACK] or light and state == ATTACK and _blow.how != "bite" and (mind.sly or _clip_t() > _blow.hit[0] - COMMITTED * pack.firm)
 		if not late and not caught and (not tough or (heavy and shove <= 0.0)):
 			mind.broken(0.9 if tough else 0.36)
 			if light:
@@ -438,6 +441,9 @@ func hurt(damage: float, heavy: bool, point: Vector3, along: Vector3, from: Vect
 	if health <= 0.0:
 		_fall(along, away, zone, how)
 		_speed = away * (shove * 0.5 if shove > 0.0 else (1.1 if how == "shot" else 0.0))
+		return
+	if unbroken and state in [STAND, ATTACK]:
+		_lean_v += Vector3.UP.cross(away) * 1.6
 		return
 	if shove > 0.0:
 		if tough: # he rocks back and that is all

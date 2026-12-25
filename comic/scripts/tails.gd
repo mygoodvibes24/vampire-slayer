@@ -13,6 +13,7 @@ const HIGHEST := 2.3 # radians a front of the coat is carried up by a thigh
 var a # body_anim.gd
 var skel: Skeleton3D
 var exact := false # it goes sideways just as far as the thigh under it (doorman.gd)
+var fly := 0.0 # 0..1: the coat stands out behind her, as high as her hips (vesper_fight.gd)
 var wrap := 0.0 # how far the left front, which lies over the right one, is carried by the right thigh too
 var _coat := [] # [upper bone, lower bone, thigh, shin, front, side, rest way of the thigh]
 var _hair := PackedInt32Array()
@@ -169,6 +170,9 @@ func update(delta: float, go: Vector3) -> void:
 			else:
 				up = clampf(minf(thigh - 0.07 * smoothstep(0.1, 0.5, -thigh), hang.x), -1.5, 0.10)
 				low = clampf(minf(shin, lerpf(up, hang.x, 0.6)), -1.7, 0.25)
+				up = lerpf(up, -1.35, fly)
+				low = lerpf(low, -1.62, fly)
+			side += 0.42 * fly * c[5]
 			var t1 := _turn(up, side)
 			_put(c[0], _hips, t1)
 			_on_street(c[0])
