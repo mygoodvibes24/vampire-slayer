@@ -257,7 +257,7 @@ func _one(n: String, who: String, look: int) -> Vampire:
 		sound.play("fall", w.global_position)
 		effects.puff(w.global_position + Vector3.UP * 0.08))
 	v.ashes.connect(func(w):
-		effects.burn(w)
+		effects.burn(w, w.drawn_to)
 		sound.play("burn", w.global_position))
 	v.winding.connect(func(w, how): sound.play("hiss", w.global_position + Vector3.UP * 1.6, 6.0 if how == "bite" else 1.0, (0.95 if how == "bite" else 1.3) * high))
 	v.lashed.connect(func(w, how): sound.play("swing_heavy" if how != "claw" else "swing", w.global_position + Vector3.UP * 1.3, 4.0, 0.9 * high))

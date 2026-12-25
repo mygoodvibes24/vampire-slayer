@@ -142,6 +142,7 @@ var up := false # he is on a car, or on his way down from it
 var say := -1.0
 var mouth := 1.0 # how wide it goes when he talks
 var looks_to = null
+var drawn_to = null # where his ash is drawn to when he burns, or null: up
 var hand := {}
 var glow := -1.0
 var pose_at := -1.0
@@ -229,7 +230,7 @@ func setup(n: String, w: String, at: Vector3, yaw: float, variant: int, hp: floa
 		if p.begins_with("ref_") and anim.clips.has(p):
 			_roots[p] = (anim.clips[p].a as Animation).get_meta("root")
 	for p in c.get("stances", []):
-		if p.begins_with("ref_rise"):
+		if p.begins_with("ref_rise") or p.begins_with("ref_taken"):
 			mine.append(p)
 			_ends[p] = anim.clips[p].len
 	for p in mine:
@@ -1330,6 +1331,7 @@ func _drop(delta: float) -> void:
 ## Not on this street at all, till reset().
 func leave() -> void:
 	reset()
+	drawn_to = null
 	state = GONE
 	returns = false
 	model.visible = false

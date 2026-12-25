@@ -87,7 +87,7 @@ const ALL := {
 		"height": 1.68,
 		"bulk": 0.92,
 		"health": 200.0,
-		"stances": ["ref_idle_vesper", "ref_hush_vesper", "ref_rush_vesper"],
+		"stances": ["ref_idle_vesper", "ref_hush_vesper", "ref_rush_vesper", "ref_sit_vesper", "ref_getup_vesper", "ref_yield_vesper", "ref_taken_vesper"],
 		"idle": "ref_idle_woman",
 		"pics": "res://assets/woman/woman",
 		"face": "res://assets/vesper/vesper_face.jpg",

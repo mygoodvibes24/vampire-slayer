@@ -100,6 +100,8 @@ func _slips(n: int, life: float, size: Vector2, c: Color, up: float, fast: float
 	p.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
 	p.emission_box_extents = Vector3(0.24, 0.62, 0.24)
 	p.gravity = Vector3(0.25, up, 0.10)
+	p.set_meta("up", up)
+	p.set_meta("ink", c)
 	p.direction = Vector3.UP
 	p.spread = 75.0
 	p.initial_velocity_min = fast * 0.2
@@ -121,10 +123,14 @@ func _slips(n: int, life: float, size: Vector2, c: Color, up: float, fast: float
 
 
 ## `who` goes up in ash, from now on.
-func burn(who: Node3D) -> void:
+## `to`: something there draws his ash to it.
+func burn(who: Node3D, to = null) -> void:
 	for p: CPUParticles3D in _ash[_next_ash % _ash.size()]:
+		p.gravity = Vector3(0.25, p.get_meta("up"), 0.10) if to == null else ((to as Vector3) - who.middle()).normalized() * 3.4
+		p.spread = 75.0 if to == null else 180.0
+		p.material_override.albedo_color = p.get_meta("ink") if to == null else (p.get_meta("ink") as Color).lerp(Color(0.62, 0.64, 0.64), 0.55 if p.get_meta("up") < 1.0 else 0.0)
 		p.global_position = who.middle()
-		p.scale_amount_max = 1.5
+		p.scale_amount_max = 1.5 if to == null else 2.6
 		p.restart()
 		p.emitting = true
 	_next_ash += 1

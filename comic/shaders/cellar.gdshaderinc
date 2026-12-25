@@ -56,5 +56,5 @@ vec3 misty(vec3 o, vec3 p, float hand) {
 	float k = floor((0.20 * deep + 0.62 * deep * deep + 0.24 * low) * 9.0 + hand) / 9.0; // in steps, as washes are laid
 	return mix(o, vec3(0.60, 0.68, 0.70) * (0.55 + 0.45 * smoothstep(0.2, 2.2, p.y)), clamp(k, 0.0, 0.86) * pale);
 }
-float warm(vec3 p, vec3 n) { return amber > 0.0 ? amber * from(AMBER, p, n, 3.2) * 2.4 * step(19.5, p.z) : 0.0; }
+float warm(vec3 p, vec3 n) { return amber > 0.0 ? amber * from(AMBER, p, n, 3.2) * 2.4 * step(19.5, p.z) * (1.0 - smoothstep(0.45, 0.85, abs(p.x - AMBER.x))) : 0.0; }
 float sparks(vec3 p, vec3 n) { return flash * from(flash_at - at, p, n, 0.35) * 2.2; }

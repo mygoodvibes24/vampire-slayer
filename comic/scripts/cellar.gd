@@ -122,6 +122,12 @@ func light(i: int, yes: bool, at_once := false) -> void:
 		candles[i] = asked[i]
 
 
+## All of them burn low, or as ever.
+func dims(k: float) -> void:
+	for i in candles.size():
+		asked[i] = k
+
+
 func light_all(yes: bool, at_once := false) -> void:
 	for i in candles.size():
 		light(i, yes, at_once)

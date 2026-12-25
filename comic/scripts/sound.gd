@@ -36,6 +36,7 @@ const CLIPS := {
 	"pound": [["pound_1", "pound_2"], -5.0],
 	"lamp": [["lamp_out"], -6.0],
 	"lift": [["lift_run"], -13.0],
+	"swell": [["wind_gust_1"], -8.0],
 	"bell": [["lift_bell"], -8.0],
 	"radio": [["radio_in_1", "radio_in_2"], -2.0],
 	"noise": [["radio_noise"], -7.0],

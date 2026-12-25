@@ -137,9 +137,15 @@ func _run() -> void:
 						await process_frame
 						Input.action_release("right")
 				await _wait(p[0])
-			"end":
-				c._beaten()
-				await _wait(p[0])
+			"end", "meet": # so far into that scene
+				if c.part != {"end": c.LAST, "meet": c.MEET}[k[0]]:
+					if k[0] == "end":
+						_there()
+						c._beaten()
+					else:
+						c._meets()
+				while c._t < p[0]:
+					await process_frame
 		await _take(k[0])
 	quit()
 

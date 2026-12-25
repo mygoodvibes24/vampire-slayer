@@ -20,6 +20,7 @@ uniform float eyes = 1.0;
 uniform float lids = 0.0; // 1: his eyes are shut
 uniform vec4 lid_at = vec4(0.307, 0.691, 0.306, 0.10); // where they are on the picture of his face: x of each, y, how much their outer ends rise
 uniform vec2 lid_size = vec2(0.086, 0.046);
+uniform float smile = 0.0; // the ends of her mouth go up, one more than the other
 uniform float woke = 0.0; // his eyes have just opened: they burn as in the dark, never smaller than a stroke of the pen
 uniform float night = 0.0; // the lamps are out (cold.gd): black but for his edge and his eyes
 uniform float cloak = 0.0; // in the dark, but her coat shows, flat and dark, and her face (vesper_fight.gd)
@@ -79,7 +80,15 @@ void fragment() {
 	pic *= mix(skin, vec3(1.0), clamp(is.r + is.g + is.b + 1.0 - is.a, 0.0, 1.0));
 	float pale = 1.0 - edge(0.5, bare);
 	pic = mix(pic, mix(vec3(0.70, 0.71, 0.76) * clamp(sqrt(strands), 0.45, 1.25), vec3(0.72, 0.70, 0.72) * skin, step(0.5, is.a)), pale);
-	vec3 face = texture(face_tex, UV).rgb;
+	vec2 on_face = UV;
+	if (smile > 0.0 && front > 0.5) {
+		vec2 a = (UV - vec2(0.385, 0.822)) / vec2(0.070, 0.050);
+		vec2 b = (UV - vec2(0.617, 0.822)) / vec2(0.070, 0.050);
+		float l = exp(-dot(a, a));
+		float r = exp(-dot(b, b));
+		on_face += smile * vec2(0.012 * (l - r), 0.016 * l + 0.030 * r);
+	}
+	vec3 face = texture(face_tex, on_face).rgb;
 	float burns = front * smoothstep(0.18, 0.40, face.r - max(face.g, face.b) * 1.1); // (only his eyes are so red)
 	if (lids > 0.0 && front > 0.5) {
 		float side = UV.x < 0.5 ? -1.0 : 1.0;

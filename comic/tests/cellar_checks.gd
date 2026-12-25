@@ -58,7 +58,7 @@ func _run() -> void:
 	var only := ""
 	for a in OS.get_cmdline_user_args():
 		only = a.trim_prefix("only=") if a.begins_with("only=") else only
-	for part in [_way_down, _she_plays, _the_rush, _too_soon, _the_pool, _no_answer, _rages, _no_more_time, _the_whirl, _struck_down, _nothing_hangs, _by_hand, _to_and_fro, _players, _in_one_breath]:
+	for part in [_way_down, _she_plays, _the_rush, _too_soon, _the_pool, _no_answer, _rages, _no_more_time, _the_scenes, _the_whirl, _struck_down, _nothing_hangs, _by_hand, _to_and_fro, _players, _in_one_breath]:
 		if only == "" or part.get_method() in only.split(","):
 			await part.call()
 	print("ALL THE TIME")
@@ -291,7 +291,7 @@ func _way_down() -> void:
 	ok(met and lit.size() == 4 and lit.slice(0, 2).max() < 2, "the candles catch one after another as he goes by %s" % [lit])
 	ok(c.her.model.visible and c.rooms.ringed, "and there she is")
 	go(Vector3.ZERO)
-	var on := await till(func(): return c.part == c.PLAYS, 5.0)
+	var on := await till(func(): return c.part == c.PLAYS, 10.0)
 	ok(on and not h.peace and c.low_lines(), "and it begins")
 
 
@@ -600,8 +600,111 @@ func _no_more_time() -> void:
 	c.her.health = 1.0
 	await step()
 	ok(c.part == c.LAST and not main.story.ended, "she can no more, and it is not a kill")
-	ok(await till(func(): return main.story.ended, 8.0) and c.her.state == c.her.STAND and c.her.health > 0.0 and c.rooms.gate_open > 0.9, "the gate opens, and the card comes (%.1f, she %d with %.0f)" % [c.rooms.gate_open, c.her.state, c.her.health])
+	await till(func(): return c._t > c.BURNS - 0.1, 9.0)
+	ok(c.her.state == c.her.STAND and c.her.health > 0.0, "he does not kill her: it is the light that takes her (%.0f)" % c.her.health)
+	ok(await till(func(): return main.story.ended, 8.0) and c.rooms.gate_open > 0.9, "the gate is open, and the card comes (%.1f)" % c.rooms.gate_open)
 	ok("Vesper again" in main.story._once_more.text, "it offers \"%s\"" % main.story._once_more.text)
+
+
+## Both scenes as they are, and skipped with whatever he has in his hands.
+func _the_scenes() -> void:
+	print("THE SCENES")
+	var C = root.get_node("Controls")
+	await again()
+	c._meets()
+	await step()
+	var he: Vector3 = h.global_position
+	ok(c.cutting() and c.hud.film and c._eye.current and not main.touch.visible and not main.hero_hud.visible, "she sits there: bars, and no buttons")
+	h.stick = Vector2(0, 1)
+	var t := 0.0
+	var smiled := 0.0
+	var close := 9.0
+	while c.part == c.MEET and t < 12.0:
+		await step()
+		t += TICK
+		smiled = maxf(smiled, c.her.mat.get_shader_parameter("smile"))
+		if t < 8.5:
+			close = minf(close, h.global_position.distance_to(he))
+			he = h.global_position
+	h.stick = Vector2.ZERO
+	ok(absf(t - 9.0) < 0.1 and c.part == c.PLAYS and close == 0.0, "nine seconds, and they fight (%.1f s)" % t)
+	ok(["Everyone runs from us tonight. You come down.", "Where is she?", "Which one?"].all(func(w): return c.told.get(w, 0) == 1), "each word once")
+	ok(smiled > 0.9 and c.her.mat.get_shader_parameter("smile") == 0.0 and c.her.stance != "ref_sit_vesper" and c.her.say < 0.0 and not c.hud.film and main.cam.current and h.posed.is_null() and h.anim.sheath.armed(), "she smiles at him, gets up, and nothing of the scene is left on either")
+	await part_(c.NO_TIME, -3.4, 2.2)
+	c._beaten()
+	await step()
+	var o := {"lit": [], "open": 0.0, "gate": -1.0, "low": 1.0, "lean": 0.0, "burns": -1.0, "to": 0.0}
+	var hearts: int = main.sound.played.get("heart", 0)
+	var clean := true
+	while c.part == c.LAST and c._t < 14.0:
+		await step()
+		if c.rooms.amber > 0.5:
+			o.lit.append(c._t)
+		if o.gate < 0.0 and c.rooms.gate_open > 0.99:
+			o.gate = c._t
+		if o.burns < 0.0 and c.her.state == c.her.BURNING:
+			o.burns = c._t
+			o.to = c.Cellar.within(c.her.drawn_to).z
+		o.low = c.rooms.candles.max()
+		o.lean = maxf(o.lean, c.rooms.lean)
+		clean = clean and h.global_position.distance_to(at(c.STANDS_AT.x, c.STANDS_AT.z)) < 0.05
+	ok(o.gate > 5.0 and o.gate < 7.1 and o.burns > o.gate and o.burns < 8.5 and o.to > 15.0, "the gate opens by itself, then the light takes her, and her ash is drawn into the passage %s" % [[o.gate, o.burns, o.to]])
+	ok(o.lit.size() > 0 and o.lit[0] > 10.99 and absf(o.lit[-1] - o.lit[0] - 0.6) < 0.1, "far back a small light, once, for %.2f s" % (o.lit[-1] - o.lit[0] + 0.12))
+	ok(o.low < 0.4 and o.lean > 0.8 and main.sound.played.get("heart", 0) >= hearts, "the candles bend to the gate, and burn low (%.2f)" % o.low)
+	ok(clean and main.story.ended and not c.her.model.visible and c.told["You're late."] >= 1 and c.told["She's awake."] >= 1, "he stands where he stood, she is gone, and there is the card")
+	for way in ["key", "pad", "touch"]:
+		await again()
+		C.fake = {0: ["Xbox Wireless Controller", true]} if way == "pad" else {}
+		C.reset("standard" if way == "pad" else "keys")
+		c._meets()
+		await wait(0.2)
+		await _any(way)
+		var stays: bool = c.part == c.MEET
+		await wait(0.4)
+		await _any(way)
+		await step()
+		ok(stays and c.part == c.PLAYS and not c.cutting(), "%s: the meeting can be skipped, though not at once" % way)
+		c._beaten()
+		await wait(0.6)
+		await _any(way)
+		await step()
+		ok(main.story.ended and c.rooms.gate_open == 1.0 and c.rooms.pale == 1.0 and c.rooms.amber == 0.0 and not c.her.model.visible, "%s: and the end; the gate stands open all the same" % way)
+	C.fake = {}
+	C.reset("keys")
+	C.last = "touch"
+	# and what is to follow
+	for skipped in [false, true]:
+		await part_(c.NO_TIME, 2.0, 5.0)
+		var came := [0]
+		c.next = func(): came[0] += 1
+		c._beaten()
+		var black := 0.0
+		while c.part == c.LAST:
+			await step()
+			black = maxf(black, c.hud.black)
+			if skipped and c._t > 0.6:
+				c.skip()
+		await wait(0.5)
+		ok(came[0] == 1 and not main.story.ended and c.rooms.gate_open == 1.0 and c.rooms._shut_gate.disabled and c.rooms.pale == 1.0 and black == 0.0 and not c.hud.film and main.cam.current and h.global_position.distance_to(at(c.STANDS_AT.x, c.STANDS_AT.z)) < 0.1 and h.posed.is_null(), "what follows takes over once%s: the gate open, the light on, he where he stood, no black" % (", skipped too" if skipped else ""))
+		if not skipped:
+			go(Vector3(0, 0, 1))
+			var in_ := await till(func(): return c.Cellar.within(h.global_position).z > 14.0, 5.0)
+			go(Vector3.ZERO)
+			ok(in_, "and he can walk through it")
+		c.next = Callable()
+
+
+## Any button of that kind.
+func _any(way: String) -> void:
+	if way == "touch":
+		for down in [true, false]:
+			var e := InputEventScreenTouch.new()
+			e.position = Vector2(300, 200)
+			e.pressed = down
+			Input.parse_input_event(e)
+			await step()
+	else:
+		await tap("b0" if way == "pad" else "k74")
 
 
 ## Her third blow when she has no more time.
