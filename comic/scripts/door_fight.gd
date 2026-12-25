@@ -31,6 +31,7 @@ const LINE := "Not on the list."
 const INSIDE := 2.96 # of his fall: the doors have burst, and we see him from within
 const FALLS := 0.30 # of the stab: the blade is in
 const HINT := 4.2
+const REACHED := 4.5 # metres: nearer than that when it goes past him, he has got out of its way
 const HINTS := {
 	"rule": ["Make him miss, then hit hard", "Make him miss, then hit hard"],
 	"grab": ["His hand opens: tap RUN, dash aside", "His hand opens: dash aside ({sprint}, tapped)"],
@@ -53,6 +54,7 @@ var tries := 0
 var hud: Hud
 var meter: Meter
 var told := {} # hints given (the checks read it)
+var knows := {} # of his blows: he has got out of the way of it once, and is not told again
 var misses := 0
 var early := 0 # and hard blows while he was on his guard
 var light := 0 # light cuts that did nothing, since anything last did
@@ -193,6 +195,7 @@ func begin(now := false) -> void:
 	part = WAIT
 	tries = 0
 	told.clear()
+	knows.clear()
 	_say_in = AGAIN # (story.gd has just said it)
 	_t = 0.0 if not now else BREATH
 	_want = [0.55, 0.0]
@@ -440,7 +443,6 @@ func _start(at: Vector3, yaw: float, his: Vector3, his_yaw: float) -> void:
 	if tries == 0:
 		_hint("rule")
 	else:
-		told.erase("grab")
 		main._say("", 0.0)
 
 
@@ -476,21 +478,31 @@ func _warns(what: int) -> void:
 	match what:
 		him.GRAB:
 			main.sound.play("growl", him.face_at(), 5.0, 0.72)
-			_hint("grab", "run")
+			_teach("grab", "run")
 		him.BACK:
 			main.sound.play("growl", him.face_at(), 1.0, 0.95)
-			_hint("back", "run")
+			_teach("back", "run")
 		him.SWEEP:
 			main.sound.play("ricochet", him.middle(), -1.0, 0.45)
-			_hint("sweep", "jump")
+			_teach("sweep", "jump")
 		him.STAMP:
 			main.sound.play("growl", him.face_at(), 1.0, 0.6)
-			_hint("stamp", "run")
+			_teach("stamp", "run")
+
+
+## A blow of his is told each time it comes, till he has once got out of its way.
+func _teach(n: String, button: String) -> void:
+	if not knows.has(n):
+		told.erase(n)
+		_hint(n, button)
 
 
 func _missed(what: int) -> void:
 	misses += 1
-	if what == him.STAMP and him.global_position.distance_to(main.hero.global_position) > 5.0:
+	var far: float = him.global_position.distance_to(main.hero.global_position)
+	if far < REACHED: # (one who stood far off has learnt nothing)
+		knows[{him.GRAB: "grab", him.BACK: "back", him.SWEEP: "sweep", him.STAMP: "stamp"}[what]] = true
+	if what == him.STAMP and far > 5.0:
 		return
 	meter.now()
 	if _hint_t < HINT - 1.0 and _hint_t > 0.4: # (what he was told is over)

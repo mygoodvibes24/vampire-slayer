@@ -526,11 +526,35 @@ func _blows() -> void:
 	h.jump_down()
 	await wait(1.9)
 	ok(h.health == h.HEALTH, "and he jumps over it")
+	await _taught()
 	var said := []
 	for n in WARNS:
 		said.append("%s %.2f" % [n, warns.get(n, 0.0)])
 		ok(warns.get(n, 0.0) >= WARNS[n] and warns[n] < WARNS[n] + 0.3, "%s warns for %.2f s" % [n, warns.get(n, 0.0)])
 		ok(opens.get(n, 0.0) >= STANDS_OPEN[n], "and past it he stands open for %.2f s" % opens.get(n, 0.0))
+
+
+## Each blow is told whenever it comes, till he has once got out of its way; and then no more.
+func _taught() -> void:
+	await fight(true)
+	var v = d.him
+	for q in [[v.GRAB, "grab", 2.1, 0.80, Vector2(1, 0)], [v.BACK, "back", 1.9, 0.45, Vector2(0.5, 1)], [v.STAMP, "stamp", 1.0, 0.62, Vector2(0, -1)], [v.SWEEP, "sweep", 2.1, 0.66, null]]:
+		v.post = q[0] == v.SWEEP
+		var seen := []
+		for i in 4:
+			before(q[2])
+			await wait(0.2)
+			v.strike(q[0])
+			await wait(0.15)
+			seen.append(d._on == q[1] and main.toast_busy())
+			await wait(q[3] - 0.15)
+			if i == 2 and q[4] != null:
+				await dash(q[4])
+			elif i == 2:
+				h.jump_down()
+			await till(func(): return h.state == h.MOVE and h.held_by == null and not v.striking() and not h.leap.air, 7.0)
+			await wait(1.6)
+		ok(seen == [true, true, true, false], "\"%s\": told every time he does it, till one has got out of its way (%s)" % [d.HINTS[q[1]][0], seen])
 
 
 func _rules() -> void:
