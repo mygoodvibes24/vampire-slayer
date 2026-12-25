@@ -409,6 +409,7 @@ func _strike_up() -> void:
 func _silence() -> void:
 	for n in _tunes:
 		_tunes[n].stop()
+	_want = {"wall": 0.0, "party": 0.0, "fight": 0.0}
 	_loud = {"wall": 0.0, "party": 0.0, "fight": 0.0}
 
 

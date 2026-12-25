@@ -178,6 +178,11 @@ func go(way: Vector3) -> void:
 			Input.action_release(a[0])
 
 
+## What of the club's music is to be heard now.
+func tune() -> String:
+	return " ".join(c._want.keys().filter(func(n): return c._want[n] > 0.2))
+
+
 func key() -> void:
 	for down in [true, false]:
 		var e := InputEventKey.new()
@@ -248,6 +253,7 @@ func _hall() -> void:
 		await wait(1.6)
 	go(Vector3.ZERO)
 	ok(c.part == c.HALL and c.rooms.open < 0.05, "the curtain hangs shut meanwhile")
+	ok(tune() == "wall" and main.sound.beat == 0.0, "and the music comes dull through it (%s), nothing of the street's" % tune())
 
 
 func _curtain() -> void:
@@ -285,6 +291,7 @@ func _across() -> void:
 	var bot = Bot.new(main)
 	h.run_down()
 	var crowd = c.rooms.crowd
+	var heard := tune()
 	var turned := [] # how many have turned to him by the time each thing happens
 	var near := INF
 	while c.part == c.CROSS and t < 20.0:
@@ -305,6 +312,7 @@ func _across() -> void:
 	h.run_up()
 	ok(c.part == c.SCENE and t > 4.5 and t < 7.0, "to its middle, %.1f s, and there the music stops" % t)
 	ok(turned.size() == 3 and turned[0] >= 2 and turned[0] <= 14 and turned[1] == crowd.guests.size(), "first those beside him stop, then all of them, then they close the way (%s)" % str(turned))
+	ok(heard == "party", "the music is full on the way (%s)" % heard)
 	ok(near > 0.75, "and make way for him (%.2f m)" % near)
 	ok(fast < 1.5 and high < 0.02, "whatever he presses he only walks (%.2f m/s)" % fast)
 	go(Vector3.ZERO)
@@ -327,6 +335,7 @@ func _with_her() -> void:
 	var talked := 0.0
 	var shut := 0.0
 	var drawn := -1.0
+	var silent := "?"
 	while c.part == c.SCENE and c._t < 14.0:
 		await step()
 		if c.hud.told != "" and (said.is_empty() or said[-1] != c.hud.told):
@@ -334,6 +343,8 @@ func _with_her() -> void:
 		var high: float = (v.model.global_transform * v.anim.bone_at("RightHand").origin).y
 		if high > (v.model.global_transform * v.anim.bone_at("Head").origin).y and raised == 0.0:
 			raised = c._t
+		if c._t > c.SHOTS[0] and c._t < c.SHOTS[3]:
+			silent = tune() if silent == "?" else silent + tune()
 		up = up or raised > 0.0 and high < c.HER.y + 1.1
 		if c._t > 2.0 and c._t < 4.9:
 			eyes[0] = maxi(eyes[0], crowd.guests.filter(func(g): return g.stare > 0.3).size())
@@ -347,6 +358,7 @@ func _with_her() -> void:
 			drawn = c._t
 	go(Vector3.ZERO)
 	ok(absf(c.SHOTS[-1] - 10.0) < 0.01 and c.part == c.FIGHT and c.wave == 0, "ten seconds, and it breaks out")
+	ok(silent == "" and tune() == "fight", "in silence; then it is the fight's music")
 	ok(said == [c.HERS[0], c.HIS, c.HERS[1]], "\"%s\"" % "\" \"".join(said))
 	ok(raised > 0.3 and raised < 1.5 and up, "she lifts a hand (%.1f s) and lets it sink" % raised)
 	ok(talked > 0.2 and shut < 0.05, "her mouth moves while she talks, and not while he does")
@@ -810,6 +822,7 @@ func _to_and_fro() -> void:
 	ok(wrong.is_empty(), "to the street, the doorman, the single fights and back, three rounds: every time all of it is right %s" % [wrong])
 	main.begin("street")
 	await step()
+	ok(tune() == "" and c._loud.values().max() == 0.0, "of its music nothing goes along")
 	ok(main.traffic.many > 0 and main.vampires.size() == 1 and not c.hud.visible and not c.pointer.visible, "and on the street its cars drive again")
 
 
