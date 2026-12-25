@@ -313,7 +313,7 @@ func _kitchen() -> void:
 	ok(c.hud.mark != null and c.pointer.side == 0.0, "an arrow stands over the switch when it is in the picture")
 	main.cam.snap_behind(PI)
 	await wait(0.5)
-	ok(c.pointer.side != 0.0, "and points to it when it is not")
+	ok(c.pointer.side != 0.0 and c.hud.mark == null, "and one at the edge points to it when it is not")
 	main.cam.snap_behind(0.0)
 	h.attack_down()
 	await wait(0.1)

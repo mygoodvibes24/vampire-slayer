@@ -706,7 +706,7 @@ func tick(delta: float) -> void:
 			main.touch.use = "switch" if near else ""
 			main.touch.show_me = "use" if near and Controls.by_touch() else ""
 			var at := Cold.out(Cold.Plan.SWITCH + Vector3(0, 0.35, 0))
-			hud.mark = main.cam.unproject_position(at) if not main.cam.is_position_behind(at) else null
+			hud.mark = main.cam.unproject_position(at) if not main.cam.is_position_behind(at) and pointer.side == 0.0 else null # (else the arrow at the edge shows the way)
 		PULL:
 			_pulling(delta)
 		OPENS:
