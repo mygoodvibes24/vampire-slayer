@@ -5,6 +5,7 @@ extends Node
 ## main.gd runs the fights themselves as it does the single ones; this says who stands where, when the next ones
 ## come, what is told him, where the cars must not go, and where he begins again.
 
+const Progress = preload("res://scripts/progress.gd")
 const Street = preload("res://scripts/street.gd")
 const DoorFight = preload("res://scripts/door_fight.gd")
 const ClubFight = preload("res://scripts/club_fight.gd")
@@ -187,6 +188,7 @@ func begin(n := 0, here := false) -> void:
 		smiled = false
 		rested = false
 	_card.visible = false
+	Progress.reached(n)
 	if n >= CLUB:
 		(into_the_cellar if n >= CELLAR else into_the_cold if n >= COLD else into_the_club).call()
 		return
@@ -240,6 +242,7 @@ func into_the_cellar() -> void:
 
 func _indoors(n: int) -> void:
 	fight = n
+	Progress.reached(n)
 	tries = 0
 	running = false
 	rested = true
@@ -381,6 +384,7 @@ func _after() -> void:
 	running = false
 	_won = -1.0
 	fight += 1
+	Progress.reached(fight)
 	tries = 0
 	_remind = 12.0
 	if fight >= FIGHTS.size():

@@ -65,6 +65,7 @@ const store = (key) => {
 };
 window.vsStore = store('vampire-slayer.settings');
 window.vsControls = store('vampire-slayer.controls'); // (by itself: the other game writes the settings anew without them)
+window.vsStory = store('vampire-slayer.story'); // (by itself too: where he was, comic/scripts/progress.gd)
 window.vsSafe = () => { // the notch and home bar, as shares of the picture: left, top, right, bottom
 	const c = getComputedStyle($('edge'));
 	const f = (v, of) => (parseFloat(v) || 0) / Math.max(of, 1);

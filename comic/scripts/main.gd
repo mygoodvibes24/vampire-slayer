@@ -23,6 +23,7 @@ const Story = preload("res://scripts/story.gd")
 const ControlsPage = preload("res://scripts/controls_page.gd")
 const Bike = preload("res://scripts/bike.gd")
 const Opening = preload("res://scripts/opening.gd")
+const Progress = preload("res://scripts/progress.gd")
 const Skip = preload("res://scripts/skip.gd")
 const MOUSE_LOOK := 0.0023
 const TOUCH_LOOK := 0.0042
@@ -198,6 +199,7 @@ func _ready() -> void:
 	if stage == "street":
 		_ladies()
 	begin(stage)
+	Progress.on = true
 	if stage != "street":
 		_say("ATTACK, KICK and GUN run on into each other" if Controls.by_touch() else Controls.fill("{attack}: sword (hold: heavy)    {kick+}: kick    {gun}: gun    {jump}: jump    {sprint}: run, tap to dash    {cam}: camera"), 5.0)
 	effects.warm(cam.global_position - cam.global_basis.z * 3.0)
@@ -473,12 +475,23 @@ func _fight(delta: float) -> void:
 			_say("She is back" if crew == "woman" else "%s of them" % ["One", "Two", "Three", "Four"][_lot(n).size() - 1], 1.8)
 
 
+## On the title he has chosen: the game has the mouse and the thumbs again.
+func chosen() -> void:
+	touch.reset()
+	_grab_mouse()
+	_layout()
+
+
 ## The title goes away at any button; a scene does not (skip.gd); and when he lies dead, any button and the same fight begins anew.
 func _input(e: InputEvent) -> void:
 	if opening.on and e.is_pressed():
 		sound.start()
+	if opening.asks() and not get_tree().paused and e is InputEventJoypadButton and e.pressed and Controls.is_pause(e):
+		opening.press_chosen()
+		get_viewport().set_input_as_handled()
+		return
 	# (only on the title: Controls.press() uses a trigger's press up, and later it is to take his sword)
-	if opening.on and opening.part == "title" and not get_tree().paused and (Controls.press(e) or e is InputEventJoypadButton and e.pressed and Controls.is_pause(e)): # (a pad's Start is any button there)
+	if opening.on and opening.part == "title" and not opening.asks() and not get_tree().paused and (Controls.press(e) or e is InputEventJoypadButton and e.pressed and Controls.is_pause(e)): # (a pad's Start is any button there)
 		if opening.pressed():
 			touch.reset()
 			_grab_mouse()
@@ -835,6 +848,10 @@ func _unhandled_input(e: InputEvent) -> void:
 			skip.other()
 		return
 	if e.is_echo():
+		return
+	if opening.asks():
+		if get_viewport().gui_get_focus_owner() == null and ["ui_up", "ui_down", "ui_left", "ui_right", "ui_accept"].any(func(a): return e.is_action_pressed(a)):
+			opening.first_choice()
 		return
 	if not Settings.phone_mode and e is InputEventMouseButton and e.pressed and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
 		_grab_mouse()

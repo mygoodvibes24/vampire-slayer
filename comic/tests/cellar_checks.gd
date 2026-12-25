@@ -582,8 +582,11 @@ func _no_more_time() -> void:
 	print("SHE HAS NO MORE TIME")
 	await part_(c.HUNTS)
 	await till(func(): return c.way == "eyes", 8.0)
+	c._low_told = c.AFTER_FALL
+	main._say(c.AFTER_FALL, 2.4)
 	c.her.health = c._least()
 	await step()
+	ok(words() != c.AFTER_FALL and c._low_told == "", "what was said for the dark is gone with it (\"%s\")" % words())
 	ok(c.part == c.NO_TIME and c.told.has("Not yet.") and not c.her.apart, "\"Not yet.\"")
 	await wait(2.0)
 	ok(c.rooms.pale > 0.9 and c.rooms.candles.min() > 0.8, "a pale light behind the gate, and every candle burns")

@@ -17,6 +17,7 @@ var film := false
 var black := 0.0 # 0..1 the whole picture
 var mark = null # where on the screen the thing is that he is to go to, or null
 var title := false # before it begins
+var asks := false # and he is asked how: two buttons stand there (opening.gd)
 var told := "" # what he says now
 var task := "" # what there is to do
 var burst := ""
@@ -91,6 +92,8 @@ func _draw() -> void:
 	var mid := size.x * 0.5
 	if title:
 		_text("VAMPIRE SLAYER", Vector2(mid, size.y * 0.46), 104, RED, 18)
+		if asks:
+			return
 		_text("Tap to begin" if Controls.by_touch() else "Press any button", Vector2(mid, size.y * 0.46 + 78), 40, Color(PALE, 0.62 + 0.38 * sin(_t * 3.0)), 10)
 		return
 	if bars > 0.0: # (a thin pale line along each, as round a printed panel)

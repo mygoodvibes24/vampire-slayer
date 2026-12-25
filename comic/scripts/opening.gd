@@ -8,6 +8,7 @@ extends Node
 ## elsewhere) ends the part one is in; held, all of it. Whatever happens it ends in story.begin(0).
 ##   lair.gd  the cellar      ride.gd  the road      bike.gd  the motorcycle and his seat on it
 
+const Progress = preload("res://scripts/progress.gd")
 const Lair = preload("res://scripts/lair.gd")
 const Ride = preload("res://scripts/ride.gd")
 const Bike = preload("res://scripts/bike.gd")
@@ -51,6 +52,8 @@ var t := 0.0 # seconds into this part
 var idle := 0.0 # seconds the player has done nothing
 var skipping: float: # seconds SKIP has been down, -1: not (skip.gd)
 	get: return main.skip.down_for
+var go_on := [] # where he was the last time (progress.gd where()), or nothing
+var _choices: HBoxContainer
 var took := {} # what he has taken
 var done := {} # (the checks: how each part ended: "through", "skipped")
 var _shots: Array = []
@@ -86,12 +89,13 @@ func setup(m: Node) -> void:
 
 
 static func seen() -> bool:
-	return Settings.saves.get("opening") is Dictionary and bool(Settings.saves.opening.get("seen", false))
+	return Settings.seen_opening()
 
 
-## Does the game open with it: the first time, and not in a test.
+## Does the game open with its title: always, but not in a test. (Whoever has been here before is asked there whether
+## he goes on where he was; the first pictures come only the first time, or if he begins from the start.)
 static func wanted() -> bool:
-	return Settings._keeps() and not seen()
+	return Settings._keeps()
 
 
 static func remember() -> void:
@@ -222,6 +226,7 @@ func stop() -> void:
 			n.queue_free()
 	hud = null
 	ear = null
+	_choices = null
 	main.hero.posed = Callable()
 	main.hero.looks_to = null
 	main.hero.attack_clear()
@@ -266,6 +271,10 @@ func _go(p: String) -> void:
 	film = true
 	main.hero.stick = Vector2.ZERO
 	hud.title = false
+	hud.asks = false
+	if _choices != null:
+		_choices.queue_free()
+		_choices = null
 	hud.ask("")
 	hud.burst = ""
 	call("_start_" + p)
@@ -344,6 +353,8 @@ func skipped(all: bool) -> void:
 
 ## A key, a mouse button or one of a controller's, as controls.gd has it.
 func does(move: String, down: bool) -> void:
+	if asks():
+		return
 	if part == "title" and down and move != "pause":
 		_go("lair")
 		return
@@ -358,9 +369,58 @@ func does(move: String, down: bool) -> void:
 				use()
 
 
+## The title, for whoever has been here before: two ways, and only they lead on.
+func asks() -> bool:
+	return on and part == "title" and _choices != null
+
+
+func _choice() -> void:
+	_choices = HBoxContainer.new()
+	_choices.add_theme_constant_override("separation", 34)
+	_choices.set_anchors_preset(Control.PRESET_CENTER)
+	_choices.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	_choices.grow_vertical = Control.GROW_DIRECTION_BOTH
+	_choices.offset_top = 92.0
+	_choices.offset_bottom = 92.0
+	hud.add_child(_choices)
+	for q in [["Go on: %s" % go_on[0], func(): _goes_on()], ["From the start", func(): _go("lair"); main.chosen()]]:
+		var b := Button.new()
+		b.text = q[0]
+		b.custom_minimum_size = Vector2(430, 88)
+		b.add_theme_font_size_override("font_size", 32)
+		main.dress(b)
+		b.pressed.connect(func():
+			if t > 0.3 and asks():
+				q[1].call())
+		_choices.add_child(b)
+	first_choice()
+
+
+## Start on a controller: what is chosen.
+func press_chosen() -> void:
+	first_choice()
+	for b: Button in _choices.get_children():
+		if b.has_focus():
+			b.pressed.emit()
+			return
+
+
+## With keys or a controller the first one is chosen till another is.
+func first_choice() -> void:
+	if not Controls.by_touch() and not _choices.get_children().any(func(b): return b.has_focus()):
+		(_choices.get_child(0) as Button).grab_focus()
+
+
+func _goes_on() -> void:
+	var n: int = go_on[1]
+	stop()
+	main.begin("street", n)
+	main.chosen()
+
+
 ## The title: any button whatever.
 func pressed() -> bool:
-	if part != "title" or t < 0.3:
+	if part != "title" or t < 0.3 or asks():
 		return false
 	_go("lair")
 	return true
@@ -448,6 +508,10 @@ func _long() -> float:
 # ---------------------------------------------------------------- the title, and the cellar
 func _start_title() -> void:
 	hud.title = true
+	go_on = Progress.where()
+	hud.asks = not go_on.is_empty()
+	if hud.asks:
+		_choice()
 	hud.black = 0.42
 	_black(0.42)
 	_shots = [[30.0, Vector3(0.30, 1.55, -3.35), Vector3(-0.35, 1.05, 2.0), 44.0, Vector3(-0.10, 1.50, -2.6), Vector3(-0.5, 1.1, 2.0), 42.0]]
@@ -455,7 +519,7 @@ func _start_title() -> void:
 
 
 func _on_title(_delta: float) -> void:
-	if t > WAITS:
+	if t > WAITS and not hud.asks:
 		_go("lair")
 
 

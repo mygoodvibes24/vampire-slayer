@@ -195,7 +195,7 @@ func _by_thumb() -> void:
 			if way == "left alone":
 				await step()
 				var b: Dictionary = main.touch.buttons()
-				ok(main.touch.visible and b.keys().size() == 2 and b.has("skip") and b.has("pause") and b.skip[0] == skip and not main.touch.sticks and main.touch.get_index() > main.story._frame.get_index() and main.touch.get_index() == main.skip.get_index() + 1, "%s: SKIP where CAM is, Pause beside it, and nothing else" % q[0])
+				ok(main.touch.visible and b.keys().size() == 2 and b.has("skip") and b.has("pause") and b.skip[0] == skip and not main.touch.sticks and main.touch.get_index() == main.skip.get_index() + 1 and main.hud.get_children().slice(main.touch.get_index() + 1).all(func(n): return not n.visible or n == main.toast or n == main.fps), "%s: SKIP where CAM is, Pause beside it, and nothing else" % q[0])
 			var t := 0.0
 			var lit := 0.0
 			var n := 0

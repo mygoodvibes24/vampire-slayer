@@ -77,6 +77,12 @@ func _load() -> void:
 	street_volume = clampf(float(c.get_value("play", "street_volume", street_volume)), 0.0, 1.0)
 
 
+## The opening of "Vampire Slayer" has been seen (opening.gd).
+func seen_opening() -> bool:
+	var s = saves.get("opening")
+	return s is Dictionary and s.get("seen") is bool and s.seen
+
+
 ## The last checkpoint reached in a mission, 0: none. (Whatever is in the browser's store, this is a number.)
 func kept(mission: String) -> int:
 	var s = saves.get(mission)

@@ -98,6 +98,7 @@ func setup(m: Node) -> void:
 	add_child(_eye)
 	hud = Hud.new()
 	main.hud.add_child(hud)
+	main.hud.move_child(hud, main.touch.get_index()) # (under the thumb's buttons)
 	hud.visible = false
 	pointer = Pointer.new()
 	pointer.main = main

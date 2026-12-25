@@ -57,6 +57,7 @@ func _run() -> void:
 	await _triggers()
 	await _buttons()
 	await _dies()
+	await _goes_on()
 	_sizes()
 	print("%d ok, %d failed" % [good, bad])
 	quit(1 if bad else 0)
@@ -704,6 +705,161 @@ func _dies() -> void:
 	await process_frame
 	ok(not o.on and main.stage == "street" and main.hero.global_position.z < -80.0, "who dies on Merrow Street begins on Merrow Street")
 	ok(o.seen(), "(and it stays seen)")
+
+
+# ---------------------------------------------------------------- where he was the last time
+const Progress = preload("res://scripts/progress.gd")
+
+
+## The page is opened anew, with that in the browser's store.
+func _title_with(text: String, seen := false) -> void:
+	Progress.fake = text
+	settings.saves.erase("opening")
+	if seen:
+		settings.saves["opening"] = {"seen": true}
+	Progress.on = false
+	main.begin("street")
+	Progress.on = true
+	o.begin("title")
+	main._layout()
+	await _secs(0.5)
+
+
+func _ways() -> Array:
+	return o._choices.get_children().map(func(b): return b.text) if o.asks() else []
+
+
+func _goes_on() -> void:
+	print("WHERE HE WAS THE LAST TIME")
+	var S = main.story
+	# every chapter is kept as it begins, and offered the next time
+	var all := []
+	for n in S.CELLAR + 1:
+		Progress.fake = ""
+		main.begin("street", n)
+		await _secs(0.2)
+		var kept: String = Progress.fake
+		await _title_with(kept)
+		var name_: String = ["Merrow Street", "Merrow Street", "Merrow Street", "Merrow Street", "The doorman", "The club", "The cold room", "Vesper"][n]
+		var w := _ways()
+		if w != ["Go on: " + name_, "From the start"] or Progress.fake != kept:
+			all.append([n, kept, w])
+			continue
+		o._choices.get_child(0).pressed.emit()
+		await _secs(0.3)
+		if o.on or S.fight != n or main.stage != "street" or not S.on or o.lair != null or o.ride != null:
+			all.append([n, S.fight])
+	ok(all.is_empty(), "each chapter, and each fight of the street, is remembered as it begins, and there he goes on %s" % [all])
+	# and those one comes to by playing
+	Progress.fake = ""
+	main.begin("street", 2)
+	S._after()
+	var third: String = Progress.fake
+	S._after()
+	var door: String = Progress.fake
+	S.into_the_club()
+	var club: String = Progress.fake
+	S.into_the_cold()
+	var cold: String = Progress.fake
+	S.into_the_cellar()
+	ok([third, door, club, cold, Progress.fake].map(func(t): return Progress.CHAPTERS.find_key(Progress.CHAPTERS[JSON.parse_string(t).at])) == ["street", "doorman", "club", "cold", "vesper"] and int(JSON.parse_string(third).fight) == 3, "so it is as one leads to the next")
+	main.begin("dummies")
+	main.begin("fight", 1)
+	ok("vesper" in Progress.fake, "the single fights change nothing in it")
+	# from the start
+	await _title_with(Progress.fake)
+	await _secs(30.0)
+	ok(o.part == "title", "while he is asked it does not go on by itself")
+	o._choices.get_child(1).pressed.emit()
+	await step()
+	ok(o.part == "lair" and "vesper" in Progress.fake, "from the start: the first picture; and till he plays again it stays what it was")
+	# nothing there, or nothing one can use
+	all = []
+	for t in ["", " ", "nonsense", "{", "[]", "7", "null", "{\"v\":1}", "{\"v\":1,\"at\":5}", "{\"v\":1,\"at\":null}", "{\"at\":{\"x\":1}}", "{\"v\":9,\"at\":\"the moon\",\"more\":[1,2]}", "x".repeat(30000)]:
+		await _title_with(t)
+		if not _ways().is_empty() or o.hud.asks or Progress.fake != t:
+			all.append([t.left(30), _ways()])
+			continue
+		_key(KEY_K)
+		await _secs(0.1)
+		if o.part != "lair":
+			all.append([t.left(30), o.part])
+	ok(all.is_empty(), "with nothing kept, something broken, or a chapter this version does not know: any button begins, as the first time %s" % [all])
+	await _title_with("", true)
+	ok(_ways() == ["Go on: Merrow Street", "From the start"], "who played before this was kept goes on to Merrow Street")
+	all = []
+	for t in ["{\"at\":\"street\",\"fight\":99}", "{\"at\":\"street\",\"fight\":-3}", "{\"at\":\"street\",\"fight\":\"x\"}", "{\"at\":\"street\",\"fight\":1e300}", "{\"at\":\"street\"}"]:
+		await _title_with(t)
+		if _ways().is_empty():
+			all.append(t)
+			continue
+		o._choices.get_child(0).pressed.emit()
+		await _secs(0.1)
+		if o.on or S.fight < 0 or S.fight > 3:
+			all.append([t, S.fight])
+	ok(all.is_empty(), "a fight there is not is one there is %s" % [all])
+	# from a later version: what it knows is used, and what it does not know stays
+	await _title_with("{\"v\":3,\"at\":\"club\",\"fight\":0,\"stars\":[1,2]}")
+	var w := _ways()
+	o._choices.get_child(0).pressed.emit()
+	await step()
+	S.into_the_cold()
+	var d: Dictionary = JSON.parse_string(Progress.fake)
+	ok(w[0] == "Go on: The club" and d.at == "cold" and d.v == 3 and d.stars == [1.0, 2.0], "from a later version: he goes on, and what is not understood is kept %s" % Progress.fake)
+	# by hand
+	all = []
+	for way in ["touch", "keys", "keys, the other", "pad", "pad, start", "mouse"]:
+		settings.phone_mode = way == "touch"
+		controls._phone = settings.phone_mode
+		controls.last = {"touch": "touch", "keys": "keys", "keys, the other": "keys", "mouse": "keys", "pad": "pad", "pad, start": "pad"}[way]
+		await _title_with("{\"v\":1,\"at\":\"vesper\",\"fight\":0}")
+		var b: Button = o._choices.get_child(0)
+		if way in ["touch", "mouse"]:
+			_touch(0, Vector2(300, 200), true) if way == "touch" else _click(Vector2(300, 200), true)
+			await _secs(0.1)
+			_touch(0, Vector2(300, 200), false) if way == "touch" else _click(Vector2(300, 200), false)
+			await _secs(0.1)
+			if not o.asks():
+				all.append(way + ": beside it")
+			for down in [true, false]:
+				_click(b.get_global_rect().get_center(), down, way == "touch")
+				if way == "touch":
+					_touch(0, b.get_global_rect().get_center(), down)
+				await _secs(0.1)
+		elif way.begins_with("pad"):
+			_pad(JOY_BUTTON_X, true)
+			_pad(JOY_BUTTON_X, false)
+			await _secs(0.1)
+			if not o.asks():
+				all.append(way + ": another button")
+			for down in [true, false]:
+				_pad(JOY_BUTTON_START if way == "pad, start" else JOY_BUTTON_A, down)
+				await _secs(0.1)
+		else:
+			_key(KEY_K)
+			await _secs(0.1)
+			if way != "keys":
+				_key(KEY_RIGHT)
+				await _secs(0.1)
+			_key(KEY_ENTER)
+			await _secs(0.2)
+		await _secs(0.2)
+		if way == "keys, the other" and o.part != "lair" or way != "keys, the other" and (o.on or S.fight != S.CELLAR) or paused:
+			all.append([way, o.part, S.fight, paused])
+	ok(all.is_empty(), "with a finger, the mouse, keys and a controller %s" % [all])
+	Progress.fake = null
+	settings.phone_mode = false
+	controls._phone = false
+
+
+func _click(at: Vector2, down: bool, by_finger := false) -> void:
+	var e := InputEventMouseButton.new()
+	e.device = InputEvent.DEVICE_ID_EMULATION if by_finger else 0
+	e.button_index = MOUSE_BUTTON_LEFT
+	e.position = root.get_final_transform() * at
+	e.global_position = e.position
+	e.pressed = down
+	Input.parse_input_event(e)
 
 
 # ---------------------------------------------------------------- how much it is
