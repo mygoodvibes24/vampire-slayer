@@ -106,7 +106,7 @@ Check it: `godot --headless --path comic --fixed-fps 60 -s res://tests/checks.gd
 - **The lift's scene** (`WORDS`, `SHOTS`, `RIDE` 20 s; any button ends it after 0.4 s): the lift and he stand where they are, and `cold.gd` `sink()` lets the rooms go up and the shaft run past. The bars of light that run down him are `bars` in `ink.gdshader`. The last picture stays behind the card.
 - **Its music** is `club_dread` and, for the fight, `cold_fight.ogg`: the club's fight as it sounds through a wall (`club_fight.ogg` through a low filter, one channel, 45 KB).
 - **The camera** may stand behind a wall: every face is seen from inside only. Whatever would still be drawn between it and him is cut away (`cold.gdshader`: `him`, `opened`).
-- `tests/cold_checks.gd` plays it all; `tests/cold_look.gd` takes pictures.
+- `tests/cold_checks.gd` plays it all; `tests/cold_look.gd` takes pictures, and with `film=` and `--write-movie` a film with its sound. `tests/cold_runs.gd -- only=slow hand=2.6` is a very slow thumb.
 
 ## The download
 - `tools/build_web.sh` prints what a player fetches and fails above 54 MB, or 28 MB packed. The data goes as `game0.wasm`; if the host does not give it whole, the page fetches `game-data.json`, the same as text (`WEB_TEXT_COPY=0` leaves it out).

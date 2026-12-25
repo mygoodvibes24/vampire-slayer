@@ -1,11 +1,11 @@
 extends SceneTree
 ## How three kinds of players get on in the cold room, each from the black to the lift, as often as it takes them:
 ##   godot --headless --path comic --fixed-fps 60 -s res://tests/cold_runs.gd [-- runs=4 only=slow,quick,attack]
-## slow: a thumb 1.6 times as slow, that bandages itself; quick: the checks' own; attack: ATTACK and nothing
+## slow: a thumb `hand` times as slow (1.6), that bandages itself; quick: the checks' own; attack: ATTACK and nothing
 ## else. Each with a sleeper stabbed first and with none touched.
 const Bot = preload("res://tests/cold_bot.gd")
 const TICK := 1.0 / 60.0
-var o := {"runs": "4", "only": "slow,quick,attack"}
+var o := {"runs": "4", "hand": "1.6", "only": "slow,quick,attack"}
 
 
 func _initialize() -> void:
@@ -67,7 +67,7 @@ func _bot(main: Node, who: String, stab: String, n: int):
 	b.stabs = stab
 	b._n = n
 	b.heals = who != "attack"
-	b.hand = {"slow": 1.6, "quick": 1.0, "attack": 1.0}[who]
+	b.hand = {"slow": float(o.hand), "quick": 1.0, "attack": 1.0}[who]
 	if who == "attack":
 		b.rows = ["attack attack attack"]
 	return b
